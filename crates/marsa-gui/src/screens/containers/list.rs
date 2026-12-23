@@ -7,7 +7,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     net::{IpAddr, SocketAddr},
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, Weak},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -109,6 +109,9 @@ pub(super) struct Projection {
     descending: bool,
     collapsed: BTreeSet<GroupKey>,
     environment: super::Environment,
+    // Action replies also publish rows via Arc::make_mut, bypassing the
+    // environment observer. A weak identity detaches on either copy or edit.
+    external: Option<Weak<[Arc<super::ExternalWorkspace>]>>,
     rows: Rc<Vec<TableRow>>,
     groups: Rc<Vec<GroupKey>>,
     total: usize,
@@ -124,6 +127,10 @@ impl Projection {
             && self.descending == view.descending
             && self.collapsed == view.collapsed
             && &self.environment == environment
+            && self
+                .external
+                .as_ref()
+                .is_none_or(|owner| owner.ptr_eq(&Arc::downgrade(&view.external_inventory)))
             && self.status != states::TableState::Loading
     }
 
@@ -208,6 +215,7 @@ impl Projection {
             descending: view.descending,
             collapsed: view.collapsed.clone(),
             environment: filter.clone(),
+            external: (!filter.includes_marsa()).then(|| Arc::downgrade(&view.external_inventory)),
             rows: Rc::new(rows),
             groups: Rc::new(groups),
             total,
@@ -1434,6 +1442,22 @@ fn bulk_toolbar(
 #[cfg(feature = "qualification")]
 pub(super) fn check_projection(view: &mut ContainerView) {
     let environment = super::Environment::Marsa;
+    // An action can publish a refresh directly, outside the system observer.
+    // Exercise both shared and sole-owner Arc::make_mut paths.
+    let external = super::Environment::External {
+        name: "fixture".into(),
+        address: "unix:///fixture".into(),
+    };
+    for shared in [true, false] {
+        let _observer = shared.then(|| view.external_inventory.clone());
+        let previous = Projection::build(view, &external);
+        assert!(previous.matches(view, &external));
+        let _ = Arc::make_mut(&mut view.external_inventory);
+        assert!(
+            !previous.matches(view, &external),
+            "stale external ordering"
+        );
+    }
     let original = Projection::build(view, &environment);
     assert!(original.matches(view, &environment));
     assert_eq!(original.total, 100);
