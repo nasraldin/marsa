@@ -1,0 +1,202 @@
+//! Aggregate once alongside project health. The vertical legend and horizontal
+//! tabs share filter predicates, labels and commands with the detailed menu.
+use super::*;
+use marsa_ui::gpui::{PathBuilder, canvas, point};
+
+const STATES: [StatusFilter; 5] = [
+    StatusFilter::Running,
+    StatusFilter::Paused,
+    StatusFilter::Stopped,
+    StatusFilter::Restarting,
+    StatusFilter::Other,
+];
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Totals {
+    states: [usize; 5],
+    unhealthy: usize,
+}
+impl Totals {
+    pub(super) fn add(&mut self, item: &ContainerSummary) {
+        if let Some(index) = STATES.iter().position(|s| s.accepts(item)) {
+            self.states[index] += 1;
+        }
+        self.unhealthy += usize::from(item.health() == Some("unhealthy"));
+    }
+
+    fn ring(self, total: usize, locale: Locale) -> Div {
+        let paint = canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let center = bounds.center();
+                let mut angle = -std::f32::consts::FRAC_PI_2;
+                for (index, count) in self.states.into_iter().enumerate() {
+                    if count == 0 {
+                        continue;
+                    }
+                    let span = std::f32::consts::TAU * count as f32 / total as f32;
+                    let gap = if count == total {
+                        0.
+                    } else {
+                        0.052_f32.min(span * 0.25)
+                    };
+                    let steps = (span * 24.).ceil() as usize;
+                    let mut path = PathBuilder::stroke(px(13.));
+                    for step in 0..=steps {
+                        let theta = angle + gap / 2. + (span - gap) * step as f32 / steps as f32;
+                        let pt = point(
+                            center.x + px(64. * theta.cos()),
+                            center.y + px(64. * theta.sin()),
+                        );
+                        if step == 0 {
+                            path.move_to(pt);
+                        } else {
+                            path.line_to(pt);
+                        }
+                    }
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, Hsla::from(Palette::lifecycle_arc(index)));
+                    }
+                    angle += span;
+                }
+            },
+        );
+        div()
+            .relative()
+            .size(px(150.))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .child(paint.absolute().size_full())
+            .child(
+                div()
+                    .text_size(ui_size(34.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .line_height(px(42.))
+                    .child(total.to_string()),
+            )
+            .child(
+                div()
+                    .text_size(ui_size(13.))
+                    .child(gui::GUI_DESKTOP_CONTAINERS.text(locale)),
+            )
+    }
+
+    pub(super) fn controls(
+        self,
+        view: &ContainerView,
+        vertical: bool,
+        cx: &Context<ContainerView>,
+    ) -> Div {
+        let screen = view.screen();
+        let (locale, p) = (screen.locale, screen.palette);
+        let total: usize = self.states.iter().sum();
+        let ink = p.with_appearance(marsa_ui::tokens::Appearance::Dark);
+        let mut block = if vertical {
+            div()
+                .w(px(230.))
+                .h_full()
+                .flex_shrink_0()
+                .flex()
+                .flex_col()
+                .rounded(px(24.))
+                .bg(color(p, ColorToken::WorkspaceRail))
+                .p_3()
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap_3()
+                        .py_5()
+                        .rounded(px(20.))
+                        .bg(color(ink, ColorToken::BrandInk))
+                        .text_color(color(ink, ColorToken::TextPrimary))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_size(ui_size(15.))
+                                .child(gui::GUI_WORKSPACE_INVENTORY.text(locale)),
+                        )
+                        .child(self.ring(total, locale)),
+                )
+        } else {
+            row(cx)
+                .gap_3()
+                .border_b_1()
+                .border_color(color(p, ColorToken::WorkspaceRule))
+        };
+        let controls = std::iter::once((StatusFilter::All, total))
+            .chain(STATES.into_iter().zip(self.states))
+            .chain([(StatusFilter::Unhealthy, self.unhealthy)]);
+        for (index, (filter, count)) in controls.enumerate() {
+            if count == 0 && filter != StatusFilter::All && filter != view.filter {
+                continue;
+            }
+            let active = filter == view.filter;
+            let warning = filter == StatusFilter::Unhealthy;
+            let label = filter.label(locale);
+            let fg = color(
+                p,
+                if warning {
+                    ColorToken::StatusError
+                } else if active {
+                    ColorToken::AccentDefault
+                } else {
+                    ColorToken::TextPrimary
+                },
+            );
+            let button = Button::new(("engine-filter", index))
+                .ghost()
+                .h(px(40.))
+                .px_2()
+                .when(vertical, |b| {
+                    b.w_full()
+                        .rounded(px(14.))
+                        .when(active, |b| b.bg(color(p, ColorToken::Workspace)))
+                })
+                .accessibility_label(format!("{label} {count}"))
+                .child(
+                    row(cx)
+                        .items_center()
+                        .gap_2()
+                        .text_color(fg)
+                        .text_size(ui_size(14.))
+                        .when(vertical, |r| {
+                            r.w_full().child(
+                                Icon::default()
+                                    .path(filter.icon().0)
+                                    .size(px(16.))
+                                    .text_color(color(p, filter.icon().1)),
+                            )
+                        })
+                        .child(label)
+                        .when(vertical, |r| r.child(div().flex_1()))
+                        .child(
+                            div()
+                                .rounded(px(9.))
+                                .px_2()
+                                .bg(color(
+                                    p,
+                                    if active {
+                                        ColorToken::AccentSubtle
+                                    } else {
+                                        ColorToken::WorkspaceRail
+                                    },
+                                ))
+                                .child(count.to_string()),
+                        ),
+                )
+                .on_click(cx.listener(move |view, _, _, cx| view.set_status_filter(filter, cx)));
+            block = block.child(
+                div()
+                    .when(!vertical && active, |el| el.border_b_2().border_color(fg))
+                    .child(button),
+            );
+        }
+        block
+    }
+}

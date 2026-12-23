@@ -42,7 +42,7 @@ pub mod preferences {
         EnvironmentAppearance, EnvironmentIcon, EnvironmentMonitoring, Language, LogBufferSize,
         LogSettings, MaintenanceReview, NetworkMode, NotificationSettings, OperateApproval,
         ReviewCadence, ReviewTarget, Settings, TerminalFont, Theme, TimeFormat, UiFont, UiFontSize,
-        UpdateChannel, VmBackend, WorkspacePreferences, valid_compose_template,
+        UpdateChannel, VmBackend, WorkspaceDesign, WorkspacePreferences, valid_compose_template,
     };
 }
 

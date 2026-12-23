@@ -14,7 +14,8 @@ pub(super) fn density_control(locale: Locale, density: Density) -> Button {
         (gui::GUI_WORKSPACE_COMPACT, "icons/rows-3.svg")
     };
     Button::new("resource-density")
-        .outline()
+        .ghost()
+        .rounded(px(16.))
         .size(px(36.))
         .p_0()
         .icon(Icon::default().path(icon))
@@ -56,7 +57,7 @@ pub(super) fn status(entry: &ContainerSummary, presentation: &RowPresentation, c
         .items_center()
         .gap_2()
         .text_color(color(palette, tint))
-        .text_size(ui_size(if locale == Locale::Arabic { 13. } else { 12. }))
+        .text_size(ui_size(13.))
         .child(
             div()
                 .size(px(7.))
@@ -189,7 +190,8 @@ pub(super) fn mode_menu(
         .copied()
         .unwrap_or(CONTAINER_VIEW_OPTIONS[0]);
     Button::new(("container-view", locale as usize))
-        .outline()
+        .ghost()
+        .rounded(px(16.))
         .h(px(36.))
         .px_2()
         .accessibility_label(title.text(locale))
@@ -236,7 +238,8 @@ pub(super) fn project_filter(
         .unwrap_or_else(|| all.into());
     let active = active.map(str::to_owned);
     Button::new(("container-project", locale as usize))
-        .outline()
+        .ghost()
+        .rounded(px(16.))
         .h(px(36.))
         .px_2()
         .accessibility_label(format!(

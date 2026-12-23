@@ -6,7 +6,7 @@ use marsa_ui::{
     direction::{self, LogicalStyle as _},
     gpui::{Div, FontWeight, linear_color_stop, linear_gradient},
     gpui_component::{Disableable as _, Selectable as _, input::InputEvent},
-    preferences::{BackgroundStyle, WorkspacePreferences as Options},
+    preferences::{BackgroundStyle, WorkspaceDesign, WorkspacePreferences as Options},
     tokens::{typography::ui_size, workspace::Density},
 };
 
@@ -36,15 +36,14 @@ fn hex(value: Option<[u8; 3]>) -> String {
 }
 
 pub(super) fn background(palette: Palette, options: Options) -> gpui::Background {
-    let neutral = palette.color(ColorToken::BgSidebar);
-    let tint = palette.rail_tint(options.background);
+    let [tint, neutral] = palette.workspace_wash(options.design, options.background);
     match options.style {
         BackgroundStyle::Solid => gpui::solid_background(neutral),
         BackgroundStyle::Tint => gpui::solid_background(tint),
         BackgroundStyle::Gradient => linear_gradient(
             164.,
             linear_color_stop(tint, 0.),
-            linear_color_stop(neutral, 0.64),
+            linear_color_stop(neutral, 1.),
         ),
     }
 }
@@ -307,6 +306,20 @@ impl Desktop {
                 ),
             );
         }
+        let designs = [
+            (gui::GUI_WORKSPACE_LAGOON, WorkspaceDesign::Lagoon),
+            (gui::GUI_WORKSPACE_STUDIO, WorkspaceDesign::Studio),
+            (gui::GUI_WORKSPACE_TIDE, WorkspaceDesign::Tide),
+        ]
+        .into_iter()
+        .fold(line(), |buttons, (key, design)| {
+            let mut next = o;
+            next.design = design;
+            if design != o.design {
+                next.collapsed = design == WorkspaceDesign::Lagoon;
+            }
+            buttons.child(choice(key, o.design == design, next))
+        });
         let mut styles = line();
         for (key, style) in [
             (gui::GUI_WORKSPACE_GRADIENT, BackgroundStyle::Gradient),
@@ -387,6 +400,8 @@ impl Desktop {
                         alt,
                     )),
             )
+            .child(title(gui::GUI_WORKSPACE_DESIGN))
+            .child(designs)
             .child(themes)
             .child(title(gui::GUI_WORKSPACE_PRESETS))
             .child(presets)

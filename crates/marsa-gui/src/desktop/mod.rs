@@ -511,6 +511,9 @@ impl Desktop {
             self.resources
                 .update(cx, |view, cx| view.set_locale(self.locale, window, cx));
             palette.apply_to_components(self.locale, self.display, cx);
+            if PREVIEW {
+                palette.apply_workspace_controls(cx);
+            }
         }
         if palette != self.palette || self.container_locale != self.locale {
             self.palette = palette;
@@ -561,7 +564,9 @@ impl Render for Desktop {
                 system.prepare_lima_machine(lima, window, cx)
             });
         }
-        let sidebar = sidebar::render(self, cx);
+        let (top, sidebar) = sidebar::render(self, window, cx);
+        let studio =
+            PREVIEW && self.options.design == marsa_ui::preferences::WorkspaceDesign::Studio;
         let panel = self.appearance_panel(cx);
         let docked = panel.is_some() && window.viewport_size().width >= px(1350.);
         if PREVIEW {
@@ -730,8 +735,8 @@ impl Render for Desktop {
             .pb_4()
             .when(PREVIEW, |main| {
                 main.px(px(workspace::density(cx).inset()))
-                    .pt_4()
-                    .rounded(px(18.))
+                    .pt(px(if studio { 28. } else { 18. }))
+                    .rounded(px(if studio { 0. } else { 26. }))
                     .overflow_hidden()
                     .bg(color(palette, ColorToken::Workspace))
             })
@@ -824,22 +829,32 @@ impl Render for Desktop {
             .child(if self.onboarding.is_some() {
                 self.setup_view(cx).into_any_element()
             } else {
-                row(self.locale)
+                div()
                     .size_full()
-                    .p_2()
-                    .child(sidebar)
-                    .child(main)
-                    .children(panel.map(|p| {
-                        use marsa_ui::direction::LogicalStyle as _;
-                        p.when(!docked, |p| {
-                            p.absolute()
-                                .inset_end(px(8.), cx)
-                                .top_0()
-                                .bottom_0()
-                                .shadow_lg()
-                                .occlude()
-                        })
-                    }))
+                    .flex()
+                    .flex_col()
+                    .when(!studio, |frame| frame.p_2())
+                    .children(top)
+                    .child(
+                        row(self.locale)
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .items_start()
+                            .children(sidebar)
+                            .child(main)
+                            .children(panel.map(|p| {
+                                use marsa_ui::direction::LogicalStyle as _;
+                                p.when(!docked, |p| {
+                                    p.absolute()
+                                        .inset_end(px(8.), cx)
+                                        .top_0()
+                                        .bottom_0()
+                                        .shadow_lg()
+                                        .occlude()
+                                })
+                            })),
+                    )
                     .into_any_element()
             })
             .children(self.onboarding.is_none().then_some(toast).flatten())

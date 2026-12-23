@@ -1527,3 +1527,11 @@ gui-workspace-name = بحث في الحاويات
 gui-workspace-attention = غير سليمة
 gui-workspace-sidebar = الشريط الجانبي
 gui-workspace-narrow-projects = حتى 100 مشروع. ابحث بالاسم لتقليص القائمة.
+
+gui-workspace-design = التصميم
+gui-workspace-lagoon = البحيرة
+gui-workspace-studio = الاستوديو
+gui-workspace-tide = المدّ
+gui-workspace-inventory = حاويات المحرك
+gui-workspace-watch = تحتاج إلى متابعة
+gui-workspace-nav-labels = تسميات التنقل

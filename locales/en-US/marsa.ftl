@@ -1527,3 +1527,11 @@ gui-workspace-name = Search containers
 gui-workspace-attention = Unhealthy
 gui-workspace-sidebar = Sidebar
 gui-workspace-narrow-projects = Up to 100 projects. Search by name to narrow the list.
+
+gui-workspace-design = Design
+gui-workspace-lagoon = Lagoon
+gui-workspace-studio = Studio
+gui-workspace-tide = Tide
+gui-workspace-inventory = Engine inventory
+gui-workspace-watch = Needs attention
+gui-workspace-nav-labels = Navigation labels

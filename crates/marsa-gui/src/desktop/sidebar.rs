@@ -26,13 +26,38 @@ use crate::screens::{
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 
 use super::{Desktop, Environment, navigation::Route, status};
+use marsa_ui::{preferences::WorkspaceDesign, tokens::Appearance};
 
-pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
+pub(super) fn render(
+    desktop: &Desktop,
+    window: &marsa_ui::gpui::Window,
+    cx: &mut Context<Desktop>,
+) -> (Option<Div>, Option<Div>) {
     let locale = desktop.locale;
-    let palette = desktop.palette;
+    let studio = PREVIEW && desktop.options.design == WorkspaceDesign::Studio;
+    let tide = PREVIEW && desktop.options.design == WorkspaceDesign::Tide;
+    let palette = if studio {
+        desktop.palette.with_appearance(Appearance::Dark)
+    } else {
+        desktop.palette
+    };
+    let minimal = desktop.collapsed
+        || (tide
+            && (window.viewport_size().width < px(1340.)
+                || desktop.display.ui_font_size != marsa_ui::preferences::UiFontSize::Default));
+    let foreground_ink = color(palette, ColorToken::TextPrimary);
+    let soft_hover = color(palette, ColorToken::WorkspaceRail);
+    let quiet = marsa_ui::gpui_component::button::ButtonCustomVariant::new(cx)
+        .foreground(foreground_ink)
+        .hover(soft_hover)
+        .active(soft_hover);
     let foreground = color(palette, ColorToken::TextMuted);
     let width = if desktop.collapsed {
-        marsa_ui::direction::COLLAPSED_SIDEBAR_WIDTH
+        if PREVIEW {
+            82.
+        } else {
+            marsa_ui::direction::COLLAPSED_SIDEBAR_WIDTH
+        }
     } else if PREVIEW {
         workspace::density(cx).rail()
     } else {
@@ -48,6 +73,7 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
         .size(px(36.))
         .p_0()
         .when(!PREVIEW, |b| b.bg(color(palette, ColorToken::GlassControl)))
+        .when(PREVIEW, |b| b.custom(quiet))
         .accessibility_label(collapse_label)
         .tooltip(collapse_label)
         .child(marsa_ui::direction::sidebar_toggle(desktop.collapsed))
@@ -64,8 +90,14 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(gui::GUI_DESKTOP_MARSA.text(locale))
         }));
-    let collapsed = desktop.collapsed;
-    let nav_icon = px(36.);
+    let collapsed = minimal;
+    let nav_icon = px(if !PREVIEW {
+        36.
+    } else if collapsed {
+        44.
+    } else {
+        40.
+    });
     let mut navigation = div()
         .id("sidebar-navigation")
         .flex_1()
@@ -74,6 +106,7 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
         .flex_col()
         .gap_3()
         .when(collapsed, |nav| nav.items_center());
+    let mut horizontal = row(locale).w_full().px_4().pb_2().gap_2().justify_between();
     for (title, routes) in [
         (
             gui::GUI_DESKTOP_WORKSPACE.text(locale),
@@ -84,87 +117,106 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
             Route::SYSTEM.as_slice(),
         ),
     ] {
-        navigation = navigation.child(
+        let group = if tide {
+            row(locale).items_center().gap_1()
+        } else {
             div()
                 .flex()
                 .flex_col()
                 .when(collapsed, |group| group.items_center().gap_2())
                 .when(!collapsed, |group| group.gap_1())
-                .children((!collapsed).then(|| {
-                    align(
-                        div()
-                            .text_size(ui_size(if PREVIEW { 12. } else { 11. }))
-                            .text_color(foreground)
-                            .px_2(),
-                        locale,
-                    )
-                    .child(title)
-                }))
-                .children(routes.iter().copied().map(|route| {
-                    let selected = route == desktop.route;
-                    let label = route.name(locale);
-                    let icon_color = if selected {
-                        color(palette, ColorToken::AccentDefault)
-                    } else {
-                        foreground
-                    };
-                    let label_color = if selected {
-                        icon_color
-                    } else {
-                        color(palette, ColorToken::TextPrimary)
-                    };
-                    let item = Button::new(("route", route as usize))
-                        .ghost()
-                        .selected(selected)
-                        .toggled(selected)
-                        .accessibility_label(label)
-                        .tooltip(label)
-                        .rounded(px(10.))
-                        .p_0();
-                    let item = if collapsed {
-                        item.size(nav_icon)
-                    } else {
-                        item.w_full().h(nav_icon).px_2()
-                    };
-                    let item = if selected {
-                        item.bg(color(
-                            palette,
-                            if PREVIEW {
-                                ColorToken::Workspace
-                            } else {
-                                ColorToken::AccentSubtle
-                            },
-                        ))
-                    } else {
-                        item
-                    };
-                    item.child(
-                        row(locale)
-                            .when(collapsed, |row| row.size(nav_icon).justify_center())
-                            .when(!collapsed, |row| row.w_full().gap_2())
-                            .items_center()
-                            .text_size(ui_size(13.))
-                            .text_color(label_color)
-                            .child(
-                                svg()
-                                    .path(route.icon())
-                                    .size(px(18.))
-                                    .text_color(icon_color),
-                            )
-                            .children((!collapsed).then_some(label)),
-                    )
-                    .on_click(cx.listener(move |desktop, _, _, cx| desktop.navigate(route, cx)))
-                })),
-        );
+        };
+        let group = group
+            .children((!collapsed && !tide).then(|| {
+                align(
+                    div()
+                        .text_size(ui_size(if PREVIEW { 12. } else { 11. }))
+                        .text_color(foreground)
+                        .px_2(),
+                    locale,
+                )
+                .child(title)
+            }))
+            .children(routes.iter().copied().map(|route| {
+                let selected = route == desktop.route;
+                let label = route.name(locale);
+                let icon_color = if selected {
+                    color(palette, ColorToken::AccentDefault)
+                } else {
+                    foreground
+                };
+                let label_color = if selected {
+                    icon_color
+                } else {
+                    color(palette, ColorToken::TextPrimary)
+                };
+                let item = Button::new(("route", route as usize))
+                    .ghost()
+                    .selected(selected)
+                    .toggled(selected)
+                    .accessibility_label(label)
+                    .tooltip(label)
+                    .rounded(px(if PREVIEW { 15. } else { 10. }))
+                    .when(PREVIEW, |b| b.custom(quiet))
+                    .p_0();
+                let item = if collapsed {
+                    item.size(nav_icon)
+                } else if tide {
+                    item.h(nav_icon).px_3()
+                } else {
+                    item.w_full().h(nav_icon).px_2()
+                };
+                let item = if selected {
+                    item.bg(color(
+                        palette,
+                        if PREVIEW && !studio {
+                            ColorToken::Workspace
+                        } else {
+                            ColorToken::AccentSubtle
+                        },
+                    ))
+                } else {
+                    item
+                };
+                item.child(
+                    row(locale)
+                        .when(collapsed, |row| row.size(nav_icon).justify_center())
+                        .when(!collapsed && !tide, |row| row.w_full().gap_3())
+                        .when(tide, |r| r.gap_2())
+                        .items_center()
+                        .text_size(ui_size(if PREVIEW { 14. } else { 13. }))
+                        .when(PREVIEW && selected, |r| r.font_weight(FontWeight::SEMIBOLD))
+                        .text_color(label_color)
+                        .child(
+                            svg()
+                                .path(route.icon())
+                                .size(px(if PREVIEW && collapsed { 22. } else { 18. }))
+                                .text_color(icon_color),
+                        )
+                        .children((!collapsed).then_some(label)),
+                )
+                .on_click(cx.listener(move |desktop, _, _, cx| desktop.navigate(route, cx)))
+            }));
+        if tide {
+            horizontal = horizontal.child(group);
+        } else {
+            navigation = navigation.child(group);
+        }
     }
-    let footer = context_card(desktop, cx).into_any_element();
+    let footer =
+        context_card(desktop, palette, (studio || !PREVIEW) && collapsed, cx).into_any_element();
     if PREVIEW {
+        let short = studio && collapsed;
         let command = gui::GUI_DESKTOP_SEARCH_COMMANDS.text(locale);
         let search = Button::new("workspace-commands")
-            .ghost()
-            .w_full()
-            .h(px(36.))
-            .px_2()
+            .custom(quiet)
+            .h(px(40.))
+            .px_3()
+            .rounded(px(20.))
+            .when(studio, |b| b.w_full().bg(soft_hover))
+            .when(!studio, |b| {
+                b.w(px(320.)).bg(color(palette, ColorToken::Workspace))
+            })
             .accessibility_label(command)
             .tooltip(gui::GUI_DESKTOP_SEARCH_K.text(locale))
             .child(
@@ -172,115 +224,136 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
                     .w_full()
                     .items_center()
                     .gap_2()
-                    .when(collapsed, |row| row.justify_center())
+                    .when(short, |r| r.justify_center())
                     .text_color(foreground)
-                    .child(Icon::new(IconName::Search).size(px(17.)))
-                    .when(!collapsed, |row| {
-                        row.child(
-                            align(div().flex_1().text_size(ui_size(13.)), locale)
-                                .child(gui::GUI_WORKSPACE_COMMANDS.text(locale)),
-                        )
-                        .child(div().text_size(ui_size(12.)).child("⌘K"))
+                    .child(Icon::new(IconName::Search).size(px(18.)))
+                    .when(!short, |r| {
+                        r.child(align(div().flex_1().text_size(ui_size(14.)), locale).child(
+                            if studio {
+                                gui::GUI_WORKSPACE_COMMANDS.text(locale)
+                            } else {
+                                command
+                            },
+                        ))
+                        .child(div().text_size(ui_size(13.)).child("⌘K"))
                     }),
             )
             .on_click(cx.listener(|shell, _, window, cx| shell.open_palette(window, cx)));
-        let chrome = if collapsed {
-            div()
-                .flex()
-                .flex_col()
-                .items_center()
-                .pt(px(42.))
-                .child(collapse)
-        } else {
-            row(locale).h(px(36.)).justify_row_end().child(collapse)
-        };
-        return div()
+        let appearance = gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(locale);
+        let edit = Button::new("edit-appearance")
+            .custom(quiet)
+            .h(px(40.))
+            .px_2()
+            .accessibility_label(appearance)
+            .tooltip(appearance)
+            .child(
+                row(locale)
+                    .items_center()
+                    .gap_2()
+                    .text_color(foreground_ink)
+                    .child(Icon::default().path("icons/palette.svg").size(px(20.)))
+                    .children((!short).then_some(appearance)),
+            )
+            .on_click(cx.listener(|desktop, _, window, cx| desktop.edit_appearance(window, cx)));
+        let rail = div()
             .flex()
             .flex_col()
             .h_full()
             .flex_shrink_0()
             .w(px(width))
-            .px_3()
-            .pt_2()
-            .pb_3()
-            .gap_3()
-            .child(chrome)
-            .child(footer)
-            .child(search)
-            .child(
-                div()
-                    .h(px(1.))
-                    .bg(color(palette, ColorToken::WorkspaceRule)),
-            )
-            .child(navigation.overflow_y_scrollbar())
-            .child(
-                Button::new("edit-appearance")
-                    .ghost()
-                    .w_full()
-                    .h(px(36.))
-                    .px_2()
-                    .accessibility_label(gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(locale))
-                    .tooltip(gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(locale))
-                    .child(
-                        row(locale)
-                            .w_full()
-                            .items_center()
-                            .gap_2()
-                            .when(collapsed, |r| r.justify_center())
-                            .child(Icon::default().path("icons/palette.svg").size(px(18.)))
-                            .when(!collapsed, |r| {
-                                r.child(
-                                    align(div().flex_1().text_size(ui_size(13.)), locale)
-                                        .child(gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(locale)),
-                                )
-                            }),
-                    )
-                    .on_click(
-                        cx.listener(|desktop, _, window, cx| desktop.edit_appearance(window, cx)),
-                    ),
-            );
-    }
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .w(px(width))
-        .flex_shrink_0()
-        .h_full()
-        .p_2()
-        .rounded(px(14.))
-        .border_1()
-        .border_color(color(palette, ColorToken::BorderSubtle))
-        .bg(color(palette, ColorToken::BgSidebar))
-        .child(if collapsed {
-            // Clear the traffic lights (y≈18, ~14px tall) before the toggle and brand.
-            div()
-                .flex()
-                .flex_col()
-                .items_center()
+            .px_4()
+            .pt_3()
+            .pb_4()
+            .gap_4();
+        if studio {
+            let chrome = row(locale)
                 .w_full()
-                .pt(px(40.))
-                .gap_3()
-                .pb_2()
-                .child(collapse)
-                .child(brand)
-        } else {
+                .justify_row_end()
+                .when(short, |r| r.pt_8())
+                .child(collapse);
+            return (
+                None,
+                Some(
+                    rail.child(chrome)
+                        .child(footer)
+                        .child(search)
+                        .child(navigation.overflow_y_scrollbar())
+                        .child(edit),
+                ),
+            );
+        }
+        let top = row(locale)
+            .w_full()
+            .h(px(72.))
+            .padding_start(px(86.), cx)
+            .padding_end(px(18.), cx)
+            .gap_4()
+            .child(div().w(px(195.)).child(footer))
+            .child(search)
+            .child(div().flex_1())
+            .child(edit)
+            .child(collapse);
+        let top = div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .child(top)
+            .children(tide.then_some(horizontal));
+        return (
+            Some(top),
+            (!tide).then(|| rail.child(navigation.overflow_y_scrollbar())),
+        );
+    }
+    (
+        None,
+        Some(
             div()
                 .flex()
                 .flex_col()
                 .gap_2()
-                .pt(px(4.))
-                .child(row(locale).h(px(36.)).justify_row_end().child(collapse))
-                .child(row(locale).px_2().pb_3().child(brand))
-        })
-        // Collapsed rail still scrolls if needed; square icon buttons keep equal side padding.
-        .child(navigation.overflow_y_scrollbar())
-        .child(footer)
+                .w(px(width))
+                .flex_shrink_0()
+                .h_full()
+                .p_2()
+                .rounded(px(14.))
+                .border_1()
+                .border_color(color(palette, ColorToken::BorderSubtle))
+                .bg(color(palette, ColorToken::BgSidebar))
+                .child(if collapsed {
+                    // Clear the traffic lights (y≈18, ~14px tall) before the toggle and brand.
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .w_full()
+                        .pt(px(40.))
+                        .gap_3()
+                        .pb_2()
+                        .child(collapse)
+                        .child(brand)
+                } else {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .pt(px(4.))
+                        .child(row(locale).h(px(36.)).justify_row_end().child(collapse))
+                        .child(row(locale).px_2().pb_3().child(brand))
+                })
+                // Collapsed rail still scrolls if needed; square icon buttons keep equal side padding.
+                .child(navigation.overflow_y_scrollbar())
+                .child(footer),
+        ),
+    )
 }
 
-fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::gpui::IntoElement {
+fn context_card(
+    desktop: &Desktop,
+    palette: marsa_ui::Palette,
+    short: bool,
+    cx: &mut Context<Desktop>,
+) -> impl marsa_ui::gpui::IntoElement {
     let locale = desktop.locale;
-    let palette = desktop.palette;
     let engine = desktop.context_engine(cx);
     let current = desktop.environment.read(cx).clone();
     let workspace = desktop
@@ -344,7 +417,10 @@ fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::
         .border_color(color(palette, ColorToken::GlassEdge))
         .bg(color(palette, ColorToken::BgElevated))
         .when(PREVIEW, |b| {
-            b.border_0().bg(color(palette, ColorToken::Workspace))
+            b.border_0().bg(marsa_ui::gpui::transparent_black()).custom(
+                marsa_ui::gpui_component::button::ButtonCustomVariant::new(cx)
+                    .hover(color(palette, ColorToken::WorkspaceRail)),
+            )
         })
         .accessibility_label(description.clone())
         .tooltip(description);
@@ -359,10 +435,10 @@ fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::
         .when(!PREVIEW, |b| b.bg(color(palette, status_surface)))
         .child(engine_mark(
             active_icon,
-            if PREVIEW { 38. } else { 26. },
+            if PREVIEW { 44. } else { 26. },
             Some(color(palette, status_text)),
         ));
-    let button = if desktop.collapsed {
+    let button = if short {
         button
             .h(px(52.))
             .p_0()
@@ -386,7 +462,7 @@ fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::
                         .child(
                             div()
                                 .truncate()
-                                .text_size(ui_size(if PREVIEW { 16. } else { 13. }))
+                                .text_size(ui_size(if PREVIEW { 20. } else { 13. }))
                                 .font_weight(if PREVIEW {
                                     FontWeight::SEMIBOLD
                                 } else {

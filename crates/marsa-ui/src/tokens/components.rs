@@ -111,3 +111,24 @@ impl Palette {
         });
     }
 }
+
+impl Palette {
+    /// Preview-only control surfaces. Retain focus rings and semantic status colours.
+    pub fn apply_workspace_controls(self, cx: &mut App) {
+        let [face, ink] = self.workspace_action().map(Hsla::from);
+        Theme::update(cx, |theme| {
+            let c = &mut theme.colors;
+            c.button_primary = face;
+            c.button_primary_foreground = ink;
+            c.button_primary_hover = Hsla {
+                l: (face.l + 0.04).min(1.),
+                ..face
+            };
+            c.button_primary_active = Hsla {
+                l: face.l - 0.04,
+                ..face
+            };
+            c.button = self.color(ColorToken::WorkspaceRail).into();
+        });
+    }
+}

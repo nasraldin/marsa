@@ -8,7 +8,9 @@ use marsa_ui::{
     gpui::{FontWeight, prelude::FluentBuilder as _},
     tokens::workspace::{Columns, Density},
 };
+mod lifecycle;
 mod reference;
+use marsa_ui::{gpui::Hsla, preferences::WorkspaceDesign};
 
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 use marsa_ui::{gui_keys as gui, tokens::typography::ui_size};
@@ -130,6 +132,7 @@ struct SelectionSummary {
 // The view owns a single projection. Inventory and environment changes retire
 // it at publication. Rendering only looks up controls for the requested range.
 pub(super) struct Projection {
+    totals: lifecycle::Totals,
     query: String,
     project: Option<String>,
     filter: StatusFilter,
@@ -231,6 +234,7 @@ impl Projection {
 
     fn build(view: &ContainerView, filter: &super::Environment) -> Self {
         let mode = view.mode;
+        let mut totals = lifecycle::Totals::default();
         let mut projects = BTreeSet::new();
         let mut rows = if filter.includes_marsa() {
             collect_rows(
@@ -239,6 +243,7 @@ impl Projection {
                 None,
                 view.state.images().as_ref(),
                 &mut projects,
+                &mut totals,
             )
         } else {
             Vec::new()
@@ -264,6 +269,7 @@ impl Projection {
                 Some(source),
                 inventory.state.images().as_ref(),
                 &mut projects,
+                &mut totals,
             ));
         }
         let grouped = matches!(mode, ViewMode::Table | ViewMode::Tree);
@@ -309,6 +315,7 @@ impl Projection {
             })
             .collect();
         Self {
+            totals,
             query: view.query.clone(),
             project: view.project.clone(),
             filter: view.filter,
@@ -350,6 +357,7 @@ pub(super) fn render(
         .take()
         .filter(|p| p.matches(view, filter))
         .unwrap_or_else(|| Projection::build(view, filter));
+    let totals = projection.totals;
     let rows = projection.rows.clone();
     let groups = projection.groups.clone();
     let projects = projection.projects.clone();
@@ -365,7 +373,18 @@ pub(super) fn render(
     let density = workspace::density(cx);
     let (options, docked) = workspace::columns(cx);
     let available = f32::from(window.viewport_size().width) - if docked { 368. } else { 0. };
+    let overview = PREVIEW
+        && options.design == WorkspaceDesign::Lagoon
+        && available >= 1320.
+        && window.viewport_size().height >= px(720.)
+        && status == states::TableState::Rows
+        && !options.show_id
+        && !docked;
+    let studio = PREVIEW && options.design == WorkspaceDesign::Studio;
     let mut layout = Columns::for_width(available, density);
+    if overview && available < 1420. {
+        layout.state = 164;
+    }
     if PREVIEW {
         layout.age &= options.show_age;
         layout.ports = options.show_ports;
@@ -394,6 +413,7 @@ pub(super) fn render(
         Button::new("new-container")
             .primary()
             .h(px(Space::S36.pixels()))
+            .when(PREVIEW, |b| b.rounded(px(21.)).h(px(40.)).px_4())
             .icon(IconName::Plus)
             .label(gui::GUI_DESKTOP_NEW_CONTAINER.text(locale))
             .disabled(
@@ -424,6 +444,11 @@ pub(super) fn render(
                     }))
                     .child(
                         resource_input(input)
+                            .when(PREVIEW, |i| {
+                                i.bg(color(palette, ColorToken::WorkspaceRail))
+                                    .rounded(px(18.))
+                                    .border_0()
+                            })
                             .cleanable(true)
                             .prefix(IconName::Search)
                             .aria_label(gui::GUI_DESKTOP_SEARCH_CONTAINERS.text(locale)),
@@ -436,6 +461,7 @@ pub(super) fn render(
                     ElementId::from("state-filter")
                 })
                 .outline()
+                .when(PREVIEW, |b| b.ghost().rounded(px(18.)))
                 .h(px(Space::S36.pixels()))
                 .child(
                     row(cx)
@@ -580,6 +606,10 @@ pub(super) fn render(
         .min_h_0()
         .gap_3()
         .child(header)
+        .children(
+            (studio && status.can_create() && available >= 1160.)
+                .then(|| totals.controls(view, false, cx)),
+        )
         .children(toolbar)
         .children((!PREVIEW && selected_actions).then(|| bulk_toolbar(view, summary, &screen, cx)));
 
@@ -797,7 +827,18 @@ pub(super) fn render(
     } else {
         table
     };
-    body.child(table.child(items)).into_any_element()
+    let body = body.child(table.child(items));
+    if overview {
+        row(cx)
+            .size_full()
+            .gap_5()
+            .items_start()
+            .child(body.flex_1().min_w_0())
+            .child(totals.controls(view, true, cx))
+            .into_any_element()
+    } else {
+        body.into_any_element()
+    }
 }
 
 #[derive(Default)]
@@ -814,6 +855,7 @@ fn collect_rows(
     engine: Option<Arc<RowSource>>,
     images: &BTreeMap<String, marsa_client::docker::ImageSummary>,
     choices: &mut BTreeSet<String>,
+    totals: &mut lifecycle::Totals,
 ) -> Vec<TableRow> {
     let mut projects: BTreeMap<Option<&str>, ProjectRows> = BTreeMap::new();
     let tags = (view.filter == StatusFilter::Updates)
@@ -828,6 +870,7 @@ fn collect_rows(
         // degraded project. Keep the numerator and denominator endpoint-local.
         let rows = projects.entry(item.compose_project()).or_default();
         if PREVIEW {
+            totals.add(item);
             rows.count += 1;
             rows.running += usize::from(item.state() == "running");
             rows.unhealthy += usize::from(item.health() == Some("unhealthy"));
@@ -1032,6 +1075,8 @@ fn group_row(
     let (external, project) = key;
     let project = project.as_deref();
     let group_size = count;
+    let design = workspace::columns(cx).0.design;
+    let [tile, ink, wash] = palette.project_mark(project).map(Hsla::from);
     let count = if PREVIEW && project.is_some() {
         let ratio = isolate_technical_text(&format!("{running}/{count}"));
         let state = gui::GUI_DESKTOP_RUNNING.text(locale);
@@ -1060,16 +1105,12 @@ fn group_row(
         ))
         .when(PREVIEW, |r| {
             r.font_weight(FontWeight::SEMIBOLD)
-                .text_size(ui_size(14.))
-                .bg(color(
-                    palette,
-                    if presentation.density == Density::Airy {
-                        ColorToken::Workspace
-                    } else {
-                        ColorToken::WorkspaceRail
-                    },
-                ))
-                .rounded(px(8.))
+                .text_size(ui_size(16.))
+                .bg(if design == WorkspaceDesign::Tide {
+                    wash
+                } else {
+                    color(palette, ColorToken::Workspace)
+                })
                 .border_0()
         })
         .rounded(px(if PREVIEW || mode == ViewMode::Tree {
@@ -1101,31 +1142,40 @@ fn group_row(
                     });
                 }),
         )
-        .child(
-            Icon::empty()
-                .path(if PREVIEW {
-                    if project.is_some() {
-                        "icons/layers.svg"
+        .when(PREVIEW, |line| {
+            let small = presentation.density == Density::Compact;
+            line.child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .justify_center()
+                    .size(px(if small { 27. } else { 34. }))
+                    .rounded(px(11.))
+                    .bg(tile)
+                    .child(
+                        Icon::empty()
+                            .path(if project.is_some() {
+                                "icons/layers.svg"
+                            } else {
+                                "icons/boxes.svg"
+                            })
+                            .size(px(if small { 16. } else { 19. }))
+                            .text_color(ink),
+                    ),
+            )
+        })
+        .when(!PREVIEW, |line| {
+            line.child(
+                Icon::empty()
+                    .path(if project.is_none() && mode == ViewMode::Tree {
+                        "icons/box.svg"
                     } else {
-                        "icons/boxes.svg"
-                    }
-                } else if project.is_none() && mode == ViewMode::Tree {
-                    "icons/box.svg"
-                } else {
-                    "icons/panels-top-left.svg"
-                })
-                .small()
-                .when(PREVIEW, |i| {
-                    i.size(px(18.)).text_color(color(
-                        palette,
-                        if project.is_some() {
-                            ColorToken::AccentDefault
-                        } else {
-                            ColorToken::TextMuted
-                        },
-                    ))
-                }),
-        )
+                        "icons/panels-top-left.svg"
+                    })
+                    .small(),
+            )
+        })
         .child(
             div().min_w_0().truncate().child(
                 project
@@ -1134,7 +1184,10 @@ fn group_row(
             ),
         )
         .when(
-            PREVIEW && project.is_some() && presentation.density == Density::Comfortable,
+            PREVIEW
+                && design == WorkspaceDesign::Tide
+                && project.is_some()
+                && presentation.density == Density::Comfortable,
             |line| line.child(reference::project_meter(group_size, running, palette, cx)),
         )
         .children(source.map(|source| {
@@ -1257,7 +1310,7 @@ fn container_row(
                     .truncate()
                     .text_start(cx)
                     .font_weight(FontWeight::MEDIUM)
-                    .text_size(ui_size(14.))
+                    .text_size(ui_size(15.))
                     .child(isolate_technical_text(name(entry))),
             )
     })
@@ -1426,6 +1479,7 @@ fn container_row(
             .gap_2()
             .p_3()
             .rounded_lg()
+            .when(PREVIEW, |r| r.rounded(px(18.)))
             .bg(color(palette, row_background))
             .border_1()
             .border_color(color(palette, ColorToken::BorderSubtle))
@@ -1502,7 +1556,7 @@ fn container_row(
                 column(image)
                     .font_family("IBM Plex Mono")
                     .when(PREVIEW, |cell| {
-                        cell.text_size(ui_size(12.))
+                        cell.text_size(ui_size(13.))
                             .text_color(color(palette, ColorToken::TextMuted))
                     }),
             );
@@ -1774,6 +1828,7 @@ fn group_toggle(
     let title = label.text(locale);
     Button::new("toggle-container-groups")
         .outline()
+        .when(PREVIEW, |b| b.ghost().rounded(px(14.)))
         .size(px(Space::S36.pixels()))
         .p_0()
         .icon(Icon::default().path(icon))

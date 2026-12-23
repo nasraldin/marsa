@@ -50,7 +50,12 @@ pub(crate) fn page_header(
     count: Option<usize>,
     actions: Div,
 ) -> Div {
-    let title = screen.typography(Role::Section).apply(div()).child(title);
+    let title = screen
+        .typography(Role::Section)
+        .apply(div())
+        .text_size(marsa_ui::tokens::typography::ui_size(28.))
+        .line_height(px(40.))
+        .child(title);
     row(screen.locale)
         .w_full()
         .flex_shrink_0()
@@ -77,6 +82,10 @@ pub(crate) fn page_header(
                     screen
                         .typography(Role::Label)
                         .apply(div())
+                        .rounded_full()
+                        .px_2()
+                        .py_1()
+                        .bg(color(screen.palette, ColorToken::WorkspaceRail))
                         .text_color(color(screen.palette, ColorToken::TextMuted))
                         .child(value.to_string())
                 })),

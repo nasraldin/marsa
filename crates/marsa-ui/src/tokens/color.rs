@@ -348,3 +348,66 @@ impl Elevation {
         shadow
     }
 }
+
+impl Palette {
+    /// Native shell stops. Even the brightest custom wash stays behind opaque data.
+    pub fn workspace_wash(
+        self,
+        design: marsa_core::settings::WorkspaceDesign,
+        custom: Option<[u8; 3]>,
+    ) -> [Rgb; 2] {
+        use marsa_core::settings::WorkspaceDesign::*;
+        let (start, end) = match (design, self.is_dark()) {
+            (Lagoon, false) => (0xeff0fc, 0xe5eff8),
+            (Lagoon, true) => (0x202239, 0x111b2a),
+            (Studio, _) => (0x202039, 0x35305c),
+            (Tide, false) => (0xffdccd, 0xdddeff),
+            (Tide, true) => (0x442936, 0x1b2544),
+        };
+        let start = match custom {
+            Some([r, g, b]) => mix_rgb(start, Rgb::from_channels(r, g, b).0, 16),
+            None => Rgb(start),
+        };
+        [start, Rgb(end)]
+    }
+
+    /// A high-chroma control face paired with dark text, distinct from artwork.
+    pub fn workspace_action(self) -> [Rgb; 2] {
+        let face = match self {
+            Self::Custom(_, AccentColor::Coral) => Rgb(0xff845e),
+            _ => self
+                .with_appearance(super::Appearance::Dark)
+                .color(ColorToken::AccentDefault),
+        };
+        [face, Rgb(0x141428)]
+    }
+
+    /// Stable project identity. Tile, readable glyph and faint group wash.
+    pub fn project_mark(self, name: Option<&str>) -> [Rgb; 3] {
+        let index = name.map(|s| s.bytes().fold(0u8, u8::wrapping_add) % 4);
+        let (tile, ink) = match index {
+            None => (0xffcd8d, 0x603409),
+            Some(0) => (0xbba9ff, 0x392678),
+            Some(1) => (0x8fd5fc, 0x143d67),
+            Some(2) => (0xffacac, 0x732037),
+            _ => (0x7adbc9, 0x12433c),
+        };
+        [
+            Rgb(tile),
+            Rgb(ink),
+            mix_rgb(
+                self.color(ColorToken::Workspace).0,
+                tile,
+                if self.is_dark() { 16 } else { 23 },
+            ),
+        ]
+    }
+
+    /// The lifecycle ring uses independent categorical colours on an ink surface.
+    pub fn lifecycle_arc(index: usize) -> Rgb {
+        Rgb([0x65e3c0, 0xffc47e, 0xa6acdc, 0x77caff, 0xf3a4df]
+            .get(index)
+            .copied()
+            .unwrap_or(0xa6acdc))
+    }
+}

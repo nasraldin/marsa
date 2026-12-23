@@ -9,6 +9,16 @@ use marsa_ui::{
 };
 use std::{path::PathBuf, time::Instant};
 
+use marsa_ui::preferences::WorkspaceDesign;
+
+fn design(name: &str) -> WorkspaceDesign {
+    match name.split('-').next() {
+        Some("studio") => WorkspaceDesign::Studio,
+        Some("tide") => WorkspaceDesign::Tide,
+        _ => WorkspaceDesign::Lagoon,
+    }
+}
+
 pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> Entity<Desktop> {
     bind_keys(cx);
     cx.new(|cx| {
@@ -31,7 +41,20 @@ pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> E
             } else {
                 Theme::System
             };
-            if PREVIEW && let Some(options) = appearance::load_profile() {
+            if PREVIEW {
+                let requested = std::env::var("MARSA_REVIEW_DESIGN").unwrap_or_default();
+                let stored = appearance::load_profile();
+                let mut options = stored.unwrap_or_default();
+                if stored.is_none() || !requested.is_empty() {
+                    options.design = design(&requested);
+                    options.collapsed = options.design == WorkspaceDesign::Lagoon;
+                    options.language = if variant.starts_with("ar-") {
+                        Language::Arabic
+                    } else {
+                        Language::English
+                    };
+                    options.theme = shell.appearance_preference;
+                }
                 shell.apply_options(options, window, cx);
             }
             shell.sync_appearance(window, cx);
@@ -59,6 +82,19 @@ pub(crate) fn capture(
     if !bench {
         cases.extend(
             [
+                "lagoon",
+                "studio",
+                "tide",
+                "lagoon-cards",
+                "studio-cards",
+                "tide-cards",
+                "lagoon-compact",
+                "studio-compact",
+                "tide-compact",
+                "lagoon-min",
+                "studio-min",
+                "tide-min",
+                "expanded",
                 "appearance",
                 "ocean",
                 "fern",
@@ -166,7 +202,7 @@ pub(crate) fn capture(
             snapshot(data, engine)
         };
         let (width, height) = match case.as_str() {
-            "minimum" => (960., 600.),
+            "minimum" | "lagoon-min" | "studio-min" | "tide-min" => (960., 600.),
             "narrow" | "narrow-editor" => (1024., 700.),
             "medium" => (1280., 800.),
             "laptop" => (1512., 982.),
@@ -267,8 +303,15 @@ pub(crate) fn capture(
                                 Language::English
                             };
                             o.theme = theme;
-                            o.collapsed = shell.collapsed;
-                            o.compact = matches!(case.as_str(), "compact" | "developer");
+                            o.design = if bench {
+                                design(&std::env::var("MARSA_REVIEW_DESIGN").unwrap_or_default())
+                            } else {
+                                design(&case)
+                            };
+                            o.collapsed = shell.collapsed
+                                || (o.design == WorkspaceDesign::Lagoon && case != "expanded");
+                            o.compact = case.ends_with("-compact")
+                                || matches!(case.as_str(), "compact" | "developer");
                             o.show_id = matches!(case.as_str(), "developer" | "columns");
                             o.show_age = case != "columns";
                             o.show_ports = case != "columns";
@@ -439,10 +482,11 @@ pub(crate) fn capture(
                     assert!(root.read(cx).editor.is_none());
                     assert_eq!(root.read(cx).palette, original);
                     assert_eq!(root.read(cx).locale, Locale::Arabic);
+                    let was_collapsed = root.read(cx).collapsed;
                     press("cmd-b", window, cx)?;
-                    assert!(root.read(cx).collapsed);
+                    assert_ne!(root.read(cx).collapsed, was_collapsed);
                     press("cmd-b", window, cx)?;
-                    assert!(!root.read(cx).collapsed);
+                    assert_eq!(root.read(cx).collapsed, was_collapsed);
                     press("cmd-f", window, cx)?;
                     let input = window.focused(cx).ok_or("missing search focus")?;
                     assert_ne!(input, root.read(cx).focus);
