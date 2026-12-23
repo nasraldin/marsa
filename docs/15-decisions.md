@@ -46,6 +46,7 @@ To add a record: copy the template at the bottom, take the next number, and link
 | D-038 | Bind published ports to loopback by default | Accepted |
 | D-039 | Automatically translate amd64 Linux workloads | Accepted |
 | D-040 | Ship build-time SSH and plan user-controlled runtime forwarding | Accepted |
+| D-041 | [Adopt the Manta identity](#d-041-adopt-the-manta-identity) | Accepted |
 
 ---
 
@@ -323,3 +324,11 @@ The owner also approved automatic platform selection in Marsa’s bundled Docker
 On 2026-11-26 the owner selected build-time SSH on request for the current release. M4-13 qualifies this workflow for private build dependencies. Ordinary containers start without access to the Mac’s agent.
 
 The future compatibility target is an independent runtime option for trusted development containers. A user should be able to choose an agent, review who can use it, grant access for a session and revoke it. Docker Desktop’s explicit socket mount in Docker CLI and Compose is the compatibility target. Podman compatibility will be reported for the specific client, engine and platform tested. M4-27 owns the trust-model decision before implementation, M4-17 owns implementation and M4-28 owns release qualification. This decision authorizes planning the option. Accepting a shared-VM administrator as trusted requires a separate owner decision. [Security design](11-security.md#container-agent-grant-boundary)
+
+## D-041 Adopt the Manta identity
+
+The owner selected the coral and apricot manta on 2026-12-23 as the product mark for **Marsa · مرسى**. Its silhouette connects the harbour name to a friendly companion, even at small sizes. The same mark identifies the app and the local engine. This decision leaves the assistant feature on its existing roadmap.
+
+The [approved artwork and palette](reference/brand.md) replace the previous Harbor artwork and default blue accent in new work. The ink eyes, raised wing and two-tone fold stay fixed in both languages. Dark and light controls use contrast-tested coral shades. Explicit colour preferences still win. IBM Plex remains the interface typeface under D-032.
+
+Independent redraws and theme-tinted logos would give the same engine different identities across screens. Revisit the artwork with the owner if a new platform requires a different shape or if small-size testing identifies a legibility issue. M6-16 owns the exports and integration.

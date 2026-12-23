@@ -20,10 +20,10 @@ impl SystemView {
         let locale = screen.locale;
         let control = row(locale).gap_1().flex_wrap().children(
             [
+                (AccentColor::Coral, gui::GUI_ACCENT_CORAL),
                 (AccentColor::MarsaBlue, gui::GUI_ACCENT_MARSA_BLUE),
                 (AccentColor::Ocean, gui::GUI_ACCENT_OCEAN),
                 (AccentColor::Fern, gui::GUI_ACCENT_FERN),
-                (AccentColor::Coral, gui::GUI_ACCENT_CORAL),
                 (AccentColor::Amber, gui::GUI_ACCENT_AMBER),
                 (AccentColor::Violet, gui::GUI_ACCENT_VIOLET),
             ]

@@ -54,7 +54,7 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
         }));
     let brand = row(locale)
         .gap_2()
-        .child(img("marsa/harbor.png").size(px(30.)))
+        .child(img(marsa_ui::MARSA_MARK).size(px(30.)))
         .children((!desktop.collapsed).then(|| {
             div()
                 .text_size(ui_size(20.))
@@ -206,7 +206,7 @@ fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::
     let description = format!("{label}: {context} · {state_text}");
     let system = desktop.system.read(cx);
     let active_icon = if current.includes_marsa() {
-        "marsa/harbor.png"
+        marsa_ui::MARSA_MARK
     } else {
         workspace.map_or("icons/server.svg", |workspace| {
             context_icon(system, workspace)
@@ -215,7 +215,7 @@ fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::
     let choices = std::iter::once((
         Environment::Marsa,
         system.environment_presentation(None).0,
-        "marsa/harbor.png",
+        marsa_ui::MARSA_MARK,
     ))
     .chain(desktop.external_inventory.iter().map(|workspace| {
         (

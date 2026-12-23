@@ -226,6 +226,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn missing_accent_uses_coral_and_explicit_choices_round_trip() {
+        assert_eq!(Settings::default().ui.accent_color, AccentColor::Coral);
+        let legacy = Settings::from_toml("[ui]\nlanguage = \"ar\"").unwrap();
+        assert_eq!(legacy.ui.accent_color, AccentColor::Coral);
+
+        for (value, expected) in [
+            ("marsa_blue", AccentColor::MarsaBlue),
+            ("ocean", AccentColor::Ocean),
+            ("fern", AccentColor::Fern),
+            ("coral", AccentColor::Coral),
+            ("amber", AccentColor::Amber),
+            ("violet", AccentColor::Violet),
+        ] {
+            let document = format!("[ui]\naccent_color = \"{value}\"");
+            let settings = Settings::from_toml(&document).unwrap();
+            assert_eq!(settings.ui.accent_color, expected);
+            let saved = settings.to_toml().unwrap();
+            assert!(saved.contains("accent_color"));
+            assert_eq!(Settings::from_toml(&saved).unwrap(), settings);
+        }
+    }
+
+    #[test]
     fn log_view_preferences_keep_old_defaults_and_round_trip() {
         let legacy = Settings::from_toml("[ui]\nlanguage = \"en-US\"").unwrap();
         assert_eq!(legacy.ui.logs.buffer.container_lines(), 8_000);

@@ -154,7 +154,7 @@ impl SystemView {
             row(locale)
                 .gap_4()
                 .flex_wrap()
-                .child(img("marsa/harbor.png").size(px(48.)).flex_shrink_0())
+                .child(img(marsa_ui::MARSA_MARK).size(px(48.)).flex_shrink_0())
                 .child(
                     div()
                         .min_w_0()

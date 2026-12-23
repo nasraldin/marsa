@@ -158,7 +158,7 @@ fn step_rail(setup: &Setup, palette: Palette) -> Div {
             row(locale)
                 .gap_2()
                 .px_2()
-                .child(img("marsa/harbor.png").size(px(32.)))
+                .child(img(marsa_ui::MARSA_MARK).size(px(32.)))
                 .child(
                     div()
                         .text_xl()

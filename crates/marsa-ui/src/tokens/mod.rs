@@ -33,7 +33,7 @@ pub enum Palette {
 }
 
 impl Palette {
-    /// Resolve the stored preference against the current system appearance.
+    /// Resolve the base appearance. Apply the UI preference with `with_accent` before rendering.
     pub const fn resolve(preference: Theme, appearance: Appearance) -> Self {
         match (preference, appearance) {
             (Theme::Light, _) | (Theme::System, Appearance::Light) => Self::Light,
@@ -56,6 +56,14 @@ impl Palette {
             Appearance::Light
         };
         Self::Custom(appearance, accent)
+    }
+
+    /// Keep the selected accent when previewing a different appearance.
+    pub const fn with_appearance(self, appearance: Appearance) -> Self {
+        match self {
+            Self::Custom(_, accent) => Self::Custom(appearance, accent),
+            _ => Self::resolve(Theme::System, appearance),
+        }
     }
 
     /// Return whether this palette uses the dark scheme.

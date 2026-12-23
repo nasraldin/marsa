@@ -121,7 +121,8 @@ impl Desktop {
         let initial_focus = focus.clone();
         window.on_next_frame(move |window, cx| initial_focus.focus(window, cx));
         let services = session::attach(window, locale, cx);
-        let palette = palette_for(window, Theme::System);
+        let accent = AccentColor::default();
+        let palette = palette_for(window, Theme::System).with_accent(accent);
         let _appearance_subscription = cx.observe_window_appearance(window, |this, window, cx| {
             if this.appearance_preference == Theme::System {
                 this.sync_appearance(window, cx);
@@ -265,7 +266,7 @@ impl Desktop {
             container_locale: locale,
             controls_layout: None,
             appearance_preference: Theme::System,
-            accent: AccentColor::MarsaBlue,
+            accent,
             display: DisplaySettings::default(),
             state,
             external_inventory: Arc::from([]),

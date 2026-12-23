@@ -713,14 +713,14 @@ gui-desktop-running = Running
 gui-desktop-stopped = Stopped
 gui-desktop-paused = Paused
 
-### Figma accent choices
+### Desktop accent choices
 
 gui-accent-title = Accent color
 gui-accent-description = Use this color for buttons, links, and selections in any theme.
-gui-accent-marsa-blue = Marsa Blue
+gui-accent-marsa-blue = Blue
 gui-accent-ocean = Ocean
 gui-accent-fern = Fern
-gui-accent-coral = Coral
+gui-accent-coral = Marsa Coral (default)
 gui-accent-amber = Amber
 gui-accent-violet = Violet
 

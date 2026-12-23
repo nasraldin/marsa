@@ -2,6 +2,8 @@
 
 Start with the [architecture and component documentation](docs/README.md) and the [implementation plan](docs/plan/README.md). Check that a task's dependencies are complete before starting it. Follow [AGENTS.md](AGENTS.md) for the task workflow, code conventions, and security requirements.
 
+For visual changes, use the [Manta brand guide](docs/reference/brand.md) and [desktop design tokens](docs/08-gui.md#design-tokens). Run `node assets/brand/export.mjs --check` to verify the exported artwork and icon inventories without any graphics tools.
+
 ## Build and verify
 
 Use an Apple silicon Mac with Rustup. The repository's toolchain file selects the Rust version and required components.

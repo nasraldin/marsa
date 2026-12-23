@@ -1,4 +1,4 @@
-//! Paired sRGB values from the Marsa Figma Foundations palette.
+//! Marsa brand colors and theme-aware sRGB roles.
 
 use marsa_core::settings::AccentColor;
 
@@ -121,21 +121,25 @@ pub enum ColorToken {
     DiskVolumes,
     /// Build cache storage in the disk usage chart.
     DiskBuildCache,
+    /// ANSI blue (indices 4 and 12) in logs and terminal output.
+    TerminalBlue,
     /// `overlay/scrim`
     OverlayScrim,
-    /// `brand/blue`
-    BrandBlue,
-    /// `brand/orange`
-    BrandOrange,
+    /// `brand/coral` for the upper surface of the manta.
+    BrandCoral,
+    /// `brand/apricot` for the underside.
+    BrandApricot,
+    /// `brand/ink` for the eyes and the light-background wordmark.
+    BrandInk,
 }
 
-/// The dark, bright and tint stops of the Figma accent swatch.
+/// Deep, bright and tint stops for controls. The logo keeps its original colors.
 pub const fn accent_swatch(color: AccentColor) -> [Rgb; 3] {
     let (dark, bright, tint) = match color {
         AccentColor::MarsaBlue => (0x085aa6, 0x7cc4ff, 0xdceeff),
         AccentColor::Ocean => (0x00576c, 0x73deee, 0xddf3fa),
         AccentColor::Fern => (0x2a5925, 0xafe287, 0xe8f4df),
-        AccentColor::Coral => (0x903246, 0xffaca6, 0xfce9e8),
+        AccentColor::Coral => (0xa4361d, 0xffa385, 0xffede6),
         AccentColor::Amber => (0x754604, 0xf9d58a, 0xfff0d5),
         AccentColor::Violet => (0x693589, 0xdbb7ff, 0xf2e8fc),
     };
@@ -254,9 +258,11 @@ impl Palette {
             ColorToken::DiskContainers => (0x1d9a59, 0x2ecc71),
             ColorToken::DiskVolumes => (0xbf7913, 0xf5a623),
             ColorToken::DiskBuildCache => (0x9b67ff, 0x9b67ff),
+            ColorToken::TerminalBlue => (0x0a66ba, 0x7cc4ff),
             ColorToken::OverlayScrim => (0x172039, 0x070a11),
-            ColorToken::BrandBlue => (0x088dec, 0x088dec),
-            ColorToken::BrandOrange => (0xff8a1f, 0xff8a1f),
+            ColorToken::BrandCoral => return Rgb(0xfe7550),
+            ColorToken::BrandApricot => return Rgb(0xfecc8b),
+            ColorToken::BrandInk => return Rgb(0x08152a),
         };
         Rgb(if self.is_dark() { dark } else { light })
     }

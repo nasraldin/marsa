@@ -1,33 +1,25 @@
-# Harbor macOS app icon
+# Marsa platform icons
 
-`Marsa.icns` is built from the [Marsa Brand production icon artwork](https://www.figma.com/design/iXC1vWPKBgY2B6kDQVxI9W/Marsa-Desktop?node-id=2-17384). The `harbor` directory contains the original self-contained full, small and tiny vector exports. The application bundle uses `Contents/Resources/Marsa.icns` and sets `CFBundleIconFile` to `Marsa.icns`. The separate menu-bar mark belongs to the desktop implementation.
+<img src="png/marsa-128.png" width="96" alt="Marsa app icon">
 
-| Pixel size | Figma node | Art |
+The [Manta mark](../brand/manta.svg) sits on an ink tile. The compact and tiny cuts increase the visible area and eye size. Use the nearest supplied size for the target display scale. Resizing the 1024 px version to 16 px loses the eyes.
+
+| Target | Resource | Use |
 |---|---|---|
-| 1024 | `2:17387` | Full |
-| 512 | `2:17393` | Full |
-| 128 | `2:17399` | Full |
-| 32 | `2:17405` | Small |
-| 16 | `2:17411` | Tiny |
+| macOS | [Marsa.icns](Marsa.icns) | The [bundle task](../../xtask/src/bundle/resources.rs) checks this file against [SHA256SUMS](SHA256SUMS). The [plist](../../packaging/macos/Info.plist) uses the same case-sensitive filename. |
+| Windows | [Marsa.ico](Marsa.ico) | Ten PNG frames from 16 to 256 px in one file |
+| Linux and desktop launchers | [app.svg](app.svg), [PNG sizes](png) | 16, 20, 24, 32, 40, 48, 64, 96, 128, 192, 256, 512 and 1024 px |
+| Template art | [MarsaTemplate.svg](tray/MarsaTemplate.svg), [1×](tray/MarsaTemplate.png), [2×](tray/MarsaTemplate@2x.png) | Alpha mask for monochrome surfaces. The daemon still uses live engine-state symbols. |
+| Web | [SVG favicon](web/favicon.svg), [ICO fallback](web/favicon.ico), [Apple touch icon](web/apple-touch-icon.png), [manifest](web/site.webmanifest) | Serve the web folder alongside the png folder. The manifest references the 192 and 512 px icons and an opaque [maskable tile](web/maskable-512.png). |
 
-Build from this directory using librsvg 2.63.4 and macOS `iconutil`. The 64 and 256 pixel renditions scale the full vector artwork. The 16 and 32 pixel renditions use the distinct designs. Run the commands in a scratch directory containing the checked-in `harbor` source files.
+The Mac resource pairs 16, 32, 128, 256 and 512 pt with 1× and 2× PNG payloads. The [exporter](../brand/export.mjs) builds the container and inventories from the same pixels as the PNG set. These files support future clients as well as the current macOS package. Platform availability follows the [release plan](../../docs/14-future-platforms.md).
+
+Follow the [brand verification steps](../../docs/reference/brand.md#verification). On macOS, expand the icon into a fresh temporary directory before reviewing the bundle.
 
 ```sh
-mkdir Marsa.iconset
-render() {
-    rsvg-convert --width "$2" --height "$2" "harbor/$1.svg" -o "Marsa.iconset/$3.png"
-}
-render 16 16 icon_16x16
-render 32 32 icon_32x32
-cp Marsa.iconset/icon_32x32.png Marsa.iconset/icon_16x16@2x.png
-render 128 64 icon_32x32@2x
-render 128 128 icon_128x128
-render 512 256 icon_256x256
-cp Marsa.iconset/icon_256x256.png Marsa.iconset/icon_128x128@2x.png
-render 512 512 icon_512x512
-cp Marsa.iconset/icon_512x512.png Marsa.iconset/icon_256x256@2x.png
-render 1024 1024 icon_512x512@2x
-iconutil -c icns -o Marsa.icns Marsa.iconset
+out="$(mktemp -d)"
+iconutil -c iconset -o "$out/Marsa.iconset" assets/icons/Marsa.icns
+sips -g pixelWidth -g pixelHeight "$out/Marsa.iconset/"*.png
 ```
 
-Two builds produced byte-identical resources on macOS 27.2.1. ImageIO decoded ten representations from 16 to 1024 pixels. The rendered corners were transparent, and AppKit resolved the custom icon from an isolated bundle with the configured resource name. Run `shasum -a 256 -c SHA256SUMS` before using this asset in the release bundle. [Apple bundle icon key](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleiconfile)
+Inspect the small and large representations. Confirm the assembled app resolves the custom icon in Finder and the Dock before shipping.

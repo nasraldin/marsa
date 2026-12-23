@@ -176,6 +176,8 @@ Arabic review and the qualified agent-operate walkthrough remain pending.
 
 ### M10-13 Prepare the native Harbor app icon
 
+This records the original qualification. [M6-16](M6-gui-foundation.md#m6-16-adopt-the-manta-identity) replaces that artwork. Use the [Manta icon and current checksums](../../assets/icons/README.md) for all new bundles.
+
 - **Status:** done
 - **Depends on:** M0-01
 - **Docs:** [12 App bundle layout](../12-build-release-update.md#app-bundle-layout), [Marsa Brand](https://www.figma.com/design/iXC1vWPKBgY2B6kDQVxI9W/Marsa-Desktop?node-id=2-17384)

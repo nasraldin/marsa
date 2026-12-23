@@ -1,0 +1,24 @@
+{
+  "name": "Marsa",
+  "short_name": "Marsa",
+  "theme_color": "#08152A",
+  "background_color": "#08152A",
+  "icons": [
+    {
+      "src": "../png/marsa-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "../png/marsa-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

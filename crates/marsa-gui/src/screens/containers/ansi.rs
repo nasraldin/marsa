@@ -163,7 +163,7 @@ fn terminal_color(value: &TerminalColor, palette: Palette) -> Hsla {
                 1 => ColorToken::StatusError,
                 2 => ColorToken::StatusRunning,
                 3 => ColorToken::StatusWarning,
-                4 => ColorToken::AccentDefault,
+                4 => ColorToken::TerminalBlue,
                 5 => ColorToken::ChartMemory,
                 6 => ColorToken::ChartNetwork,
                 _ => ColorToken::TextPrimary,
