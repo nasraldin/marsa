@@ -117,9 +117,10 @@
 
 ### M0-11 Refresh stable dependency pins and audit the workspace
 
-- **Status:** in progress
+- **Status:** done
 - **Depends on:** M0-07, M0-08
 - **Docs:** [Build and CI](../12-build-release-update.md), [Guest image](../05-guest-image.md), [Compatibility](../09-cli-and-docker-compat.md)
 - **Do:** Upgrade stable build inputs and dependencies across the workspace, guest and conformance tools. Adapt affected callers, remove obsolete workarounds and document remaining constraints.
 - **Deliver:** Reviewed pins, checksums and lockfiles, updated integration code and audit evidence.
 - **Accept when:** The affected builds, tests and dependency policy pass, both JavaScript projects pass pnpm audit, and the fixes cover open dependency alerts without suppressing advisories.
+- **Evidence:** Both npm projects passed `npm audit` and `pnpm audit` on isolated lockfile imports. Go conformance passed `govulncheck`, and the Python requirements passed `pip-audit`. The locked workspace passed tests, Cargo Deny and the registry-normalized RustSec audit. The guest kernel, rootfs, image and provenance built on Apple silicon. The [helper notes](../../network-helper/README.md) cover a module-level finding outside the built code. The dedicated GPUI upgrade follows in M6-15.
