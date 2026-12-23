@@ -1529,7 +1529,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-base"
-version = "0.10.0"
+version = "1.1.0"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -1551,6 +1551,7 @@ dependencies = [
  "raw-window-handle",
  "regex",
  "ropey",
+ "rustc-hash",
  "schemars",
  "serde",
  "serde_json",
@@ -1558,6 +1559,7 @@ dependencies = [
  "smol",
  "sys-locale",
  "tracing",
+ "unicode-bidi",
  "unicode-linebreak",
  "unicode-segmentation",
  "web-time",
@@ -1565,7 +1567,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component"
-version = "0.10.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "core-text",
@@ -1600,6 +1602,7 @@ dependencies = [
  "smallvec",
  "smol",
  "tracing",
+ "unicode-bidi",
  "unicode-segmentation",
  "unicode-width",
  "uuid",
@@ -1608,7 +1611,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component-macros"
-version = "0.10.0"
+version = "1.1.0"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -1618,7 +1621,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-kit-assets"
-version = "0.10.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "gpui-pre",
@@ -1628,7 +1631,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre"
-version = "0.3.13"
+version = "0.3.16"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -1641,7 +1644,6 @@ dependencies = [
  "etagere",
  "futures",
  "getrandom 0.4.4",
- "gpui-pre-collections",
  "gpui-pre-http-client",
  "gpui-pre-macros",
  "gpui-pre-refineable",
@@ -1693,7 +1695,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-apple"
-version = "0.3.13"
+version = "0.3.16"
 dependencies = [
  "anyhow",
  "async-task",
@@ -1706,7 +1708,6 @@ dependencies = [
  "etagere",
  "futures",
  "gpui-pre",
- "gpui-pre-collections",
  "gpui-pre-util",
  "image",
  "libc",
@@ -1729,21 +1730,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "gpui-pre-collections"
-version = "0.3.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "87599f3dd961173c3096990df9aaa6ebec9333b8db4061385d0f5a1045b67dd9"
-dependencies = [
- "gpui-pre-util",
- "indexmap",
- "rustc-hash",
-]
-
-[[package]]
 name = "gpui-pre-derive-refineable"
-version = "0.3.13"
+version = "0.3.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d82e2630e26e78141d6fda01442d00a64c79843fe15d70cedee3769f7055e73e"
+checksum = "40660d07bc9d483d920f67e045be885493a8835aaec4e651fa61caba7785a09f"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1752,9 +1742,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-http-client"
-version = "0.3.13"
+version = "0.3.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "09f5b219f756af2975de0c99b38454628a01655eede6863aef1b779713751b2f"
+checksum = "9068982c2c24814a8ef720a3529c8e918127badee235726a2bd515db0650596c"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1770,7 +1760,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-macos"
-version = "0.3.13"
+version = "0.3.16"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -1785,7 +1775,6 @@ dependencies = [
  "futures",
  "gpui-pre",
  "gpui-pre-apple",
- "gpui-pre-collections",
  "gpui-pre-scheduler",
  "gpui-pre-util",
  "image",
@@ -1810,9 +1799,9 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-macros"
-version = "0.3.13"
+version = "0.3.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "928970e7edba0541a3b405dc8bd09ce99094f780fb57c2df9b85b2ff214b9a02"
+checksum = "75d0e322cf805ccb7863004917281eb636dbf56d5645a3367cf384dd4f494f7c"
 dependencies = [
  "heck",
  "proc-macro-crate",
@@ -1823,16 +1812,16 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-refineable"
-version = "0.3.13"
+version = "0.3.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1af5d627dca0988da4ba16e3149d4b9d178245b05947c2744d45dd1990fd926e"
+checksum = "a7f932219f6b3786e78495b00443165a3844ebfb1d2f4784a1e09593a8dfc0b9"
 dependencies = [
  "gpui-pre-derive-refineable",
 ]
 
 [[package]]
 name = "gpui-pre-scheduler"
-version = "0.3.13"
+version = "0.3.16"
 dependencies = [
  "async-task",
  "backtrace",
@@ -1840,15 +1829,14 @@ dependencies = [
  "futures",
  "parking_lot",
  "rand 0.10.4",
- "time",
  "web-time",
 ]
 
 [[package]]
 name = "gpui-pre-shared-string"
-version = "0.3.13"
+version = "0.3.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c70fc3d154d7058ac58e950db877fb83661b5e4c497499e633dc67b144d442bf"
+checksum = "f3d985ec9ffb124336bc873598a9a9f32f358c052d80259ba7f8fde6b45a249d"
 dependencies = [
  "schemars",
  "serde",
@@ -1857,42 +1845,25 @@ dependencies = [
 
 [[package]]
 name = "gpui-pre-sum-tree"
-version = "0.3.13"
+version = "0.3.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af24ef5b2337be806efc84721dc92829815cbee2508f3a9dc671c0f65fda93e5"
+checksum = "151c48c8971486d0592134388451afb871d8a586f7c4cefb29a4645e7e83c825"
 dependencies = [
- "gpui-pre-ztracing",
  "heapless",
  "rayon",
- "tracing",
 ]
 
 [[package]]
 name = "gpui-pre-util"
-version = "0.3.13"
+version = "0.3.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "099c323be843c5ac6a687cb82f633852f0a114ef271dc1d0877164f1b62901c2"
+checksum = "933dded6a50f102e84e18d59eb00f60125698b71e979f6c2edf018d4958e215e"
 dependencies = [
  "anyhow",
  "log",
+ "rustc-hash",
  "which",
 ]
-
-[[package]]
-name = "gpui-pre-ztracing"
-version = "0.3.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0281bd323cf8014eb598025b5b450adb58cd0e9ef26eb5cabe41fb62d155960a"
-dependencies = [
- "gpui-pre-ztracing-macro",
- "tracing",
-]
-
-[[package]]
-name = "gpui-pre-ztracing-macro"
-version = "0.3.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ac03e59177ddc35cac087b4983a7c5662e49eb1159ffed6514461047c7184ea"
 
 [[package]]
 name = "granit-parser"
@@ -2335,8 +2306,6 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.1",
- "serde",
- "serde_core",
 ]
 
 [[package]]

@@ -61,20 +61,21 @@ fn main() -> gpui_kit::Result<()> {
                 }
             })
             .detach();
-            let Ok((handle, _)) = gpui_kit::open_window(
+            let opening = gpui_kit::open_window(
                 WindowOptions {
                     focus: false,
                     show: false,
                     ..Default::default()
                 },
                 cx,
-                |_, cx| cx.new(|_| TestView(dropped)),
-            ) else {
+                move |_, cx| cx.new(|_| TestView(dropped)),
+            );
+            let dispatcher = cx.background_executor().clone();
+            cx.spawn(async move |cx| {
+let Ok((handle, _)) = opening.await else {
                 eprintln!("Failed to open the native GPUI test window.");
                 std::process::exit(1);
             };
-            let dispatcher = cx.background_executor().clone();
-            cx.spawn(async move |cx| {
                 dispatcher.timer(Duration::from_millis(250)).await;
                 if cx
                     .update_window(handle, |_, window, _| window.remove_window())

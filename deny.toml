@@ -31,7 +31,7 @@ allow-wildcard-paths = true
 # Recheck these exact upstream constraints on dependency upgrades.
 skip = [
     { name = "hashbrown", version = "=0.15.5", reason = "Prost code generation uses petgraph 0.8.3, which requires hashbrown 0.15." },
-    { name = "prettyplease", version = "=0.2.37", reason = "Tonic 0.14.9 generates code with prettyplease 0.2, while Prost uses 0.3." },
+    { name = "prettyplease", version = "=0.2.37", reason = "Tonic 0.14.11 generates code with prettyplease 0.2, while Prost uses 0.3." },
     { name = "syn", version = "=2.0.119", reason = "Tonic code generation, Prost derive, and tracing attributes require syn 2." },
     { name = "windows-sys", version = "=0.61.2", reason = "Mio and tempfile require pre-0.62 bindings, while rustix 1.1.7 and polling use 0.101 on Windows." },
     { name = "windows-link", version = "=0.2.1", reason = "windows-sys 0.61 and windows-core 0.62 use 0.2, while windows-sys 0.101 and Tokio 1.55 use 0.101." },

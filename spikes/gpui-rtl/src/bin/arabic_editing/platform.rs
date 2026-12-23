@@ -3,8 +3,8 @@
 use std::{io, ptr, sync::mpsc, thread, time::Duration};
 
 use gpui_kit::{
-    ActivationPolicy, App, AppContext as _, Application, Bounds, Context, IntoElement, Render,
-    Result, Window, WindowBounds, WindowOptions, div, point, px, size,
+    ActivationPolicy, AppContext as _, Application, Bounds, Context, IntoElement, Render, Result,
+    Window, WindowBounds, WindowOptions, div, point, px, size,
 };
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{
@@ -33,29 +33,30 @@ pub fn probe() -> Result<()> {
     let platform = gpui_kit::platform::current_platform(false);
     platform.set_activation_policy(ActivationPolicy::Accessory);
     Application::with_platform(platform).run(|cx| {
-        if let Err(error) = run(cx) {
-            eprintln!("Native AppKit attachment probe: {error:#}");
-            std::process::exit(1);
-        }
-        cx.quit();
+        let opening = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds {
+                    origin: point(px(0.), px(0.)),
+                    size: size(px(360.), px(100.)),
+                })),
+                show: false,
+                focus: false,
+                ..WindowOptions::default()
+            },
+            |_, cx| cx.new(|_| HiddenRoot),
+        );
+        cx.spawn(async move |cx| {
+            let result = opening
+                .await
+                .and_then(|window| window.update(cx, |_, window, _| attach_and_probe(window))?);
+            if let Err(error) = result {
+                eprintln!("Native AppKit attachment probe: {error:#}");
+                std::process::exit(1);
+            }
+            cx.update(|cx| cx.quit());
+        })
+        .detach();
     });
-    Ok(())
-}
-
-fn run(cx: &mut App) -> Result<()> {
-    let window = cx.open_window(
-        WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds {
-                origin: point(px(0.), px(0.)),
-                size: size(px(360.), px(100.)),
-            })),
-            show: false,
-            focus: false,
-            ..WindowOptions::default()
-        },
-        |_, cx| cx.new(|_| HiddenRoot),
-    )?;
-    window.update(cx, |_, window, _| attach_and_probe(window))??;
     Ok(())
 }
 

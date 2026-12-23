@@ -58,6 +58,7 @@ pub(super) struct State {
     focus: Option<FocusHandle>,
     compose: ime::Composition,
     detached: Option<WindowHandle<Detached>>,
+    detaching: bool,
 }
 
 struct Session {
@@ -85,6 +86,7 @@ impl State {
     }
 
     pub(super) fn close_detached(&mut self, cx: &mut App) {
+        self.detaching = false;
         if let Some(handle) = self.detached.take() {
             let _ = handle.update(cx, |_, window, _| window.remove_window());
         }
@@ -335,7 +337,10 @@ struct Detached {
 }
 
 fn detach(view: &mut ContainerView, cx: &mut Context<ContainerView>) {
-    if view.terminal.current().is_none() || view.terminal.detached.is_some() {
+    if view.terminal.current().is_none()
+        || view.terminal.detached.is_some()
+        || view.terminal.detaching
+    {
         return;
     }
     let owner = cx.entity();
@@ -355,7 +360,8 @@ fn detach(view: &mut ContainerView, cx: &mut Context<ContainerView>) {
         }),
         ..WindowOptions::default()
     };
-    let window = cx.open_window(options, |window, cx| {
+    view.terminal.detaching = true;
+    let opening = cx.open_window(options, move |window, cx| {
         let closing = weak.clone();
         window.on_window_should_close(cx, move |_, cx| {
             let _ = closing.update(cx, |view, cx| {
@@ -371,18 +377,36 @@ fn detach(view: &mut ContainerView, cx: &mut Context<ContainerView>) {
             ready: false,
         })
     });
-    if let Ok(window) = window {
-        view.terminal.detached = Some(window);
-        view.terminal.compose = ime::Composition::default();
-        let focus = view.terminal.focus.clone();
-        let _ = window.update(cx, |detached, window, cx| {
-            detached.ready = true;
-            if let Some(focus) = &focus {
-                focus.focus(window, cx);
-            }
+    cx.spawn(async move |owner, cx| {
+        let opened = opening.await;
+        let attached = owner.update(cx, |view, cx| {
+            let requested = std::mem::take(&mut view.terminal.detaching);
             cx.notify();
+            let Ok(window) = opened.as_ref() else {
+                return false;
+            };
+            if !requested || view.terminal.current().is_none() {
+                return false;
+            }
+            view.terminal.detached = Some(*window);
+            view.terminal.compose = ime::Composition::default();
+            let focus = view.terminal.focus.clone();
+            let _ = window.update(cx, |detached, window, cx| {
+                detached.ready = true;
+                if let Some(focus) = &focus {
+                    focus.focus(window, cx);
+                }
+                cx.notify();
+            });
+            true
         });
-    }
+        if !matches!(attached, Ok(true))
+            && let Ok(window) = opened
+        {
+            let _ = window.update(cx, |_, window, _| window.remove_window());
+        }
+    })
+    .detach();
     cx.notify();
 }
 

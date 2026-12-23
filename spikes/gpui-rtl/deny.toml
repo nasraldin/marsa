@@ -23,3 +23,15 @@ allow = ["MPL-2.0"]
 name = "option-ext"
 version = "=0.2.0"
 allow = ["MPL-2.0"]
+
+# Windows-only font backend in the upstream GPUI Kit probe.
+[[licenses.exceptions]]
+name = "dwrote"
+version = "=0.11.5"
+allow = ["MPL-2.0"]
+
+# File watching in the upstream Component probe uses notify 9.
+[[licenses.exceptions]]
+name = "xxhash-rust"
+version = "=0.8.21"
+allow = ["BSL-1.0"]

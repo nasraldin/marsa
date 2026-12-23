@@ -29,19 +29,21 @@ impl<T: Render> Render for MarsaWindow<T> {
     }
 }
 
-type OpenWindow = Rc<dyn Fn(&mut App) -> gpui::Result<AnyWindowHandle>>;
+type OpenWindow = Rc<dyn Fn(&mut App)>;
+type OnReady = Box<dyn FnOnce(&mut App)>;
 
 struct Launcher {
     open: OpenWindow,
+    pending: Vec<OnReady>,
     workspace: Option<AnyWindowHandle>,
 }
 
 impl Global for Launcher {}
 
-/// Open or activate the workspace, including after its main window was closed.
-pub fn show_workspace(cx: &mut App) -> gpui::Result<()> {
+/// Activate the workspace, reopening it if needed, then run the requested action.
+pub fn show_workspace(cx: &mut App, on_ready: impl FnOnce(&mut App) + 'static) {
     let Some(launcher) = cx.try_global::<Launcher>() else {
-        return Ok(());
+        return;
     };
     let workspace = launcher.workspace;
     let open = launcher.open.clone();
@@ -53,11 +55,15 @@ pub fn show_workspace(cx: &mut App) -> gpui::Result<()> {
             })
             .is_ok()
     {
-        return Ok(());
+        on_ready(cx);
+        return;
     }
-    let workspace = open(cx)?;
-    cx.global_mut::<Launcher>().workspace = Some(workspace);
-    Ok(())
+    // Dock and notification requests can arrive while GPUI is opening the same window.
+    let launcher = cx.global_mut::<Launcher>();
+    launcher.pending.push(Box::new(on_ready));
+    if launcher.pending.len() == 1 {
+        open(cx);
+    }
 }
 
 /// Runs the desktop and keeps its notification observer alive until the app quits.
@@ -71,9 +77,7 @@ pub fn run<T: Render>(
         .with_assets(super::assets::MarsaAssets)
         .with_quit_mode(QuitMode::Explicit);
     application.on_reopen(|cx| {
-        if let Err(error) = show_workspace(cx) {
-            eprintln!("{error}");
-        }
+        show_workspace(cx, |_| {});
     });
     application.run(move |cx| {
         if let Err(error) = crate::assets::register_fonts(cx) {
@@ -88,17 +92,16 @@ pub fn run<T: Render>(
         ]);
         cx.on_action(|_: &QuitMarsa, cx| cx.quit());
 
+        let create = Rc::new(create);
         cx.set_global(Launcher {
-            open: Rc::new(move |cx| launch_window(&create, cx, locale)),
+            open: Rc::new(move |cx| {
+                launch_window(create.clone(), cx, locale, launch_result.clone());
+            }),
+            pending: Vec::new(),
             workspace: None,
         });
         update_workspace_locale(locale, cx);
-        if let Err(error) = show_workspace(cx) {
-            eprintln!("{}", keys::GUI_WINDOW_OPEN_FAILED.text(locale));
-            eprintln!("{error}");
-            launch_result.set(ExitCode::FAILURE);
-            cx.quit();
-        }
+        show_workspace(cx, |_| {});
     });
     result.get()
 }
@@ -121,10 +124,11 @@ pub(super) fn update_workspace_locale(locale: Locale, cx: &mut App) {
 }
 
 fn launch_window<T: Render>(
-    create: &impl Fn(&mut Window, &mut App, Locale) -> Entity<T>,
+    create: Rc<impl Fn(&mut Window, &mut App, Locale) -> Entity<T> + 'static>,
     cx: &mut App,
     locale: Locale,
-) -> gpui::Result<AnyWindowHandle> {
+    launch_result: Rc<Cell<ExitCode>>,
+) {
     let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -137,7 +141,7 @@ fn launch_window<T: Render>(
         }),
         ..WindowOptions::default()
     };
-    let handle = cx.open_window(options, |window, cx| {
+    let opening = cx.open_window(options, move |window, cx| {
         let view = create(window, cx, locale);
         let content = cx.new(|cx| {
             let focus = cx.focus_handle();
@@ -154,9 +158,32 @@ fn launch_window<T: Render>(
             }
         });
         cx.new(|cx| Root::new(content, window, cx))
-    })?;
-    cx.activate(true);
-    Ok(handle.into())
+    });
+    cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| {
+            let launcher = cx.global_mut::<Launcher>();
+            let pending = std::mem::take(&mut launcher.pending);
+            match opened {
+                Ok(handle) => {
+                    launcher.workspace = Some(handle.into());
+                    cx.activate(true);
+                    for on_ready in pending {
+                        on_ready(cx);
+                    }
+                }
+                Err(error) => {
+                    eprintln!("{}", keys::GUI_WINDOW_OPEN_FAILED.text(locale));
+                    eprintln!("{error}");
+                    if launcher.workspace.is_none() {
+                        launch_result.set(ExitCode::FAILURE);
+                        cx.quit();
+                    }
+                }
+            }
+        });
+    })
+    .detach();
 }
 
 fn system_locale() -> Locale {

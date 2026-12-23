@@ -39,13 +39,12 @@ pub(super) fn probe(view: &Entity<Spike>, window: &mut Window, cx: &mut App) -> 
         offsets == [6, 4, 2, 0],
         "Arabic arrow movement skipped logical byte boundaries",
     )?;
-    let caret_passed = x.windows(2).all(|pair| pair[0] + 0.5 < pair[1]);
+    require(
+        x.windows(2).all(|pair| pair[0] + 0.5 < pair[1]),
+        "Arabic caret moved against the requested visual direction",
+    )?;
     println!("Arabic Right x positions from logical end, expected strictly increasing: {x:?}");
     println!("Arabic logical UTF-8 offsets from the same steps: {offsets:?}");
-    println!(
-        "Visual Arabic caret movement: {}",
-        if caret_passed { "PASS" } else { "FAIL" }
-    );
 
     window.press("shift-left", cx);
     let selection = input.read(cx).selected_text().to_string();
@@ -87,5 +86,5 @@ pub(super) fn probe(view: &Entity<Spike>, window: &mut Window, cx: &mut App) -> 
     println!(
         "Near the Arabic text's physical starting edge, a pointer click gave offset {offset}, expected 0."
     );
-    Ok(())
+    require(offset == 0, "Arabic pointer hit missed the inline start")
 }

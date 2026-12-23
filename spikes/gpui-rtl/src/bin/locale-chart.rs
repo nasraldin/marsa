@@ -77,7 +77,7 @@ mod macos {
             current_headless_renderer,
         );
         cx.update(gpui_kit::init);
-        let (handle, _) = cx.update(|cx| {
+        let opening = cx.update(|cx| {
             gpui_kit::open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(Bounds {
@@ -95,7 +95,8 @@ mod macos {
                     cx.new(|_| Components { stock, localized })
                 },
             )
-        })?;
+        });
+        let (handle, _) = cx.foreground_executor().block_test(opening)?;
         for (name, locale, mode) in [
             ("en-light", "en", ThemeMode::Light),
             ("en-dark", "en", ThemeMode::Dark),

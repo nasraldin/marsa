@@ -30,7 +30,7 @@ The planning comparison, on the criteria that mattered (performance and long-run
 
 ## The right-to-left risk
 
-The macOS spike found that GPUI Kit 0.10.0 supports global interface direction and logical layout helpers above GPUI. CoreText rendered joined Arabic and isolated technical values in the correct order. GPUI's single-line input still mapped Arabic graphemes to incorrect caret and pointer positions. The upstream text-bidi work remains tracked in Zed. [M1-01 evidence](spikes/M1-01-gpui-rtl.md) · [GPUI Kit direction change](https://github.com/longbridge/gpui-kit/pull/3886) · [Zed RTL tracking issue](https://github.com/zed-industries/zed/issues/31102).
+The macOS spike found that GPUI Kit 0.10.0 supports global interface direction and logical layout helpers above GPUI. CoreText rendered joined Arabic and isolated technical values in the correct order. That release mapped Arabic graphemes to incorrect caret and pointer positions. The [GPUI Kit 1.1.0 rerun](reference/gpui-upgrade.md) passed the single-line Arabic movement and pointer checks. The upstream text-bidi work remains tracked in Zed. [M1-01 evidence](spikes/M1-01-gpui-rtl.md) · [GPUI Kit direction change](https://github.com/longbridge/gpui-kit/pull/3886) · [Zed RTL tracking issue](https://github.com/zed-industries/zed/issues/31102).
 
 The owner selected GPUI in [D-023](15-decisions.md#d-023-choose-gpui-for-the-desktop) after the desktop qualification verified a Rust-backed AppKit editor inside a GPUI window. The probe passed Arabic typing, native caret events, mouse selection and live IME conversion. The alternate AppKit placement exposed both native and GPUI controls in the macOS accessibility tree. [Desktop qualification](spikes/M1-06-gpui-qualification.md).
 
@@ -197,7 +197,7 @@ width as the sample count grows.
 | Locales | `en-US` (source), `ar` (Modern Standard Arabic) | Decided |
 | Translation format | Fluent (`.ftl`) files in [`locales/`](../locales/README.md) | Implemented in M6-12 |
 | Plurals | Full CLDR rules; Arabic has six plural forms | Decided as a requirement |
-| Library | Fluent for Marsa strings. GPUI Component uses its pinned rust-i18n catalog, extended with Arabic by Marsa. | Implemented in M6-04 |
+| Library | Fluent for Marsa strings. GPUI Component uses its pinned rust-i18n catalog with Marsa’s Arabic terminology. | Implemented in M6-04 |
 | Dates, times, sizes | Locale-aware human-readable formatting with Western digits | Implemented in M6-04 |
 | Runtime switching | Language changes apply live | Decided |
 | Missing strings | Build fails on missing or unexpected keys or mismatched placeholders | Implemented in M6-04 |

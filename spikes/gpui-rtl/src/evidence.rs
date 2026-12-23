@@ -41,14 +41,21 @@ pub fn interactive() {
             }
         })
         .detach();
-        if let Err(error) = gpui_kit::open_window(options(true), cx, |window, cx| {
+        let opening = gpui_kit::open_window(options(true), cx, |window, cx| {
             cx.new(|cx| Spike::new(window, cx))
-        }) {
-            eprintln!("Could not open RTL spike window: {error}");
-            cx.quit();
-        } else {
-            cx.activate(true);
-        }
+        });
+        cx.spawn(async move |cx| {
+            let opened = opening.await;
+            cx.update(|cx| {
+                if let Err(error) = opened {
+                    eprintln!("Could not open RTL spike window: {error}");
+                    cx.quit();
+                } else {
+                    cx.activate(true);
+                }
+            });
+        })
+        .detach();
     });
 }
 
@@ -61,11 +68,12 @@ pub fn capture(destination: &Path) -> Result<()> {
     );
     cx.update(gpui_kit::init);
 
-    let (handle, view) = cx.update(|cx| {
+    let opening = cx.update(|cx| {
         gpui_kit::open_window(options(false), cx, |window, cx| {
             cx.new(|cx| Spike::new(window, cx))
         })
-    })?;
+    });
+    let (handle, view) = cx.foreground_executor().block_test(opening)?;
 
     let en = frame(&mut cx, handle, destination, "en-light", ThemeMode::Light)?;
     let en_dark = frame(&mut cx, handle, destination, "en-dark", ThemeMode::Dark)?;

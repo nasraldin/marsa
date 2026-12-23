@@ -48,8 +48,7 @@ pub(super) fn probe(
     });
 
     let commands = Rc::new(Commands::default());
-    let initial = cx.update(|cx| cx.focus_handle());
-    let (handle, _) = cx.update(|cx| {
+    let opening = cx.update(|cx| {
         gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {
@@ -61,15 +60,13 @@ pub(super) fn probe(
                 ..WindowOptions::default()
             },
             cx,
-            |_, cx| {
-                cx.new(|_| Controls {
-                    labels,
-                    commands: commands.clone(),
-                    initial: initial.clone(),
-                })
+            {
+                let commands = commands.clone();
+                move |_, cx| cx.new(|_| Controls { labels, commands })
             },
         )
-    })?;
+    });
+    let (handle, _) = cx.foreground_executor().block_test(opening)?;
 
     check(
         cx.update(|cx| cx.theme().is_dark()) == mode.is_dark(),
@@ -81,7 +78,7 @@ pub(super) fn probe(
     })?;
     let unfocused_frame = cx.capture_screenshot(handle)?;
     cx.update_window(handle, |_, window, cx| {
-        initial.focus(window, cx);
+        window.press("tab", cx);
         window.render_frame(cx);
     })?;
     let focused_frame = cx.capture_screenshot(handle)?;
