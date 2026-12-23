@@ -20,3 +20,6 @@ pub fn run() -> std::process::ExitCode {
         cx.new(|cx| desktop::Desktop::new(window, locale, cx))
     })
 }
+
+#[cfg(all(target_os = "macos", feature = "qualification"))]
+pub use screens::containers::qualification::qualify;

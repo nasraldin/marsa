@@ -949,3 +949,6 @@ impl Clients for LocalClients {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(target_os = "macos", feature = "qualification"))]
+pub(crate) mod qualification;

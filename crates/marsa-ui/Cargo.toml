@@ -49,3 +49,6 @@ harness = false
 [[test]]
 name = "component_snapshots"
 harness = false
+
+[features]
+qualification = ["gpui-macos/snapshot-support"]

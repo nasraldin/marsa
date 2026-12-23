@@ -446,6 +446,8 @@ pub(super) fn render(
     let busy = view.command_pending;
     let collapsed = view.collapsed.clone();
     let items = uniform_list("containers-table", item_count, move |range, _, cx| {
+        #[cfg(feature = "qualification")]
+        crate::screens::containers::qualification::count_rows(range.len());
         if mode == ViewMode::Cards {
             return range
                 .map(|index| {

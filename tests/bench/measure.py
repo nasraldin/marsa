@@ -1,0 +1,58 @@
+"""Sample only a fixture PID. The optional GPU gauge is machine-wide."""
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / 'target' / 'qualification'
+
+
+def compile_sampler():
+    OUT.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['xcrun', 'clang', '-Wall', '-Werror', Path(__file__).parent / 'platform/process.c',
+                    '-o', OUT / 'process'], check=True)
+
+
+def sample(pid):
+    reading = subprocess.run([OUT / 'process', str(pid)], capture_output=True, timeout=3)
+    return json.loads(reading.stdout) if reading.returncode == 0 else None
+
+
+def gpu():
+    raw = subprocess.check_output(['/usr/sbin/ioreg', '-r', '-c', 'AGXAccelerator', '-d', '1'], timeout=3)
+    match = re.search(rb'"Device Utilization %"=(\d+)', raw)
+    return int(match[1]) if match else None
+
+
+def desktop(executable, label):
+    compile_sampler()
+    folder = OUT / label
+    folder.mkdir()
+    env = dict(HOME=str(folder), PATH='/usr/bin:/bin', MARSA_CAPTURE_DIR=str(folder))
+    with (folder / 'frames.csv').open('x') as frames, (folder / 'process.jsonl').open('x') as stats:
+        start = time.monotonic()
+        with subprocess.Popen([Path(executable).resolve()], env=env, stdout=frames) as proc:
+            try:
+                while proc.poll() is None:
+                    elapsed = time.monotonic() - start
+                    if elapsed > 240:
+                        raise TimeoutError('native fixture exceeded 240s')
+                    data = sample(proc.pid)
+                    if data:
+                        print(json.dumps(dict(t=round(elapsed, 4), system_gpu_percent=gpu(), **data)),
+                              file=stats, flush=True)
+                    time.sleep(0.2)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+        if proc.returncode:
+            raise SystemExit(proc.returncode)
+    if sum(line.startswith('close,') for line in (folder / 'frames.csv').read_text().splitlines()) != 100:
+        raise RuntimeError('incomplete window lifecycle run')
+
+
+if __name__ == '__main__':
+    desktop(*sys.argv[1:])

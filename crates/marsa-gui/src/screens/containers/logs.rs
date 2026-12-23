@@ -558,6 +558,8 @@ pub(super) fn render(
         )
     } else {
         let list = uniform_list("container-log-buffer", row_count, move |range, _, _| {
+            #[cfg(feature = "qualification")]
+            crate::screens::containers::qualification::count_rows(range.len());
             range
                 .filter_map(|index| {
                     let source = if filtering {
@@ -746,6 +748,58 @@ fn save(view: &mut ContainerView, cx: &mut Context<ContainerView>) {
         });
     })
     .detach();
+}
+
+#[cfg(feature = "qualification")]
+impl LogsState {
+    pub(super) fn exercise(&mut self, step: usize, cx: &mut Context<ContainerView>) {
+        match step {
+            3 => {
+                self.query = "error".to_owned();
+                self.source = Some(LogSource::Stderr);
+                self.refilter(cx);
+            }
+            7 => self.paused = Some(self.rows.clone()),
+            8 => self.scroll.scroll_to_item_strict(1, ScrollStrategy::Top),
+            10 => {
+                self.paused = None;
+                self.update_matches(cx);
+            }
+            12 => self.wrap = true,
+            13 => self.wrap = false,
+            _ => return,
+        }
+        cx.notify();
+    }
+
+    pub(super) fn finished(&self, count: usize) -> bool {
+        if !self.closed || self.redraw.is_some() || self.search_task.is_some() {
+            return false;
+        }
+        assert!(!self.failed);
+        assert_eq!(self.next_sequence, count as u64);
+        assert_eq!(
+            self.rows.len(),
+            count.min(self.settings.buffer.container_lines())
+        );
+        assert!(self.bytes <= MAX_BYTES);
+        assert!(Arc::ptr_eq(&self.indexed_rows, &self.rows));
+        let expected: Vec<_> = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, line)| {
+                (line.content.source == LogSource::Stderr
+                    && ansi::plain(&line.content.text).contains("ERROR"))
+                .then_some(i)
+            })
+            .collect();
+        assert_eq!(*self.matching, expected);
+        let text = export(self);
+        assert!(!text.contains('\x1b'));
+        assert_eq!(text.lines().count(), self.rows.len());
+        true
+    }
 }
 
 #[cfg(test)]

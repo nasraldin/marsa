@@ -474,6 +474,8 @@ pub(super) fn render_table(
     let view = view.clone();
     let mode = data.images.view;
     let list = uniform_list("images-table-rows", rows.len(), move |range, _, cx| {
+        #[cfg(feature = "qualification")]
+        crate::screens::containers::qualification::count_rows(range.len());
         let data = view.read(cx);
         let screen = ScreenContext {
             locale,
@@ -967,6 +969,21 @@ fn action_icon(
                 });
             }
         })
+}
+
+#[cfg(feature = "qualification")]
+impl ResourcesView {
+    pub(crate) fn exercise_images(&mut self, index: usize, list: bool, cx: &mut Context<Self>) {
+        self.images.view = if list {
+            TableViewMode::List
+        } else {
+            TableViewMode::Table
+        };
+        self.images
+            .scroll
+            .scroll_to_item_strict(index, marsa_ui::gpui::ScrollStrategy::Top);
+        cx.notify();
+    }
 }
 
 #[cfg(test)]

@@ -847,3 +847,6 @@ fn action_label(action: ContainerAction) -> (&'static str, &'static str) {
 fn color(palette: Palette, token: ColorToken) -> Hsla {
     palette.color(token).into()
 }
+
+#[cfg(feature = "qualification")]
+pub(crate) mod qualification;
