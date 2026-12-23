@@ -1,6 +1,6 @@
 ---
-name: "Marsa desktop preview V2"
-description: "Three opt-in native shells for Containers, pending owner approval."
+name: "Marsa desktop preview V3"
+description: "Four compositions of one opt-in native shell for Containers, pending owner approval."
 colors:
   brand-coral: "#FE7550"
   brand-apricot: "#FECC8B"
@@ -23,8 +23,14 @@ colors:
   lagoon-end: "#E5EFF8"
   lagoon-start-dark: "#202239"
   lagoon-end-dark: "#111B2A"
-  studio-start: "#171B32"
-  studio-end: "#3D3267"
+  studio-start: "#E4E6FA"
+  studio-end: "#DFE3F5"
+  studio-start-dark: "#171B32"
+  studio-end-dark: "#3D3267"
+  harbor-start: "#FFE7DA"
+  harbor-end: "#E2EAFA"
+  harbor-start-dark: "#352536"
+  harbor-end-dark: "#122338"
   tide-start: "#FFDCCD"
   tide-end: "#DDDEFF"
   tide-start-dark: "#442936"
@@ -195,7 +201,7 @@ components:
     height: "{spacing.s40}"
     rounded: "{rounded.navigation}"
     padding: "0px 8px"
-  nav-current-studio:
+  nav-current-studio-dark:
     backgroundColor: "{colors.accent-subtle-dark}"
     textColor: "{colors.accent-default-dark}"
     typography: "{typography.nav-current}"
@@ -232,17 +238,17 @@ components:
     rounded: "{rounded.panel}"
 ---
 
-# Marsa desktop preview V2
+# Marsa desktop preview V3
 
 ## Overview
 
 **The project index**
 
-The owner approved Manta as the mark for Marsa (مرسى). M6-17 compares Lagoon, Studio and Tide in the opt-in V2 build of the native shell and Containers. The default desktop stays unchanged pending owner approval. V1 remains available at `dd438d16`.
+The owner approved Manta as the mark for Marsa (مرسى). The [opt-in V3 review](docs/design/v3/README.md) retains Lagoon, Studio and Tide alongside Harbor. The owner has approved offering a choice of workspaces. Visual approval remains open. The default desktop stays unchanged pending owner approval. V1 remains available at `dd438d16`.
 
 Start with the active engine. Find a Compose project, check its running fraction and warnings, then open the service that needs attention. Search narrows the results while project health still accounts for hidden members.
 
-- One workspace with three navigation layouts.
+- One workspace with four independent compositions.
 - Independent controls for density and resource view.
 - Separate lifecycle and health labels in tables and cards.
 
@@ -254,13 +260,13 @@ The [Manta palette](docs/reference/brand.md) fixes Coral, Apricot and Ink in the
 
 Focus and active labels use the deep or bright accent for their surface. Selection uses its subtle tint. [Preview primary buttons](crates/marsa-ui/src/tokens/components.rs) use a brighter Coral face with dark text in both themes. Other accents use their bright stop. Hover raises HSL lightness by four percentage points and press lowers it by four.
 
-[Native backgrounds](crates/marsa-gui/src/desktop/appearance.rs) use the first stop for Tint, the second for Solid and both for Gradient. The first stop mixes in 8% of the custom background. Without one, it uses the same proportion of any non-default accent. Soften mixes that stop 60% toward the second. Reverse swaps their order. Lagoon and Studio use 164°. Tide uses 106° with two static curves.
+[Native backgrounds](crates/marsa-gui/src/desktop/appearance.rs) use the first stop for Tint, the second for Solid and both for Gradient. The first stop mixes in 8% of the custom background. Without one, it uses the same proportion of any non-default accent. Soften mixes that stop 60% toward the second. Reverse swaps their order. Lagoon and Studio use 164°. Tide uses 106° with two static curves. Harbor uses a quiet 138° diagonal.
 
 ## Typography
 
 [IBM Plex Sans and Sans Arabic](crates/marsa-ui/src/tokens/typography.rs) are the defaults. The page title uses semibold 28 px on a 40 px line in both languages. Arabic gets extra line height for body text and counts. Engine, project and service names step down to 20, 16 and 15 px. Lifecycle uses 13 px and health uses 12 px in both languages.
 
-Use IBM Plex Mono for image tags (13 px in columns, 12 px on cards and stacked rows, 11 px in List), short IDs and ports (12 px). Keep Arabic glyph fallback, isolate technical text and preserve punctuation in CLI order.
+Use IBM Plex Mono for image tags (13 px in columns, 12 px on cards and stacked rows), short IDs and ports (12 px). Keep Arabic glyph fallback, isolate technical text and preserve punctuation in CLI order.
 
 ## Layout
 
@@ -269,39 +275,32 @@ The `design-preview` feature enables the proposals. The [shared shell](crates/ma
 | Proposal | Navigation | Containers |
 |---|---|---|
 | Lagoon | Engine and commands above an icon rail and inset sheet | A running fraction or percentage sits inside a lifecycle ring. Use the legend below it to filter the inventory. |
-| Studio | Engine, commands and routes share a dark sidebar in both themes | A straight edge separates the page from the rail. Lifecycle tabs show counts and underline the active filter. Wide tables use tinted state labels. |
+| Studio | Engine, commands and routes share a theme-aware sidebar | A straight edge separates the page from the rail. Lifecycle tabs show counts and underline the active filter. Wide tables use tinted state labels. |
 | Tide | Two horizontal rows leave the workspace full width | Project colours extend across headings and cards. Comfortable project headings add up to eight segments beside the running fraction. |
+| Harbor | Integrated header, labeled sidebar and inset sheet | State tabs and project meters share the first viewport. A summary is optional. |
 
-Switching shells preserves the view and [density](crates/marsa-ui/src/tokens/workspace.rs). Lagoon starts with icons, Studio and Tide with labels where space allows. Grouped table and Project tree use uniform rows. List uses 61 px rows. Cards use fixed grid rows. Compare shells with the same inventory, view, density, language, appearance and display scale.
+Switching shells preserves the view and [density](crates/marsa-ui/src/tokens/workspace.rs). Lagoon starts with icons, the other styles with labels where space allows. Table supports stacked images and optional grouping. Cards use uniform grid rows. Stop uses a filled square on a round surface. Selection uses a checkbox. Compare shells with the same inventory, view, density, language, appearance and display scale.
 
-| Density | Table or tree row | Card grid row | Page inset | Expanded sidebar |
+| Density | Table row | Card grid row | Page inset | Expanded sidebar |
 |---|---:|---:|---:|---:|
-| Comfortable | 48 px | 192 px | 24 px | 232 px |
-| Compact | 36 px | 158 px | 16 px | 208 px |
+| Comfortable | 48 px | 184 px | 24 px | 232 px |
+| Compact | 36 px | 160 px | 16 px | 208 px |
 
 ### Fit
 
-Use window width for navigation. Lagoon and Studio collapse to an 82 px rail below 1090 px. Tide uses icons below 1340 px or at any non-default text size. Appearance docks at 1350 px. Subtract the docked panel (360 px) and gap (8 px) from window width to get the available inventory width.
+Use window width for navigation. Vertical layouts collapse to an 82 px rail below 1090 px. Tide uses icons below 1340 px or at any non-default text size. Appearance docks at 1350 px. Subtract the docked panel (360 px) and gap (8 px) from window width to get the available inventory width.
 
-| Available width | Inventory behaviour |
-|---|---|
-| Below 1110 px | Comfortable tables move the image beneath the name. |
-| Below 1120 px | Hide age. Whenever age is hidden, search narrows from 304 to 190 px and cards switch from three columns to two. |
-| From 1160 px | Studio can show lifecycle tabs. |
-| Below 1190 px | Hide the project filter label until a project is selected. |
-| Below 1200 px | Narrow the state column from 212 to 152 px. Comfortable stacks health beneath lifecycle. |
-| From 1320 px with icons or 1580 px with labels | Lagoon shows a 230 px legend when the window is at least 720 px tall, rows are present, Appearance is undocked and short IDs are off. Below 1420 px the legend leaves 164 px for state. |
-| From 1360 px | Allow the optional 12-character ID column. |
+Use [the shared sizing rules](crates/marsa-gui/src/screens/containers/list.rs) for fit. Tables stack image references below 1210 px. Large text, measurements and explicit choices can trigger stacking earlier. Stacked rows reserve at least 48 px. Cards use two columns below 1250 px and up to four at 1700 px. Measurements add 40 px and large text adds 32 px per grid row. Comfortable cards use a 168 px base below 640 px window height.
 
-Large and Extra Large text suppress short IDs, the legend and tabs. The filter menu keeps the same lifecycle and health options when quick filters disappear. Ports can be hidden independently in the table.
+Tabs require 1160 px. The optional summary requires 1320 px with icons or 1580 px with labels, 720 px height, rows present, standard text, no ID column and an undocked editor. Filters remain available when quick controls yield space.
 
 ## Elevation & Depth
 
-Keep inventory surfaces opaque. Fine rules separate rows. Lagoon cards use the pale or dark rail fill. Tide cards use a project tint. Studio cards use a small shadow in light mode and a thin outline in dark mode. Appearance casts a larger shadow only when it overlays the page.
+Keep inventory surfaces opaque. Fine rules separate rows. Lagoon and Harbor cards use the pale or dark rail fill. Tide cards use a project tint. Studio cards use a small shadow in light mode and a thin outline in dark mode. Appearance casts a larger shadow only when it overlays the page.
 
 ## Shapes
 
-Lagoon and Tide round the sheet corners (26 px). Cards use 20 px, search and Appearance use 18 px, navigation uses 15 px and group headings use 8 px. The lifecycle dot is circular (7 px). Project tiles round each corner by 32% of the tile size.
+Lagoon, Harbor and Tide round the sheet corners (26 px). Cards use 20 px, search and Appearance use 18 px, navigation uses 15 px and group headings use 8 px. The lifecycle dot is circular (7 px). Project tiles round each corner by 32% of the tile size.
 
 ## Components
 
@@ -310,7 +309,7 @@ Lagoon and Tide round the sheet corners (26 px). Cards use 20 px, search and App
 - **[Project identity](crates/marsa-gui/src/screens/containers/list/reference.rs)** uses the project name to select one of four tile and glyph pairs. Standalone containers have a fifth pair. Tide blends the tile into the workspace at 23% in light mode and 16% in dark mode. Keep the name visible because colours repeat.
 - **[Lifecycle](crates/marsa-gui/src/screens/containers/list/lifecycle.rs)** counts each container once across five states. Unhealthy is a separate filter that can overlap Running. Count labels accompany ring colours and tabs.
 - **[Rows and cards](crates/marsa-gui/src/screens/containers/list.rs)** render only the requested range. Shift extends selection across visible local rows. Report hidden selections and disable lifecycle actions while a command is pending. Keep the primary lifecycle action visible and offer logs, terminal, inspect and full ID copy in the menu.
-- **[Appearance](crates/marsa-gui/src/desktop/appearance.rs)** opens with Command-Option-A and previews changes live. Invalid colours disable Apply. Cancel or Escape restores prior settings. The [interactive review](tests/bench/README.md#desktop-design-review) saves a separate V2 profile.
+- **[Appearance](crates/marsa-gui/src/desktop/appearance.rs)** opens with Command-Option-A and previews changes live. Invalid colours disable Apply. Cancel or Escape restores prior settings. The [interactive review](tests/bench/README.md#desktop-design-review) saves a separate V3 profile. Command-Option-S opens the native style selector. It shares its draft, previews and confirmation flow with onboarding.
 
 ## Do's and Don'ts
 

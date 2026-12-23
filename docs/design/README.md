@@ -6,7 +6,11 @@
 
 ## Current owner review
 
-[Compare Lagoon, Studio and Tide](v2/README.md) with the same table and cards. [V2 measurements](v2/performance.md) use fresh runs of V1 as control. Studio is recommended for owner review. Start it with `./tests/bench/review.sh interactive ar-light studio`. V2 uses `target/qualification/appearance-v2.json`. The initial studies, captures, profile and geometry below record V1 at `dd438d16`. Its three resource views remain useful as independent choices inside each V2 design.
+[Compare the four V3 workspaces](v3/README.md). [D-045](../15-decisions.md#d-045-retain-multiple-workspace-styles-in-the-isolated-preview) records the decision to retain multiple styles. Harbor is recommended for evaluation. The production default remains unchanged. [Architecture](v3/architecture.md) · [Container decision matrix](v3/resources.md) · [Current measurements](v3/performance.md)
+
+## V2 checkpoint
+
+[Compare Lagoon, Studio and Tide](v2/README.md) with the same table and cards. [V2 measurements](v2/performance.md) use fresh runs of V1 as control. Studio was recommended at this checkpoint. Start it with `./tests/bench/review.sh interactive ar-light studio`. V2 uses `target/qualification/appearance-v2.json`. The initial studies, captures, profile and geometry below record V1 at `dd438d16`. Its three resource views remain useful as independent choices inside each V2 design.
 
 ## What to try in V1
 

@@ -89,11 +89,15 @@ M6-17 uses the existing Apple silicon qualification entry point. The feature is 
 ./tests/bench/review.sh interactive en-light lagoon
 ./tests/bench/review.sh interactive ar-dark studio
 ./tests/bench/review.sh interactive en-light tide
+./tests/bench/review.sh interactive ar-dark harbor
+./tests/bench/review.sh onboarding en-light harbor
 ./tests/bench/review.sh gallery ar-dark
 ./tests/bench/review.sh bench en-light
 ```
 
-Gallery writes all four variants under target/qualification and runs interaction assertions. Interactive with an explicit design forces that design, its starting navigation layout and the named locale and theme. Without the third argument a saved profile takes precedence. Apply writes only to `target/qualification/appearance-v2.json`. Escape discards live edits. V1 data stays separate. The gallery includes the same table, cards, compact rows and minimum width across all three designs. A benchmark accepts `--design lagoon`, `--design studio` or `--design tide` in compare-review.py. To reproduce V2, use qualification plus design-preview in both builds, at `dd438d16` for the control and the current draft for the candidate. The V1 harness ignores the design variable. It creates a temporary home with a disposable Docker socket path. Never use a live context to populate evidence.
+Gallery writes all four variants under target/qualification and runs keyboard, pointer, selection, dismissal, focus and layout assertions. An explicit design chooses a style and starting language and theme. Omit it to reopen saved choices. Apply and display changes outside the editor use only `target/qualification/appearance-v3.json`. V2 is a read-only fallback. Escape discards live edits. ⌥⌘S selects a workspace. ⌥⌘A opens Appearance. Use ⌘B to toggle navigation labels.
+
+[The V3 review](../../docs/design/v3/README.md) documents the comparison viewer, native recording, working sets and limitations. Use `python3 tests/bench/v3.py /path/to/preview target/qualification/matrix --heap` for repeated switching and the complete Table and Cards matrix. Use fresh output paths. Keep the Mac idle and run experiments separately from builds. Use `--design harbor --before-design studio` with the comparison script for the new composition. For historical controls, use the same qualification harness at V1 `dd438d16` and V2 `e0bf3bd8`. Never use live engine data.
 
 To compare two builds, compile the native_desktop test with qualification alone for the control and add design-preview for the candidate. Copy the executable path reported by Cargo into a separate file for each build. Use the identical fixture shapes and invocation in [compare-review.py](compare-review.py).
 

@@ -2,7 +2,7 @@
 
 The Marsa GUI is a native window rendered on the GPU. It is a client of `marsad` and holds no logic the CLI could not also reach.
 
-See the [isolated M6-17 desktop proposal](design/README.md) for the audit, reference build and review gate. The proposal does not replace the accepted defaults.
+See the [M6-17 workspace review](design/v3/README.md) and [composition contract](design/v3/architecture.md) for the isolated preview, audit and approval gate. The proposal does not replace the accepted defaults.
 
 ## Decisions
 
@@ -511,7 +511,7 @@ The 2 MiB limit excludes queue storage, allocator overhead, source labels, match
 ## Accessibility
 
 - Full keyboard operation, visible focus, logical focus order in both directions.
-- Screen-reader support through the framework's accessibility tree. **Verify** the state of GPUI's AccessKit integration on macOS at implementation time; planning research found it only merged upstream in 2026.
+- The pinned [GPUI macOS window](../third-party/gpui/gpui-pre-macos-0.3.16/src/window.rs) installs an AccessKit subclassing adapter and updates active trees. [Native AX inspection](design/v3/README.md#accessibility-and-direction) verified named radio controls, row selection and operation roles in the isolated preview. V-11 still requires end-to-end screen reader and native editor qualification in the product window.
 - Respect system settings: reduce motion, increase contrast, text size where the framework allows.
 
 ## Framework version policy

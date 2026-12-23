@@ -13,6 +13,6 @@ Operate. Developers diagnose one service in a live project, from one row to 50,0
 THESIS: A project index for diagnosing services. Expose group health where developers choose what to open. Avoid a dashboard of totals.
 OWN-WORLD: Manta, coral selection, deep ink type, warm and cool rail tones, precise IBM Plex columns, distinct health text. One continuous work surface.
 STORY: Confirm engine, scan project state, isolate the service, inspect, recover the same list.
-FIRST VIEWPORT: Compare Lagoon (icon rail, porcelain sheet and interactive health legend), Studio (ink navigation and indexed tabs) and Tide (horizontal navigation on a native tidal gradient). Hold data, view mode and row spacing constant. Keep the engine, commands and creation visible. Selection takes over the action slot.
-FORM: V2, 4 of 7, Compose project index, seed:d275c2784bdddaf7
+FIRST VIEWPORT: Compare Lagoon (icon rail, porcelain sheet and interactive health legend), Studio (theme-aware navigation and indexed tabs) Tide (horizontal navigation on a native tidal gradient) and Harbor (integrated navigation, project meters and state tabs). Hold data, view mode and row spacing constant. Keep the engine, commands and creation visible. Selection takes over the action slot.
+FORM: V3, 4 of 7, Compose project index, seed:d275c2784bdddaf7
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
