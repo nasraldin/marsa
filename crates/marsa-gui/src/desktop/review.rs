@@ -166,10 +166,10 @@ pub(crate) async fn capture(
                 "studio-overview-min",
                 "tide-overview-min",
                 "lagoon-overview-min",
-                "harbor-overview-inventory",
-                "studio-overview-inventory",
-                "tide-overview-inventory",
-                "lagoon-overview-inventory",
+                "harbor-overview-folded",
+                "studio-overview-folded",
+                "tide-overview-folded",
+                "lagoon-overview-folded",
                 "harbor-overview-settings",
                 "studio-overview-paused",
                 "studio-overview-expanded",
@@ -590,8 +590,7 @@ pub(crate) async fn capture(
                             shell.apply_options(o, window, cx);
                             if case.contains("-overview") {
                                 shell.review_overview(cx);
-                                shell.overview.resources_open =
-                                    case.ends_with("-inventory") || case.contains("-expanded");
+                                shell.overview.resources_collapsed = case.ends_with("-folded");
                                 if case.contains("-expanded") {
                                     shell.overview.details_open = true;
                                     shell.overview.ranking_open = true;
@@ -821,14 +820,17 @@ pub(crate) async fn capture(
                     let pixels = window.render_snapshot().map_err(|e| e.to_string())?;
                     // Sample the four edges of each command face. A compact
                     // icon or translated name must not change the hit region.
-                    let center_y = match case.as_str() {
-                        "studio-overview" => Some(96.),
-                        "harbor-overview" => Some(98.),
-                        "lagoon-overview" => Some(122.),
-                        "tide-overview" => Some(146.),
+                    // Positions are in logical pixels at the 1440 × 900 fixture size.
+                    // Each tuple locates the commands, panel inset and projects inset.
+                    let positions = match case.as_str() {
+                        "studio-overview" => Some((96., 348., (320., 654.))),
+                        "harbor-overview" => Some((98., 342., (320., 565.))),
+                        "lagoon-overview" => Some((122., 382., (320., 605.))),
+                        "tide-overview" => Some((146., 398., (680., 398.))),
                         _ => None,
                     };
-                    if let Some(y) = center_y.filter(|_| PREVIEW) {
+                    if let Some((y, inset, (project_x, project_y))) = positions.filter(|_| PREVIEW)
+                    {
                         let scale = pixels.width() as f32 / width;
                         let at = |end: f32, y: f32| {
                             let x = (end * scale) as u32;
@@ -839,6 +841,14 @@ pub(crate) async fn capture(
                             };
                             pixels.get_pixel(x, (y * scale) as u32)
                         };
+                        // Check inside the padding rather than sampling text, chart
+                        // pixels or the coloured project rows in a Tide panel.
+                        let usage = at(200., inset);
+                        if at(width - 320., inset) != usage
+                            || at(width - project_x, project_y) != usage
+                        {
+                            return Err(format!("{case}-{name}: mismatched Overview panels"));
+                        }
                         let surface = at(24., y);
                         for center in [52_f32, 100., 148.] {
                             for (dx, dy) in [(1_f32, 0_f32), (-1., 0.), (0., 1.), (0., -1.)] {
@@ -913,7 +923,9 @@ pub(crate) async fn capture(
                         pointer("overview-ranking", locale, window, cx);
                         assert!(root.read(cx).overview.ranking_open);
                         pointer("overview-resources", locale, window, cx);
-                        assert!(root.read(cx).overview.resources_open);
+                        assert!(root.read(cx).overview.resources_collapsed);
+                        pointer("overview-resources", locale, window, cx);
+                        assert!(!root.read(cx).overview.resources_collapsed);
                         pointer("overview-details", locale, window, cx);
                         assert!(root.read(cx).overview.details_open);
                         pointer("overview-details", locale, window, cx);
@@ -1285,7 +1297,7 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
     let y = if style.horizontal { 86. } else { 36. };
     let end = f32::from(window.viewport_size().width) - 24.;
     let position = match case {
-        "overview-ranking" => logical(805., 312.),
+        "overview-ranking" => logical(805., 368.),
         "overview-resources" => logical(end - 28., 238.),
         "overview-details" => logical(end - 44., 168.),
         "route-hover" => logical(274., 33.),

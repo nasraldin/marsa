@@ -39,7 +39,7 @@ impl Totals {
         self.states[0]
     }
 
-    fn ring(self, total: usize, locale: Locale, diameter: f32) -> Div {
+    fn ring(self, total: usize, locale: Locale, diameter: f32, inline: Option<Palette>) -> Div {
         let scale = diameter / 150.;
         let paint = canvas(
             |_, _, _| (),
@@ -71,7 +71,11 @@ impl Totals {
                         }
                     }
                     if let Ok(path) = path.build() {
-                        window.paint_path(path, Hsla::from(Palette::lifecycle_arc(index)));
+                        let arc = inline.map_or_else(
+                            || Hsla::from(Palette::lifecycle_arc(index)),
+                            |p| color(p, STATES[index].icon().1),
+                        );
+                        window.paint_path(path, arc);
                     }
                     angle += span;
                 }
@@ -90,7 +94,7 @@ impl Totals {
                     .text_size(ui_size(28. * scale))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(42. * scale))
-                    .child(if total >= 100 {
+                    .child(if total > 0 && (inline.is_some() || total >= 100) {
                         format!("{:.0}%", 100. * self.states[0] as f64 / total as f64)
                     } else {
                         isolate_technical_text(&format!("{}/{}", self.states[0], total)).to_string()
@@ -140,7 +144,7 @@ impl Totals {
                                 .text_size(ui_size(15.))
                                 .child(gui::GUI_WORKSPACE_INVENTORY.text(locale)),
                         )
-                        .child(self.ring(total, locale, 150.)),
+                        .child(self.ring(total, locale, 150., None)),
                 )
         } else {
             row(cx)
@@ -229,11 +233,17 @@ impl Totals {
     }
 }
 
-/// Render the summary in a style sample with the same state order as the inventory.
-pub(crate) fn lifecycle_ring(states: [usize; 5], locale: Locale, diameter: f32) -> Div {
+/// The style sample uses the ink surface. An inline summary instead
+/// matches the lifecycle colours of its filters on the current surface.
+pub(crate) fn lifecycle_ring(
+    states: [usize; 5],
+    locale: Locale,
+    diameter: f32,
+    inline: Option<Palette>,
+) -> Div {
     let totals = Totals {
         states,
         unhealthy: 0,
     };
-    totals.ring(totals.total(), locale, diameter)
+    totals.ring(totals.total(), locale, diameter, inline)
 }

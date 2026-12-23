@@ -99,7 +99,7 @@ pub(super) struct Overview {
     index: dashboard::Index,
     rank_memory: bool,
     pub(super) details_open: bool,
-    pub(super) resources_open: bool,
+    pub(super) resources_collapsed: bool,
     pub(super) ranking_open: bool,
     stale: bool,
     missed: u8,

@@ -510,7 +510,7 @@ fn inventory(l: Locale, p: Palette) -> Div {
                 .bg(color(dark, ColorToken::BrandInk))
                 .text_color(color(dark, ColorToken::TextPrimary))
                 .child(gui::GUI_WORKSPACE_INVENTORY.text(l))
-                .child(lifecycle_ring([4, 1, 0, 1, 0], l, 86.)),
+                .child(lifecycle_ring([4, 1, 0, 1, 0], l, 86., None)),
         )
         .children(
             [

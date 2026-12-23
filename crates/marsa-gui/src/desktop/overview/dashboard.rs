@@ -183,7 +183,7 @@ enum Group {
     Single(u8),
     Pair(u8, u8),
     ListsAndCharts,
-    InventoryRail,
+    InventoryBand,
     ProjectShelf,
     ThreeColumns,
 }
@@ -209,10 +209,8 @@ fn groups(
         let remaining = &order[i..count];
         let flex = |n: u8| split && o.wide & (1 << n) == 0;
         let (group, step) = match remaining {
-            [0, 2, 3, 1, ..]
-                if triple && flow == OverviewFlow::InventoryRail && (0..4).all(flex) =>
-            {
-                (Group::InventoryRail, 4)
+            [0, ..] if split && !large && flow == OverviewFlow::InventoryBand => {
+                (Group::InventoryBand, 1)
             }
             // Keep the inventory together above a complete workload group.
             [0, 2, 3, 1, ..] | [0, 2, 1, ..] => (Group::Single(0), 1),
@@ -346,53 +344,54 @@ impl Desktop {
                     .child(gui::GUI_DASHBOARD_STALE.text(l)),
             );
         }
-        let gap = px(if o.compact { 16. } else { 24. });
+        let spacing = if o.compact { 12. } else { 16. };
+        let gap = px(spacing);
         for group in groups(o, policy.overview, width, large) {
             let shelf = group == Group::ProjectShelf;
+            let columns = match group {
+                Group::Single(_) | Group::InventoryBand => 1.,
+                Group::ThreeColumns => 3.,
+                _ => 2.,
+            };
+            let content_width = (width + spacing) / columns - spacing - pad * 2.;
             let pane = |id: u8| {
                 let inner = match id {
                     0 => self.inventory(s, group, large, cx),
                     1 => self.workload(s, group, cx),
-                    2 => self.consumers(s, cx),
+                    2 => self.consumers(s, !large && content_width >= 400., cx),
                     3 => self.favorites(s, shelf, cx),
                     4 => self.activity(s, cx),
                     _ => self.storage(s, cx),
                 };
-                let raised = policy.raised_cards && matches!(id, 1 | 2);
-                let tinted = !raised && (id == 1 || (policy.tint_projects && id == 5));
-                column()
+                // Inventory has its own controls. Studio projects are already
+                // individual cards. Every other peer shares the usage surface.
+                if id == 0 || (shelf && id == 3) {
+                    return inner;
+                }
+                let base = column()
                     .flex_shrink_0()
-                    .when(raised, |v| card(v, s).p(px(pad)))
-                    .when(tinted, |v| {
-                        v.bg(color(s.palette, C::WorkspaceRail))
-                            .rounded(px(16.))
-                            .p(px(pad))
-                    })
-                    .when(!raised && !tinted && id != 0 && !shelf, |v| {
-                        v.border_t_1()
-                            .border_color(color(s.palette, C::WorkspaceRule))
-                            .pt(px(pad))
-                    })
-                    .child(inner)
+                    .p(px(pad))
+                    .when(group == Group::ListsAndCharts && id == 3, |v| {
+                        v.flex_grow(1.)
+                    });
+                let panel = if policy.raised_cards {
+                    card(base, s)
+                } else {
+                    base.bg(color(s.palette, C::WorkspaceRail)).rounded(px(16.))
+                };
+                panel.child(inner)
             };
-            let pair = || row(l).items_start().gap(gap).w_full().flex_shrink_0();
-            let lists = || column().flex_1().gap(gap).child(pane(2)).child(pane(3));
+            let pair = || row(l).items_stretch().gap(gap).w_full().flex_shrink_0();
             body = body.child(match group {
                 Group::Single(id) => pane(id).w_full(),
+                Group::InventoryBand => pane(0).w_full(),
                 Group::Pair(a, b) => pair().child(pane(a).flex_1()).child(pane(b).flex_1()),
-                Group::ListsAndCharts => pair().child(lists()).child(pane(1).flex_1()),
-                Group::InventoryRail => pair()
-                    .child(pane(0).w(px(230.)))
-                    .child(lists())
+                Group::ListsAndCharts => pair()
+                    .child(column().flex_1().gap(gap).child(pane(2)).child(pane(3)))
                     .child(pane(1).flex_1()),
                 Group::ProjectShelf => column()
                     .gap(gap)
-                    .child(
-                        pair()
-                            .items_stretch()
-                            .child(pane(2).flex_1())
-                            .child(pane(1).flex_1()),
-                    )
+                    .child(pair().child(pane(2).flex_1()).child(pane(1).flex_1()))
                     .child(pane(3)),
                 Group::ThreeColumns => pair()
                     .child(pane(2).flex_1())
@@ -430,7 +429,7 @@ impl Desktop {
             .active_workspace(cx)
             .and_then(|w| w.lima_settings.as_ref());
         let managed = self.environment.read(cx).includes_marsa();
-        let vm = self.system.read(cx).runtime_sample();
+        let vm = self.system.read(cx).runtime_sample().filter(|_| managed);
         let cpus = capacity
             .and_then(|v| v.cpus)
             .or_else(|| runtime.map(|v| v.cpus))
@@ -449,18 +448,12 @@ impl Desktop {
         {
             details = details.child(quiet(s).text_sm().child(technical(&text)));
         }
-        if let (Some(c), Some(m)) = (cpus.filter(|v| *v > 0), memory.filter(|v| *v > 0)) {
-            details = details.child(
-                row(l)
-                    .gap_1()
-                    .child(quiet(s).child(gui::GUI_DASHBOARD_RUNTIME.text(l)))
-                    .child(
-                        strong(s)
-                            .text_sm()
-                            .child(technical(&format!("{c} vCPU · {}", disk_bytes(l, m)))),
-                    ),
-            );
-        }
+        let runtime_capacity = match (cpus.filter(|v| *v > 0), memory.filter(|v| *v > 0)) {
+            (Some(c), Some(m)) => Some(format!("{c} vCPU · {}", disk_bytes(l, m))),
+            (Some(c), None) => Some(format!("{c} vCPU")),
+            (None, Some(m)) => Some(disk_bytes(l, m)),
+            _ => None,
+        };
         if let Some((c, m)) = self.overview.host {
             details = details.child(
                 row(l)
@@ -513,7 +506,17 @@ impl Desktop {
             .when(self.services.is_none(), |el| {
                 el.child(quiet(s).child(gui::GUI_DASHBOARD_FIXTURE.text(l)))
             });
-        let info = column().flex_1().child(name_line);
+        let info = column()
+            .flex_1()
+            .gap_1()
+            .child(name_line)
+            .children(runtime_capacity.map(|value| {
+                row(l)
+                    .gap_2()
+                    .flex_wrap()
+                    .child(quiet(s).text_sm().child(gui::GUI_DASHBOARD_RUNTIME.text(l)))
+                    .child(strong(s).text_sm().child(technical(&value)))
+            }));
         let toggle = disclosure(
             s,
             "overview-details",
@@ -549,12 +552,7 @@ impl Desktop {
                     .px_4()
                     .py_3()
             })
-            .when(!policy.status_chip && !policy.tint_projects, |v| {
-                v.py_2()
-                    .pb_4()
-                    .border_b_1()
-                    .border_color(color(s.palette, C::WorkspaceRule))
-            })
+            .when(!policy.status_chip && !policy.tint_projects, |v| v.py_2())
             .child(line)
             .when(expanded || !self.options.overview.monitoring, |v| {
                 v.child(
@@ -685,11 +683,21 @@ impl Desktop {
 mod tests {
     use super::*;
     #[test]
+    fn lagoon_places_inventory_above_workloads_and_shows_counts_at_launch() {
+        let o = marsa_ui::preferences::OverviewPreferences::default();
+        let view = Overview::default();
+        let plan = groups(o, OverviewFlow::InventoryBand, 1294., false).collect::<Vec<_>>();
+        assert_eq!(plan.len(), 2, "inventory needs its own row");
+        assert_eq!(plan[1], Group::ListsAndCharts);
+        assert!(!view.resources_collapsed);
+    }
+
+    #[test]
     fn workspaces_choose_distinct_groups_without_duplicating_sections() {
         use marsa_ui::preferences::{WorkspaceDesign as Id, WorkspacePreferences};
         let mut prefs = WorkspacePreferences::default();
         for (design, group) in [
-            (Id::Lagoon, Group::InventoryRail),
+            (Id::Lagoon, Group::InventoryBand),
             (Id::Studio, Group::ProjectShelf),
             (Id::Harbor, Group::ListsAndCharts),
             (Id::Tide, Group::ThreeColumns),
@@ -698,23 +706,29 @@ mod tests {
             let flow = workspace::layouts::layout(design).resolve(&prefs).overview;
             let o = prefs.overview;
             let plan = |o, width, large| groups(o, flow, width, large).collect::<Vec<_>>();
-            if group == Group::InventoryRail {
-                assert_eq!(plan(o, 1200., false), [group]);
+            let inventory = if group == Group::InventoryBand {
+                Group::InventoryBand
             } else {
-                assert_eq!(plan(o, 1200., false), [Group::Single(0), group]);
-            }
+                Group::Single(0)
+            };
+            let workload = if group == Group::InventoryBand {
+                Group::ListsAndCharts
+            } else {
+                group
+            };
+            assert_eq!(plan(o, 1200., false), [inventory, workload]);
             let narrow = if group == Group::ProjectShelf {
-                Group::ProjectShelf
+                group
             } else {
                 Group::ListsAndCharts
             };
-            assert_eq!(plan(o, 800., false), [Group::Single(0), narrow]);
+            assert_eq!(plan(o, 800., false), [inventory, narrow]);
             assert_eq!(plan(o, 800., true), [0, 2, 3, 1].map(Group::Single));
             let mut wide = o;
             wide.wide = 1 << 1;
             assert_eq!(
                 plan(wide, 1200., false),
-                [Group::Single(0), Group::Pair(2, 3), Group::Single(1)]
+                [inventory, Group::Pair(2, 3), Group::Single(1)]
             );
         }
     }

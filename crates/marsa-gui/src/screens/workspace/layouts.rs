@@ -33,7 +33,7 @@ pub(crate) enum Navigation {
 pub(crate) enum OverviewFlow {
     #[default]
     ListsBesideUsage,
-    InventoryRail,
+    InventoryBand,
     ProjectShelf,
     ThreeColumns,
 }
@@ -106,7 +106,7 @@ impl Layout {
         PagePolicy {
             summary,
             overview: match self.page.overview {
-                OverviewFlow::InventoryRail if !summary => OverviewFlow::ListsBesideUsage,
+                OverviewFlow::InventoryBand if !summary => OverviewFlow::ListsBesideUsage,
                 flow => flow,
             },
             tabs: self.tabs,
@@ -130,7 +130,7 @@ const LAGOON: Layout = {
         gui::GUI_STYLE_LAGOON_DESCRIPTION,
     );
     style.summary = true;
-    style.page.overview = OverviewFlow::InventoryRail;
+    style.page.overview = OverviewFlow::InventoryBand;
     style
 };
 

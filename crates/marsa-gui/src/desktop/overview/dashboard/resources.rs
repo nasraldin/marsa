@@ -10,6 +10,21 @@ fn pin_key(scope: &str, project: bool, name: &str) -> u64 {
     hash.finish().max(1)
 }
 
+// Keep both workload panels in the same state while the first request is in flight.
+fn empty_usage(data: Option<&OverviewUtilization>, monitoring: bool) -> TextKey {
+    match data {
+        _ if !monitoring => gui::GUI_DASHBOARD_OFF,
+        None => gui::GUI_OVERVIEW_MEASURING,
+        Some(sample) if sample.running == 0 => gui::GUI_OVERVIEW_NO_RUNNING,
+        Some(_) => gui::GUI_DESKTOP_UNAVAILABLE,
+    }
+}
+
+// Header commands and values share the same column centres in either direction.
+fn metric_width(memory: bool) -> f32 {
+    if memory { 90. } else { 68. }
+}
+
 impl Desktop {
     fn dash_sample(&self) -> Option<&OverviewUtilization> {
         self.overview.sample.as_ref()?.utilization.as_ref()
@@ -19,10 +34,7 @@ impl Desktop {
         let l = s.locale;
         let o = self.options.overview;
         let lanes = group == Group::ThreeColumns;
-        let stacked = matches!(
-            group,
-            Group::InventoryRail | Group::ListsAndCharts | Group::ThreeColumns
-        );
+        let stacked = matches!(group, Group::ListsAndCharts | Group::ThreeColumns);
         let data = self.dash_sample();
         let usage = data.map(|v| v.usage.as_slice()).unwrap_or_default();
         let range = match o.seconds {
@@ -50,19 +62,10 @@ impl Desktop {
                         ),
                 ),
         );
-        if !o.monitoring {
-            return panel.child(quiet(s).child(gui::GUI_DASHBOARD_OFF.text(l)));
+        if !o.monitoring || usage.is_empty() {
+            return panel.child(quiet(s).child(empty_usage(data, o.monitoring).text(l)));
         }
-        if usage.is_empty() {
-            let key = if data.is_some_and(|v| v.running == 0) {
-                gui::GUI_OVERVIEW_NO_RUNNING
-            } else if data.is_none() {
-                gui::GUI_OVERVIEW_MEASURING
-            } else {
-                gui::GUI_DESKTOP_UNAVAILABLE
-            };
-            return panel.child(quiet(s).child(key.text(l)));
-        }
+        panel = panel.flex_grow(1.).justify_between();
         let h = &self.overview.usage_history;
         let cpu = h.latest_engine(Metric::Cpu);
         let ram = h.latest_engine(Metric::Memory);
@@ -81,7 +84,7 @@ impl Desktop {
                     48.
                 }
             }
-            (true, false) => 86.,
+            (true, false) => 98.,
             (true, true) => 68.,
             (false, false) => 68.,
             (false, true) => 44.,
@@ -148,7 +151,14 @@ impl Desktop {
                         disk_bytes(l, tx)
                     )))
                 }))
-                .when(h.network.is_none(), |v| v.child(quiet(s).child("—"))),
+                .when(h.network.is_none(), |v| {
+                    let label = if usage.iter().any(|row| row.network_bytes.is_some()) {
+                        gui::GUI_OVERVIEW_MEASURING
+                    } else {
+                        gui::GUI_DESKTOP_UNAVAILABLE
+                    };
+                    v.child(quiet(s).text_sm().child(label.text(l)))
+                }),
         );
         if let Some(v) = data.filter(|_| partial) {
             panel = panel.child(
@@ -216,7 +226,7 @@ impl Desktop {
             .on_click(cx.listener(move |d, _, _, cx| d.open_overview_container(id.clone(), cx)))
     }
 
-    pub(super) fn consumers(&self, s: &ScreenContext<'_>, cx: &Context<Self>) -> Div {
+    pub(super) fn consumers(&self, s: &ScreenContext<'_>, both: bool, cx: &Context<Self>) -> Div {
         let l = s.locale;
         let by_memory = self.overview.rank_memory;
         let scope = self.environment.read(cx).settings_key();
@@ -246,14 +256,22 @@ impl Desktop {
             } else {
                 C::TextMuted
             };
-            actions = actions.child(
-                tool(tip.text(l), tip.text(l), icon, color(s.palette, ink))
-                    .when(active, |v| v.bg(color(s.palette, C::AccentSubtle)))
-                    .on_click(cx.listener(move |d, _, _, cx| {
-                        d.overview.rank_memory = mem;
-                        cx.notify();
-                    })),
-            );
+            let command = tool(tip.text(l), tip.text(l), icon, color(s.palette, ink))
+                .when(active, |v| v.bg(color(s.palette, C::AccentSubtle)))
+                .on_click(cx.listener(move |d, _, _, cx| {
+                    d.overview.rank_memory = mem;
+                    cx.notify();
+                }));
+            actions = if both {
+                actions.child(
+                    row(l)
+                        .w(px(metric_width(mem)))
+                        .justify_center()
+                        .child(command),
+                )
+            } else {
+                actions.child(command)
+            };
         }
         if entries.len() > 3 {
             actions = actions.child(
@@ -269,6 +287,8 @@ impl Desktop {
                     cx.notify();
                 })),
             );
+        } else if both {
+            actions = actions.child(div().w(px(controls::ACTION)));
         }
         let mut list = column()
             .gap(px(
@@ -287,20 +307,10 @@ impl Desktop {
                     .child(actions),
             );
         if entries.is_empty() {
-            return list.child(
-                quiet(s).child(
-                    if !self.options.overview.monitoring {
-                        gui::GUI_DASHBOARD_OFF
-                    } else if self.dash_sample().is_some_and(|v| v.running == 0) {
-                        gui::GUI_OVERVIEW_NO_RUNNING
-                    } else {
-                        gui::GUI_DESKTOP_UNAVAILABLE
-                    }
-                    .text(l),
-                ),
-            );
+            let key = empty_usage(self.dash_sample(), self.options.overview.monitoring);
+            return list.child(quiet(s).child(key.text(l)));
         }
-        for (i, (value, v)) in entries
+        for (i, (_, v)) in entries
             .into_iter()
             .take(if expanded { 5 } else { 3 })
             .enumerate()
@@ -310,10 +320,22 @@ impl Desktop {
             } else {
                 Metric::Cpu
             };
-            let label = if by_memory {
-                disk_bytes(l, value as u64)
-            } else {
-                format!("{value:.1}%")
+            let reading = |memory: bool| {
+                let label = if memory {
+                    v.memory_bytes.map(|value| disk_bytes(l, value))
+                } else {
+                    v.cpu_percent.map(|value| format!("{value:.1}%"))
+                };
+                let text = if memory == by_memory {
+                    strong(s)
+                } else {
+                    quiet(s)
+                };
+                text.text_sm()
+                    .w(px(metric_width(memory)))
+                    .flex_shrink_0()
+                    .text_center()
+                    .child(technical(label.as_deref().unwrap_or("—")))
             };
             let id = v.id.clone();
             let terminal = tool(
@@ -342,13 +364,8 @@ impl Desktop {
                     .when(expanded, |row| {
                         row.child(self.overview.usage_history.bars(s, &v.id, metric))
                     })
-                    .child(
-                        strong(s)
-                            .text_sm()
-                            .w(px(if by_memory { 90. } else { 62. }))
-                            .text_center()
-                            .child(technical(&label)),
-                    )
+                    .when(both || !by_memory, |v| v.child(reading(false)))
+                    .when(both || by_memory, |v| v.child(reading(true)))
                     .child(terminal),
             );
         }
@@ -801,5 +818,24 @@ mod tests {
     fn favorites_are_scoped_by_environment_and_kind() {
         assert_ne!(pin_key("a", true, "api"), pin_key("b", true, "api"));
         assert_ne!(pin_key("a", true, "api"), pin_key("a", false, "api"));
+    }
+
+    #[test]
+    fn no_readings_distinguishes_startup_paused_empty_and_unavailable() {
+        let mut sample = OverviewUtilization {
+            running: 0,
+            usage: Vec::new(),
+        };
+        assert_eq!(empty_usage(None, true), gui::GUI_OVERVIEW_MEASURING);
+        assert_eq!(empty_usage(None, false), gui::GUI_DASHBOARD_OFF);
+        assert_eq!(
+            empty_usage(Some(&sample), true),
+            gui::GUI_OVERVIEW_NO_RUNNING
+        );
+        sample.running = 2;
+        assert_eq!(
+            empty_usage(Some(&sample), true),
+            gui::GUI_DESKTOP_UNAVAILABLE
+        );
     }
 }
