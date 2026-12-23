@@ -204,8 +204,13 @@ pub(super) fn render(
             navigation = navigation.child(group);
         }
     }
-    let footer =
-        context_card(desktop, palette, (in_rail || !PREVIEW) && collapsed, cx).into_any_element();
+    let footer = context_card(
+        desktop,
+        palette,
+        (in_rail || integrated || !PREVIEW) && collapsed,
+        cx,
+    )
+    .into_any_element();
     if PREVIEW {
         let short = in_rail && collapsed;
         let command = gui::GUI_DESKTOP_SEARCH_COMMANDS.text(locale);
@@ -285,7 +290,8 @@ pub(super) fn render(
             );
         }
         if integrated {
-            // Keep environment identity in the fixed header, even in icon mode.
+            // Keep the engine picker above the scrolling routes. Start command
+            // search at the content edge and leave the window controls clear.
             let style_name = style.name.text(locale);
             let choose = Button::new("workspace-style")
                 .custom(quiet)
@@ -310,14 +316,7 @@ pub(super) fn render(
                 .items_center()
                 .h(px(58.))
                 .gap_3()
-                .padding_start(
-                    px(if locale == marsa_ui::Locale::Arabic {
-                        16.
-                    } else {
-                        86.
-                    }),
-                    cx,
-                )
+                .padding_start(px(width + 8.), cx)
                 .padding_end(
                     px(if locale == marsa_ui::Locale::Arabic {
                         86.
@@ -326,14 +325,14 @@ pub(super) fn render(
                     }),
                     cx,
                 )
-                .child(div().w(px(204.)).child(footer))
                 .child(search)
                 .child(div().flex_1())
                 .child(choose)
                 .child(edit);
             let nav =
-                rail.child(navigation.overflow_y_scrollbar()).children(
-                    (!constrained).then_some(
+                rail.child(footer)
+                    .child(navigation.overflow_y_scrollbar())
+                    .children((!constrained).then_some(
                         row(locale).items_center().gap_2().child(collapse).children(
                             (!collapsed).then(|| {
                                 div()
@@ -342,8 +341,7 @@ pub(super) fn render(
                                     .child(collapse_label)
                             }),
                         ),
-                    ),
-                );
+                    ));
             return (Some(header), Some(nav));
         }
         let top = row(locale)

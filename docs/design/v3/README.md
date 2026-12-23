@@ -4,6 +4,19 @@
 
 [Shared shell and developer guide](architecture.md) · [Table and Cards decision matrix](resources.md) · [Timing and memory](performance.md) · [CoreAnalytics investigation](coreanalytics.md) · [V2 comparison](../v2/README.md) · [V1 review](../README.md)
 
+## Harbor engine picker
+
+The latest Harbor preview puts the active engine and its status above the scrolling navigation routes. The search field aligns with the content sheet. Collapsing the sidebar keeps the engine icon, status dot, tooltip and accessible name. The control still opens the same environment menu. At 1440 × 900 the ten rows and the width of the table are unchanged. On short windows the pinned picker leaves less height for routes.
+
+| Variant | Header at [3907e01f](https://github.com/nasraldin/marsa/commit/3907e01fa3d277d60932fde20cb03688ac3acfe5) | Sidebar in the current preview |
+|---|---|---|
+| العربية · فاتح | [![Harbor header ar-light](captures/harbor-ar-light.jpg)](captures/harbor-ar-light.jpg) | [![Harbor sidebar ar-light](captures/harbor-sidebar-ar-light.jpg)](captures/harbor-sidebar-ar-light.jpg) |
+| العربية · داكن | [![Harbor header ar-dark](captures/harbor-ar-dark.jpg)](captures/harbor-ar-dark.jpg) | [![Harbor sidebar ar-dark](captures/harbor-sidebar-ar-dark.jpg)](captures/harbor-sidebar-ar-dark.jpg) |
+| English · Light | [![Harbor header en-light](captures/harbor-en-light.jpg)](captures/harbor-en-light.jpg) | [![Harbor sidebar en-light](captures/harbor-sidebar-en-light.jpg)](captures/harbor-sidebar-en-light.jpg) |
+| English · Dark | [![Harbor header en-dark](captures/harbor-en-dark.jpg)](captures/harbor-en-dark.jpg) | [![Harbor sidebar en-dark](captures/harbor-sidebar-en-dark.jpg)](captures/harbor-sidebar-en-dark.jpg) |
+
+The earlier four-workspace comparison, recording and benchmark series below retain the header version. The [shared navigation implementation](../../../crates/marsa-gui/src/desktop/sidebar.rs) limits the move to the integrated composition. The new native captures use the same synthetic services, grouped table, default text and comfortable density. macOS accessibility inspection returned a named engine button in all four variants.
+
 ## Same data, same task
 
 The four windows below use ten synthetic services at 1440 × 900 logical pixels, 2× scale, comfortable spacing, default text, Marsa Coral and grouped Table. Each cell links to its own macOS window capture. Traffic lights reflect the actual window activation state. JPEGs are proportional reductions from the PNGs. No hand retouching or overlays. Relative ages can change between launches.
