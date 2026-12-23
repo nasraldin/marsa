@@ -441,10 +441,10 @@ MACOSX_DEPLOYMENT_TARGET=27.0 cargo test --locked -p marsad --test packaged_runt
 
 ### M4-29 Audit the container runtime and bound inventory persistence
 
-- **Status:** done
+- **Status:** in progress
 - **Depends on:** M4-26
 - **Docs:** [Overview](../02-architecture-overview.md), [Daemon](../03-host-daemon.md), [Ports](../14-future-platforms.md)
 - **Do:** Trace a Desktop-free Docker request, reconcile the platform boundaries and eliminate redundant inventory writes in the running daemon.
 - **Deliver:** Runtime diagrams, host qualification checks and daemon regression tests.
-- **Accept when:** Document shipped versus proposed paths, activation and recovery, and a repeatable verification procedure. Unchanged reads advance in-memory observation time without replacing the file. Changed sections survive reopen. Failed writes can retry. Slow refreshes do not queue catch-up polls. Bound background engine calls, startup cache reads and concurrent observation work. Keep the future VM manager separate from container ownership.
+- **Accept when:** Document shipped versus proposed paths, activation and recovery, and a repeatable verification procedure. Unchanged reads advance in-memory observation time without replacing the file. Changed sections survive reopen. Failed writes can retry. Slow refreshes do not queue catch-up polls. Bound background engine calls, startup cache reads and concurrent observation work. Keep the future VM manager separate from container ownership. Extend the resource audit through GPUI, indexed container and image views, and bounded log filtering. Exercise large inventories and rolling log windows.
 - **Evidence:** The Linux run passed 72 typed API tests (two ignored) and 43 supervisor tests. Paused time covers a quiet five-minute window and a burst of 1,000 changes. Oversized restores and factory reset failed before the fixes and passed afterwards. Recheck socket integration on normal CI because this sandbox denies Unix sockets. This audit does not close M4-14 or qualify a host port.
