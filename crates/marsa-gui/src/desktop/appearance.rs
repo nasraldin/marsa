@@ -668,6 +668,18 @@ impl Desktop {
                 .flex_col()
                 .gap_3()
                 .p_4()
+                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                    let key = &event.keystroke;
+                    if key.key == "enter"
+                        && key.modifiers.platform
+                        && !key.modifiers.alt
+                        && !key.modifiers.control
+                        && !key.modifiers.shift
+                    {
+                        this.dismiss_editor(true, window, cx);
+                        cx.stop_propagation();
+                    }
+                }))
                 // The edge-to-edge composition has no header above this panel.
                 // Keep the first action below native window controls in RTL.
                 .when(selected.full_bleed, |el| el.pt(px(48.)))

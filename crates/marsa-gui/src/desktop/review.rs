@@ -677,6 +677,12 @@ pub(crate) async fn capture(
                         window.draw(cx).clear(cx);
                         press("space", window, cx)?;
                         assert!(root.read(cx).options.soft_gradient);
+                        press("cmd-enter", window, cx)?;
+                        assert!(root.read(cx).editor.is_none());
+                        assert!(
+                            root.read(cx).options.reverse_gradient
+                                && root.read(cx).options.soft_gradient
+                        );
                     }
                     if PREVIEW && case == "view-options" {
                         pointer("choose-cards", locale, window, cx);
