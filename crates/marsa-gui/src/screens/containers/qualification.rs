@@ -602,13 +602,16 @@ impl ContainerView {
         let ids = self.state.containers();
         let n = match case {
             "single" => 1,
-            "multi" | "confirm" | "pending" => 3,
+            "hidden" | "multi" | "confirm" | "pending" => 3,
             "all" => ids.len(),
             _ => 0,
         };
         self.selected = Rc::new(ids.keys().take(n).cloned().collect());
         self.command_pending = case == "pending";
         self.command_failed = case == "failure";
+        if case == "create" {
+            create::open(self, window, cx);
+        }
         if case == "confirm" {
             self.request_remove(self.selected.iter().cloned().collect(), window, cx);
         }
@@ -633,6 +636,9 @@ impl ContainerView {
             "list" => list::ViewMode::List,
             _ => list::ViewMode::Table,
         };
+        if case == "hidden" {
+            self.set_status_filter(StatusFilter::Unhealthy, cx);
+        }
         if case == "filter" {
             self.set_status_filter(StatusFilter::Running, cx);
         }
@@ -667,6 +673,21 @@ impl ContainerView {
         }
         cx.notify();
     }
+    pub(crate) fn review_range(&mut self, cx: &mut Context<Self>) {
+        let state = self.state.containers();
+        let ids = state.keys().take(3).cloned().collect::<Vec<_>>();
+        self.select_row(ids[0].clone(), true, false);
+        self.select_row(ids[2].clone(), true, true);
+        assert_eq!(self.selected.len(), 3);
+        assert!(self.selected.contains(&ids[1]));
+        self.set_status_filter(StatusFilter::Unhealthy, cx);
+    }
+
+    pub(crate) fn assert_context(&self) {
+        assert_eq!(self.selected.len(), 3);
+        assert!(self.filter == StatusFilter::Unhealthy);
+    }
+
     pub(crate) fn review_scroll(&self, index: usize) {
         self.list_scroll
             .scroll_to_item_strict(index, ScrollStrategy::Top);

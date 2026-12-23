@@ -1,5 +1,7 @@
 //! Native workspace, window commands and screen routing.
 
+use crate::screens::workspace::{self, PREVIEW};
+use marsa_ui::gpui::prelude::FluentBuilder as _;
 mod background;
 mod environment;
 mod environment_health;
@@ -53,6 +55,8 @@ actions!(
     marsa,
     [
         OpenCommandPalette,
+        FindContainers,
+        ToggleSidebar,
         CloseCommandPalette,
         StartEngineFromScreen,
         NavigateToContainers,
@@ -62,6 +66,12 @@ actions!(
 );
 
 pub(crate) fn bind_keys(cx: &mut App) {
+    if PREVIEW {
+        cx.bind_keys([
+            KeyBinding::new("cmd-f", FindContainers, Some("MarsaDesktop")),
+            KeyBinding::new("cmd-b", ToggleSidebar, Some("MarsaDesktop")),
+        ]);
+    }
     cx.bind_keys([
         KeyBinding::new("cmd-k", OpenCommandPalette, Some("MarsaDesktop")),
         KeyBinding::new("escape", CloseCommandPalette, Some("MarsaDesktop")),
@@ -591,6 +601,16 @@ impl Render for Desktop {
                     .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx))),
             );
 
+        let header = if PREVIEW {
+            let title = if failed {
+                gui::GUI_SYSTEM_ENGINE_FAILED_TITLE.text(self.locale)
+            } else {
+                route.name(self.locale)
+            };
+            workspace::page_header(&screen, title, None, div())
+        } else {
+            header
+        };
         let mut owns_scroll = false;
         let view = if route == Route::Overview {
             self.overview_screen(&screen, window, cx).into_any_element()
@@ -691,6 +711,9 @@ impl Render for Desktop {
             .pt(px(20.))
             .px_4()
             .pb_4()
+            .when(PREVIEW, |main| {
+                main.px(px(workspace::density(cx).inset())).pt_4()
+            })
             .children((route != Route::Containers || failed).then_some(header))
             .child(content);
         screen
@@ -699,6 +722,33 @@ impl Render for Desktop {
             .track_focus(&self.focus)
             .key_context("MarsaDesktop")
             .tab_group()
+            .when(PREVIEW, |page| {
+                page.on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
+                    use marsa_ui::gpui_component::WindowExt as _;
+                    if !this.palette_open
+                        && this.onboarding.is_none()
+                        && !window.has_active_dialog(cx)
+                    {
+                        this.collapsed = !this.collapsed;
+                        cx.notify();
+                    }
+                }))
+            })
+            .when(PREVIEW, |page| {
+                page.on_action(cx.listener(|this, _: &FindContainers, window, cx| {
+                    use marsa_ui::gpui_component::WindowExt as _;
+                    if this.route == Route::Containers
+                        && !this.palette_open
+                        && !window.has_active_dialog(cx)
+                        && this.onboarding.is_none()
+                    {
+                        this.containers
+                            .update(cx, |view, cx| view.focus_search(window, cx));
+                    } else {
+                        cx.propagate();
+                    }
+                }))
+            })
             .on_action(cx.listener(|this, _: &OpenCommandPalette, window, cx| {
                 if this.onboarding.is_none() {
                     this.open_palette(window, cx);
@@ -716,27 +766,41 @@ impl Render for Desktop {
             }))
             .on_action(cx.listener(|this, _: &NavigateToContainers, window, cx| {
                 this.close_palette(window, cx);
+                if PREVIEW {
+                    this.focus.focus(window, cx);
+                }
                 this.navigate(Route::Containers, cx);
             }))
             .on_action(cx.listener(|this, _: &NavigateToDisk, window, cx| {
                 this.close_palette(window, cx);
+                if PREVIEW {
+                    this.focus.focus(window, cx);
+                }
                 this.navigate(Route::Disk, cx);
             }))
             .on_action(cx.listener(|this, _: &NavigateToSettings, window, cx| {
                 this.close_palette(window, cx);
+                if PREVIEW {
+                    this.focus.focus(window, cx);
+                }
                 this.navigate(Route::Settings, cx);
             }))
             .size_full()
             .relative()
             .bg(color(palette, ColorToken::BgCanvas))
-            .child(background::render(palette, self.accent))
+            .when(!PREVIEW, |page| {
+                page.child(background::render(palette, self.accent))
+            })
+            .when(PREVIEW, |page| {
+                page.bg(color(palette, ColorToken::Workspace))
+            })
             .text_color(color(palette, ColorToken::TextPrimary))
             .child(if self.onboarding.is_some() {
                 self.setup_view(cx).into_any_element()
             } else {
                 row(self.locale)
                     .size_full()
-                    .p_2()
+                    .when(!PREVIEW, |shell| shell.p_2())
                     .child(sidebar)
                     .child(main)
                     .into_any_element()

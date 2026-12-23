@@ -1,5 +1,6 @@
 //! Mirrored workspace sidebar and live engine indicator.
 
+use crate::screens::workspace::{self, PREVIEW};
 use marsa_ui::{
     ColorToken, brand_mark_for_source,
     direction::{LogicalStyle as _, POPOVER_BOTTOM_START},
@@ -32,6 +33,8 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
     let foreground = color(palette, ColorToken::TextMuted);
     let width = if desktop.collapsed {
         marsa_ui::direction::COLLAPSED_SIDEBAR_WIDTH
+    } else if PREVIEW {
+        workspace::density(cx).rail()
     } else {
         216.
     };
@@ -44,7 +47,7 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
         .ghost()
         .size(px(36.))
         .p_0()
-        .bg(color(palette, ColorToken::GlassControl))
+        .when(!PREVIEW, |b| b.bg(color(palette, ColorToken::GlassControl)))
         .accessibility_label(collapse_label)
         .tooltip(collapse_label)
         .child(marsa_ui::direction::sidebar_toggle(desktop.collapsed))
@@ -144,7 +147,66 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
                 })),
         );
     }
-    let footer = context_card(desktop, cx);
+    let footer = context_card(desktop, cx).into_any_element();
+    if PREVIEW {
+        let command = gui::GUI_DESKTOP_SEARCH_COMMANDS.text(locale);
+        let search = Button::new("workspace-commands")
+            .ghost()
+            .w_full()
+            .h(px(36.))
+            .px_2()
+            .accessibility_label(command)
+            .tooltip(gui::GUI_DESKTOP_SEARCH_K.text(locale))
+            .child(
+                row(locale)
+                    .w_full()
+                    .items_center()
+                    .gap_2()
+                    .when(collapsed, |row| row.justify_center())
+                    .text_color(foreground)
+                    .child(Icon::new(IconName::Search).size(px(17.)))
+                    .when(!collapsed, |row| {
+                        row.child(
+                            align(div().flex_1().text_size(ui_size(13.)), locale)
+                                .child(gui::GUI_WORKSPACE_COMMANDS.text(locale)),
+                        )
+                        .child(div().text_size(ui_size(12.)).child("⌘K"))
+                    }),
+            )
+            .on_click(cx.listener(|shell, _, window, cx| shell.open_palette(window, cx)));
+        let chrome = if collapsed {
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .pt(px(42.))
+                .child(collapse)
+        } else {
+            row(locale).h(px(36.)).justify_row_end().child(collapse)
+        };
+        return div()
+            .flex()
+            .flex_col()
+            .h_full()
+            .flex_shrink_0()
+            .w(px(width))
+            .bg(color(palette, ColorToken::WorkspaceRail))
+            .border_end(px(1.), cx)
+            .border_color(color(palette, ColorToken::WorkspaceRule))
+            .px_3()
+            .pt_2()
+            .pb_3()
+            .gap_3()
+            .child(chrome)
+            .child(footer)
+            .child(search)
+            .child(
+                div()
+                    .h(px(1.))
+                    .bg(color(palette, ColorToken::WorkspaceRule)),
+            )
+            .child(navigation.overflow_y_scrollbar());
+    }
     div()
         .flex()
         .flex_col()
@@ -197,12 +259,27 @@ fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::
             .system
             .read(cx)
             .environment_presentation(workspace.map(AsRef::as_ref));
-        crate::screens::common::technical(&name)
+        if PREVIEW && current.includes_marsa() && name == "Marsa" {
+            gui::GUI_DESKTOP_MARSA.text(locale).into()
+        } else {
+            crate::screens::common::technical(&name)
+        }
     } else {
         current.display()
     };
     let label = gui::GUI_DESKTOP_DOCKER_CONTEXT.text(locale);
-    let state_text = desktop.context_status_text(engine, cx);
+    let state_text = if PREVIEW
+        && current.includes_marsa()
+        && matches!(
+            engine,
+            Some(marsa_client::api::EngineState::Ready | marsa_client::api::EngineState::Idle)
+        )
+        && locale == marsa_ui::Locale::Arabic
+    {
+        gui::GUI_DESKTOP_RUNNING.text(locale)
+    } else {
+        desktop.context_status_text(engine, cx)
+    };
     let description = format!("{label}: {context} · {state_text}");
     let system = desktop.system.read(cx);
     let active_icon = if current.includes_marsa() {
@@ -233,6 +310,9 @@ fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::
         .border_1()
         .border_color(color(palette, ColorToken::GlassEdge))
         .bg(color(palette, ColorToken::BgElevated))
+        .when(PREVIEW, |b| {
+            b.border_0().bg(color(palette, ColorToken::WorkspaceRail))
+        })
         .accessibility_label(description.clone())
         .tooltip(description);
     let (status_text, status_surface) = status::themes(engine);
@@ -243,14 +323,25 @@ fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::
         .items_center()
         .justify_center()
         .rounded(px(9.))
-        .bg(color(palette, status_surface))
+        .when(!PREVIEW, |b| b.bg(color(palette, status_surface)))
         .child(engine_mark(
             active_icon,
-            26.,
+            if PREVIEW { 38. } else { 26. },
             Some(color(palette, status_text)),
         ));
     let button = if desktop.collapsed {
-        button.h(px(52.)).p_0().child(engine_icon)
+        button
+            .h(px(52.))
+            .p_0()
+            .child(engine_icon)
+            .when(PREVIEW, |button| {
+                button.child(
+                    div()
+                        .size(px(7.))
+                        .rounded_full()
+                        .bg(color(palette, status_text)),
+                )
+            })
     } else {
         button.h(px(58.)).px_2().child(
             row(locale)
@@ -262,8 +353,12 @@ fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::
                         .child(
                             div()
                                 .truncate()
-                                .text_size(ui_size(13.))
-                                .font_weight(FontWeight::MEDIUM)
+                                .text_size(ui_size(if PREVIEW { 16. } else { 13. }))
+                                .font_weight(if PREVIEW {
+                                    FontWeight::SEMIBOLD
+                                } else {
+                                    FontWeight::MEDIUM
+                                })
                                 .text_color(color(palette, ColorToken::TextPrimary))
                                 .child(context),
                         )
@@ -276,48 +371,59 @@ fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::
                         ),
                 )
                 .child(
-                    Icon::new(IconName::ChevronUp)
-                        .size(px(14.))
-                        .text_color(color(palette, ColorToken::TextMuted)),
+                    Icon::new(if PREVIEW {
+                        IconName::ChevronDown
+                    } else {
+                        IconName::ChevronUp
+                    })
+                    .size(px(14.))
+                    .text_color(color(palette, ColorToken::TextMuted)),
                 ),
         )
     };
-    button.dropdown_menu_with_anchor(POPOVER_BOTTOM_START, move |menu, _, _| {
-        let menu = choices.iter().fold(menu, |menu, (choice, name, icon)| {
-            let picked = choice.clone();
+    button.dropdown_menu_with_anchor(
+        if PREVIEW {
+            marsa_ui::direction::POPOVER_TOP_START
+        } else {
+            POPOVER_BOTTOM_START
+        },
+        move |menu, _, _| {
+            let menu = choices.iter().fold(menu, |menu, (choice, name, icon)| {
+                let picked = choice.clone();
+                let desktop = desktop_entity.clone();
+                let label = crate::screens::common::technical(name);
+                let path = *icon;
+                // Brand marks keep authored colors; monochrome glyphs use Icon tinting.
+                let item = if is_brand_mark(path) {
+                    PopupMenuItem::element(move |_, _| {
+                        row(locale)
+                            .gap_2()
+                            .items_center()
+                            .child(img(path).size(px(16.)).flex_shrink_0())
+                            .child(label.clone())
+                    })
+                } else {
+                    PopupMenuItem::new(label).icon(Icon::default().path(path))
+                };
+                menu.item(
+                    item.checked(choice.same_identity(&current))
+                        .on_click(move |_, _, cx| {
+                            let _ = desktop.update(cx, |desktop, cx| {
+                                desktop.select_environment(picked.clone(), cx)
+                            });
+                        }),
+                )
+            });
             let desktop = desktop_entity.clone();
-            let label = crate::screens::common::technical(name);
-            let path = *icon;
-            // Brand marks keep authored colors; monochrome glyphs use Icon tinting.
-            let item = if is_brand_mark(path) {
-                PopupMenuItem::element(move |_, _| {
-                    row(locale)
-                        .gap_2()
-                        .items_center()
-                        .child(img(path).size(px(16.)).flex_shrink_0())
-                        .child(label.clone())
-                })
-            } else {
-                PopupMenuItem::new(label).icon(Icon::default().path(path))
-            };
-            menu.item(
-                item.checked(choice.same_identity(&current))
-                    .on_click(move |_, _, cx| {
-                        let _ = desktop.update(cx, |desktop, cx| {
-                            desktop.select_environment(picked.clone(), cx)
-                        });
-                    }),
+            menu.separator().item(
+                PopupMenuItem::new(gui::GUI_ENVIRONMENT_MANAGE.text(locale)).on_click(
+                    move |_, _, cx| {
+                        let _ = desktop.update(cx, |desktop, cx| desktop.open_contexts(cx));
+                    },
+                ),
             )
-        });
-        let desktop = desktop_entity.clone();
-        menu.separator().item(
-            PopupMenuItem::new(gui::GUI_ENVIRONMENT_MANAGE.text(locale)).on_click(
-                move |_, _, cx| {
-                    let _ = desktop.update(cx, |desktop, cx| desktop.open_contexts(cx));
-                },
-            ),
-        )
-    })
+        },
+    )
 }
 
 /// Render a context glyph. Brand SVGs/PNGs use `img` so theme tinting cannot recolor them.

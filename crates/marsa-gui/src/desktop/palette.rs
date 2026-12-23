@@ -1,4 +1,4 @@
-//! The keyboard-driven search dialog from the Figma workspace shell.
+//! The keyboard-driven search dialog.
 
 mod results;
 

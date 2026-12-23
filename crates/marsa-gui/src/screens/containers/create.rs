@@ -178,9 +178,11 @@ fn create_field(label: &'static str, field: impl IntoElement) -> Div {
 }
 
 pub(super) fn open(view: &ContainerView, window: &mut Window, cx: &mut Context<ContainerView>) {
-    let Some(services) = view.services.clone() else {
+    let services = view.services.clone();
+    let available = services.is_some();
+    if !available && !cfg!(feature = "qualification") {
         return;
-    };
+    }
     if view.command_pending || window.has_active_dialog(cx) {
         return;
     }
@@ -263,8 +265,11 @@ pub(super) fn open(view: &ContainerView, window: &mut Window, cx: &mut Context<C
                     return false;
                 }
             };
+            let Some(services) = services.clone() else {
+                return false;
+            };
             Launch {
-                services: services.clone(),
+                services,
                 endpoint: endpoint.clone(),
                 image,
                 name,
@@ -276,7 +281,7 @@ pub(super) fn open(view: &ContainerView, window: &mut Window, cx: &mut Context<C
     window.open_dialog(cx, move |dialog, _, cx| {
         let value = name.read(cx).value();
         let invalid = !value.trim().is_empty() && ResourceName::parse(value.trim()).is_err();
-        let can_submit = selected.borrow().is_some() && !invalid;
+        let can_submit = available && selected.borrow().is_some() && !invalid;
         let click_submit = submit.clone();
         let key_submit = submit.clone();
         let mut body = div()

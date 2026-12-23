@@ -1491,3 +1491,15 @@ cli-network-apply-running = يؤدي تطبيق الإعدادات إلى إعا
 cli-network-apply-stopped = راجع السياسة أدناه ثم شغّل marsa network apply --yes لبدء المحرك بهذه الإعدادات.
 cli-network-settings-applied = تم تطبيق إعدادات الشبكة.
 cli-network-apply-result = أعاد تطبيق إعدادات الشبكة النتيجة { $outcome } في المرحلة { $stage }.
+
+# معاينة سطح المكتب
+gui-workspace-commands = الأوامر
+gui-workspace-compact = صفوف متقاربة
+gui-workspace-comfortable = صفوف مريحة
+gui-workspace-copy-id = نسخ معرّف الحاوية
+gui-workspace-exited = انتهى التشغيل
+gui-workspace-dead = معطّلة
+gui-workspace-id = معرّف الحاوية
+gui-workspace-hidden = مخفي
+gui-workspace-search = ابحث بالاسم أو الصورة أو المشروع
+gui-workspace-select-range = اضغط على Shift وانقر لتحديد نطاق

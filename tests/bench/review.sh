@@ -1,0 +1,23 @@
+#!/bin/bash
+# Opt-in, service-free review. Keep Cargo's home for the build only.
+set -eu
+cd "$(dirname "$0")/../.."
+mode=${1:-interactive}
+variant=${2:-en-light}
+case "$mode" in interactive|gallery|bench) ;; *) echo 'Expected interactive, gallery or bench' >&2; exit 2;; esac
+case "$variant" in en-light|en-dark|ar-light|ar-dark) ;; *) echo 'Expected en-light, en-dark, ar-light or ar-dark' >&2; exit 2;; esac
+out="$PWD/target/qualification"
+mkdir -p "$out"
+home=$(mktemp -d /tmp/marsa-review.XXXXXX)
+export MACOSX_DEPLOYMENT_TARGET=27.0
+cargo test --release --locked -p marsa-gui --features qualification,design-preview \
+  --test native_desktop --no-run --message-format=json >"$home/build.jsonl"
+fixture=$(python3 -c 'import json,sys
+rows=map(json.loads,sys.stdin)
+paths=[r["executable"] for r in rows if r.get("target",{}).get("name")=="native_desktop" and r.get("executable")]
+assert len(paths)==1
+print(paths[0])' <"$home/build.jsonl")
+folder=$(mktemp -d "$out/review.XXXXXX")
+echo "Review output in $folder"
+exec env -i PATH=/usr/bin:/bin HOME="$home" DOCKER_HOST="unix://$home/docker.sock" \
+  MARSA_CAPTURE_DIR="$folder" MARSA_REVIEW="$mode" MARSA_REVIEW_VARIANT="$variant" "$fixture"

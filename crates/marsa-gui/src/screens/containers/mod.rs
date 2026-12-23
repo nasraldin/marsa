@@ -201,6 +201,7 @@ pub(crate) struct ContainerView {
     /// Container IDs Overview marked outdated (includes registry digest checks).
     overview_outdated_containers: BTreeSet<ContainerId>,
     selected: Rc<BTreeSet<ContainerId>>,
+    selection_anchor: Option<ContainerId>,
     focused: Option<ContainerTarget>,
     tab: Tab,
     descending: bool,
@@ -237,6 +238,7 @@ impl ContainerView {
             .detach();
         let _context_subscription = cx.observe(&environment, |view, _, cx| {
             view.selected = Rc::default();
+            view.selection_anchor = None;
             view.projection = None;
             view.overview_outdated_containers.clear();
             view.close_detail(cx);
@@ -284,6 +286,7 @@ impl ContainerView {
             filter: StatusFilter::All,
             overview_outdated_containers: BTreeSet::new(),
             selected: Rc::default(),
+            selection_anchor: None,
             focused: None,
             tab: Tab::Overview,
             descending: false,
@@ -319,7 +322,12 @@ impl ContainerView {
         if let Some(input) = &self.input {
             super::common::update_input_placeholder(
                 input,
-                gui::GUI_DESKTOP_SEARCH_CONTAINERS.text(locale),
+                if crate::screens::workspace::PREVIEW {
+                    gui::GUI_WORKSPACE_SEARCH
+                } else {
+                    gui::GUI_DESKTOP_SEARCH_CONTAINERS
+                }
+                .text(locale),
                 window,
                 cx,
             );
@@ -388,15 +396,39 @@ impl ContainerView {
         ) {
             self.close_detail(cx);
         }
+        if self
+            .selection_anchor
+            .as_ref()
+            .is_some_and(|id| state.container(id).is_none())
+        {
+            self.selection_anchor = None;
+        }
         self.state = state;
         cx.notify();
+    }
+
+    pub(crate) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.focused.is_none()
+            && let Some(input) = &self.input
+            && self
+                .projection
+                .as_ref()
+                .is_some_and(list::Projection::has_search)
+        {
+            input.update(cx, |input, cx| input.focus(window, cx));
+        }
     }
 
     fn prepare_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.input.is_some() {
             return;
         }
-        let placeholder = gui::GUI_DESKTOP_SEARCH_CONTAINERS.text(self.locale);
+        let placeholder = if crate::screens::workspace::PREVIEW {
+            gui::GUI_WORKSPACE_SEARCH
+        } else {
+            gui::GUI_DESKTOP_SEARCH_CONTAINERS
+        }
+        .text(self.locale);
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         self.input_subscription =
             Some(cx.subscribe(&input, |view, input, event: &InputEvent, cx| {

@@ -1491,3 +1491,15 @@ cli-network-apply-running = Applying these settings restarts the guest and inter
 cli-network-apply-stopped = Review the policy below. Run marsa network apply --yes to start the engine with these settings.
 cli-network-settings-applied = Applied the network settings.
 cli-network-apply-result = Network activation returned { $outcome } at stage { $stage }.
+
+# Opt-in desktop review
+gui-workspace-commands = Commands
+gui-workspace-compact = Compact rows
+gui-workspace-comfortable = Comfortable rows
+gui-workspace-copy-id = Copy container ID
+gui-workspace-exited = Exited
+gui-workspace-dead = Dead
+gui-workspace-id = Container ID
+gui-workspace-hidden = hidden
+gui-workspace-search = Search names, images or projects
+gui-workspace-select-range = Shift-click to select a range

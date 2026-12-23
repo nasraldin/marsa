@@ -15,6 +15,24 @@ pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> E
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let mut shell = Desktop::compose(window, Locale::EnglishUs, None, focus, cx);
+        if std::env::var("MARSA_REVIEW").as_deref() == Ok("interactive") {
+            if std::env::var_os("MARSA_REVIEW_LARGE").is_some() {
+                window.resize(size(px(1440.), px(900.)));
+            }
+            let variant = std::env::var("MARSA_REVIEW_VARIANT").unwrap_or_default();
+            if variant.starts_with("ar-") {
+                shell.locale = Locale::Arabic;
+                direction::set_locale(shell.locale, cx);
+            }
+            shell.appearance_preference = if variant.ends_with("-dark") {
+                Theme::Dark
+            } else if variant.ends_with("-light") {
+                Theme::Light
+            } else {
+                Theme::System
+            };
+            shell.sync_appearance(window, cx);
+        }
         shell.route = Route::Containers;
         shell.state = state.clone();
         shell
@@ -35,6 +53,15 @@ pub(crate) fn capture(
     if !bench {
         cases.extend(
             [
+                "menu",
+                "hover",
+                "hidden",
+                "large-text",
+                "small-text",
+                "calm",
+                "developer",
+                "compact",
+                "create",
                 "single",
                 "multi",
                 "all",
@@ -156,12 +183,34 @@ pub(crate) fn capture(
                     ("ar-dark", Locale::Arabic, Theme::Dark),
                 ]);
             }
+            if PREVIEW {
+                use marsa_ui::tokens::workspace::Density;
+                workspace::set_density(
+                    match case.as_str() {
+                        "calm" => Density::Airy,
+                        "developer" | "compact" => Density::Compact,
+                        _ => Density::Comfortable,
+                    },
+                    cx,
+                );
+            }
             for (name, locale, theme) in variants {
                 direction::set_locale(locale, cx);
                 root.update(cx, |shell, cx| {
+                    if case == "large-text" || case == "small-text" {
+                        use marsa_ui::preferences::UiFontSize;
+                        shell.display.ui_font_size = if case == "large-text" {
+                            UiFontSize::ExtraLarge
+                        } else {
+                            UiFontSize::Small
+                        };
+                        shell
+                            .containers
+                            .update(cx, |view, cx| view.set_display_settings(shell.display, cx));
+                    }
                     shell.appearance_preference = theme;
                     shell.locale = locale;
-                    shell.collapsed = case == "collapsed";
+                    shell.collapsed = case == "collapsed" || case == "developer";
                     if let Some(route) = Route::WORKSPACE
                         .into_iter()
                         .chain(Route::SYSTEM)
@@ -232,12 +281,51 @@ pub(crate) fn capture(
                 }
                 window.refresh();
                 window.draw(cx).clear(cx);
+                if PREVIEW && (case == "menu" || case == "hover") {
+                    use gpui::{
+                        MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point,
+                    };
+                    let x = if locale == Locale::Arabic { 58. } else { 1382. };
+                    let position = point(px(x), px(231.));
+                    window.dispatch_event(
+                        PlatformInput::MouseMove(MouseMoveEvent {
+                            position,
+                            ..Default::default()
+                        }),
+                        cx,
+                    );
+                    window.draw(cx).clear(cx);
+                    if case == "menu" {
+                        window.dispatch_event(
+                            PlatformInput::MouseDown(MouseDownEvent {
+                                position,
+                                click_count: 1,
+                                ..Default::default()
+                            }),
+                            cx,
+                        );
+                        window.draw(cx).clear(cx);
+                        window.dispatch_event(
+                            PlatformInput::MouseUp(MouseUpEvent {
+                                position,
+                                click_count: 1,
+                                ..Default::default()
+                            }),
+                            cx,
+                        );
+                        window.draw(cx).clear(cx);
+                        window.draw(cx).clear(cx);
+                    }
+                }
                 let pixels = window.render_snapshot().map_err(|e| e.to_string())?;
                 println!("{case},{name},{},{}", pixels.width(), pixels.height());
                 pixels
                     .save(folder.join(format!("{case}-{name}.png")))
                     .map_err(|e| e.to_string())?;
-                if case == "confirm" {
+                if PREVIEW && case == "menu" {
+                    press("escape", window, cx)?;
+                }
+                if case == "confirm" || case == "create" {
                     use marsa_ui::gpui_component::WindowExt as _;
                     assert!(window.has_active_dialog(cx));
                     window.dispatch_keystroke(
@@ -248,10 +336,46 @@ pub(crate) fn capture(
                     assert!(!window.has_active_dialog(cx));
                 }
             }
+            if case == "main" && PREVIEW && !bench {
+                root.read(cx).focus.clone().focus(window, cx);
+                window.draw(cx).clear(cx);
+                press("cmd-b", window, cx)?;
+                assert!(root.read(cx).collapsed);
+                press("cmd-b", window, cx)?;
+                assert!(!root.read(cx).collapsed);
+                press("cmd-f", window, cx)?;
+                let input = window.focused(cx).ok_or("missing search focus")?;
+                assert_ne!(input, root.read(cx).focus);
+                press("cmd-k", window, cx)?;
+                assert!(root.read(cx).palette_open);
+                press("escape", window, cx)?;
+                assert!(!root.read(cx).palette_open);
+                assert_eq!(window.focused(cx), Some(input));
+                root.read(cx)
+                    .containers
+                    .clone()
+                    .update(cx, |view, cx| view.review_range(cx));
+                press("cmd-6", window, cx)?;
+                assert_eq!(root.read(cx).route, Route::Disk);
+                press("cmd-1", window, cx)?;
+                assert_eq!(root.read(cx).route, Route::Containers);
+                root.read(cx).containers.read(cx).assert_context();
+            }
             window.remove_window();
             Ok(())
         })
         .map_err(|e| e.to_string())??;
     }
+    Ok(())
+}
+
+fn press(key: &'static str, window: &mut Window, cx: &mut App) -> Result<(), String> {
+    let keystroke = gpui::Keystroke::parse(key).map_err(|e| e.to_string())?;
+    window.dispatch_keystroke(keystroke.clone(), cx);
+    window.dispatch_event(
+        gpui::PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }),
+        cx,
+    );
+    window.draw(cx).clear(cx);
     Ok(())
 }

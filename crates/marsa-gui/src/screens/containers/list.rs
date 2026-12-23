@@ -1,6 +1,15 @@
 //! Searchable, virtualized container table and selection controls.
 
-use crate::screens::common::message;
+use crate::screens::{
+    common::message,
+    workspace::{self, PREVIEW},
+};
+use marsa_ui::{
+    gpui::{FontWeight, prelude::FluentBuilder as _},
+    tokens::workspace::{Columns, Density},
+};
+mod reference;
+
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 use marsa_ui::{gui_keys as gui, tokens::typography::ui_size};
 use std::{
@@ -91,6 +100,7 @@ enum TableRow {
     Group {
         key: GroupKey,
         count: usize,
+        running: usize,
         source: Option<Arc<RowSource>>,
     },
     Container(ContainerId, Arc<BTreeMap<ContainerId, ContainerSummary>>),
@@ -111,6 +121,7 @@ const BULK_ACTIONS: [(ContainerAction, IconName); 3] = [
 struct SelectionSummary {
     all: bool,
     some: bool,
+    hidden: usize,
     enabled: [bool; BULK_ACTIONS.len()],
 }
 
@@ -137,6 +148,10 @@ pub(super) struct Projection {
 }
 
 impl Projection {
+    pub(super) fn has_search(&self) -> bool {
+        self.status.can_create()
+    }
+
     fn selection_summary(&mut self, view: &ContainerView) -> SelectionSummary {
         // A new projection invalidates eligibility after an inventory change.
         // Rc::make_mut detaches this weak identity on in-place edits too.
@@ -156,7 +171,27 @@ impl Projection {
                         .is_some_and(|entry| eligible(entry, action))
                 })
             });
-            self.summary = SelectionSummary { all, some, enabled };
+            let hidden = if PREVIEW
+                && (!self.query.is_empty()
+                    || self.filter != StatusFilter::All
+                    || !self.collapsed.is_empty())
+            {
+                let matched = self
+                    .rows
+                    .iter()
+                    .filter_map(local_id)
+                    .filter(|key| view.selected.contains(*key))
+                    .count();
+                view.selected.len().saturating_sub(matched)
+            } else {
+                0
+            };
+            self.summary = SelectionSummary {
+                all,
+                some,
+                enabled,
+                hidden,
+            };
             self.selection = selection;
         }
         self.summary
@@ -301,7 +336,18 @@ pub(super) fn render(
     let locale = screen.locale;
     let palette = screen.palette;
     let mode = view.mode;
-    let compact = window.viewport_size().width < px(1120.);
+    let density = workspace::density(cx);
+    let mut layout = Columns::for_width(window.viewport_size().width.into(), density);
+    if PREVIEW
+        && matches!(
+            screen.display.ui_font_size,
+            marsa_ui::preferences::UiFontSize::Large
+                | marsa_ui::preferences::UiFontSize::ExtraLarge
+        )
+    {
+        layout.id = false;
+    }
+    let compact = !layout.age;
     let card_columns = if compact { 2 } else { 3 };
     let entity = cx.entity();
     let item_count = if mode == ViewMode::Cards {
@@ -311,6 +357,22 @@ pub(super) fn render(
     };
 
     let loaded = status == states::TableState::Rows;
+    let create = || {
+        Button::new("new-container")
+            .primary()
+            .h(px(Space::S36.pixels()))
+            .icon(IconName::Plus)
+            .label(gui::GUI_DESKTOP_NEW_CONTAINER.text(locale))
+            .disabled(
+                (view.services.is_none() && !(PREVIEW && cfg!(feature = "qualification")))
+                    || !(local_status.is_some_and(states::TableState::can_create)
+                        || !filter.includes_marsa()
+                            && view.external_inventory.iter().any(|workspace| {
+                                workspace.reachable && filter.includes_external(workspace)
+                            })),
+            )
+            .on_click(cx.listener(|view, _, window, cx| super::create::open(view, window, cx)))
+    };
     let toolbar = status.can_create().then(|| {
         let filter_view = entity.downgrade();
         let current = view.filter;
@@ -319,51 +381,55 @@ pub(super) fn render(
             .flex_wrap()
             .gap_2()
             .children(view.input.as_ref().map(|input| {
-                div().w(px(224.)).child(
-                    resource_input(input)
-                        .cleanable(true)
-                        .prefix(IconName::Search)
-                        .aria_label(gui::GUI_DESKTOP_SEARCH_CONTAINERS.text(locale)),
-                )
+                div()
+                    .w(px(if PREVIEW && !compact { 304. } else { 224. }))
+                    .child(
+                        resource_input(input)
+                            .cleanable(true)
+                            .prefix(IconName::Search)
+                            .aria_label(gui::GUI_DESKTOP_SEARCH_CONTAINERS.text(locale)),
+                    )
             }))
             .child(
-                Button::new("state-filter")
-                    .outline()
-                    .h(px(Space::S36.pixels()))
-                    .child(
-                        row(cx)
-                            .gap_2()
-                            .child(current.label(locale))
-                            .child(Icon::new(IconName::ChevronDown).size(px(14.))),
-                    )
-                    .accessibility_label(current.label(locale))
-                    .dropdown_menu(move |menu, _, _| {
-                        let menu = menu.check_side(Side::Right);
-                        StatusFilter::ALL.into_iter().fold(menu, |menu, filter| {
-                            let weak = filter_view.clone();
-                            let (icon, tint) = filter.icon();
-                            menu.item(
-                                PopupMenuItem::new(filter.label(locale))
-                                    .icon(
-                                        Icon::default().path(icon).text_color(color(palette, tint)),
-                                    )
-                                    .checked(filter == current)
-                                    .on_click(move |_, _, cx| {
-                                        let _ = weak.update(cx, |view, cx| {
-                                            view.set_status_filter(filter, cx);
-                                        });
-                                    }),
-                            )
-                        })
-                    }),
+                Button::new(if PREVIEW {
+                    ElementId::from(("state-filter", locale as usize))
+                } else {
+                    ElementId::from("state-filter")
+                })
+                .outline()
+                .h(px(Space::S36.pixels()))
+                .child(
+                    row(cx)
+                        .gap_2()
+                        .child(current.label(locale))
+                        .child(Icon::new(IconName::ChevronDown).size(px(14.))),
+                )
+                .accessibility_label(current.label(locale))
+                .dropdown_menu(move |menu, _, _| {
+                    let menu = menu.check_side(Side::Right);
+                    StatusFilter::ALL.into_iter().fold(menu, |menu, filter| {
+                        let weak = filter_view.clone();
+                        let (icon, tint) = filter.icon();
+                        menu.item(
+                            PopupMenuItem::new(filter.label(locale))
+                                .icon(Icon::default().path(icon).text_color(color(palette, tint)))
+                                .checked(filter == current)
+                                .on_click(move |_, _, cx| {
+                                    let _ = weak.update(cx, |view, cx| {
+                                        view.set_status_filter(filter, cx);
+                                    });
+                                }),
+                        )
+                    })
+                }),
             )
-            .child(
+            .children((!PREVIEW).then(|| {
                 screen
                     .typography(Role::Small)
                     .apply(div())
                     .text_color(color(palette, ColorToken::TextMuted))
-                    .child(container_count(total, locale)),
-            );
+                    .child(container_count(total, locale))
+            }));
         let actions = row(cx)
             .items_center()
             .flex_wrap()
@@ -388,24 +454,10 @@ pub(super) fn render(
                             .then(|| group_toggle(groups, &view.collapsed, locale, cx)),
                     )
             }))
-            .child(
-                Button::new("new-container")
-                    .primary()
-                    .h(px(Space::S36.pixels()))
-                    .icon(IconName::Plus)
-                    .label(gui::GUI_DESKTOP_NEW_CONTAINER.text(locale))
-                    .disabled(
-                        view.services.is_none()
-                            || !(local_status.is_some_and(states::TableState::can_create)
-                                || !filter.includes_marsa()
-                                    && view.external_inventory.iter().any(|workspace| {
-                                        workspace.reachable && filter.includes_external(workspace)
-                                    })),
-                    )
-                    .on_click(
-                        cx.listener(|view, _, window, cx| super::create::open(view, window, cx)),
-                    ),
-            );
+            .when(PREVIEW && loaded, |a| {
+                a.child(reference::density_control(locale, density))
+            })
+            .children((!PREVIEW).then(create));
         row(cx)
             .w_full()
             .justify_between()
@@ -417,43 +469,59 @@ pub(super) fn render(
             .child(actions)
     });
 
-    let header = row(cx)
-        .w_full()
-        .items_center()
-        .gap_2()
-        .flex_shrink_0()
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_start(cx)
-                .child(
-                    screen
-                        .typography(Role::Title)
-                        .apply(div())
-                        .child(message(locale, gui::GUI_DESKTOP_CONTAINERS)),
-                )
-                .child(
-                    screen
-                        .typography(Role::Small)
-                        .apply(div())
-                        .text_color(color(palette, ColorToken::TextMuted))
-                        .child(states::subtitle(status, locale)),
-                ),
+    let selected_actions = (loaded || (PREVIEW && status == states::TableState::NoMatches))
+        && !view.selected.is_empty();
+    let header = if PREVIEW {
+        let actions = if selected_actions {
+            bulk_toolbar(view, summary, &screen, cx)
+        } else {
+            row(cx).children(status.can_create().then(create))
+        };
+        workspace::page_header(
+            &screen,
+            gui::GUI_DESKTOP_CONTAINERS.text(locale),
+            status.can_create().then_some(total),
+            actions,
         )
-        .child(
-            Button::new("open-container-global-search")
-                .ghost()
-                .size(px(36.))
-                .p_0()
-                .bg(color(palette, ColorToken::GlassControl))
-                .icon(IconName::Search)
-                .accessibility_label(gui::GUI_DESKTOP_SEARCH_COMMANDS.text(locale))
-                .tooltip(gui::GUI_DESKTOP_SEARCH_K.text(locale))
-                .on_click(|_, window, cx| {
-                    window.dispatch_action(Box::new(crate::desktop::OpenCommandPalette), cx);
-                }),
-        );
+    } else {
+        row(cx)
+            .w_full()
+            .items_center()
+            .gap_2()
+            .flex_shrink_0()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_start(cx)
+                    .child(
+                        screen
+                            .typography(Role::Title)
+                            .apply(div())
+                            .child(message(locale, gui::GUI_DESKTOP_CONTAINERS)),
+                    )
+                    .child(
+                        screen
+                            .typography(Role::Small)
+                            .apply(div())
+                            .text_color(color(palette, ColorToken::TextMuted))
+                            .child(states::subtitle(status, locale)),
+                    ),
+            )
+            .child(
+                Button::new("open-container-global-search")
+                    .ghost()
+                    .size(px(36.))
+                    .p_0()
+                    .bg(color(palette, ColorToken::GlassControl))
+                    .icon(IconName::Search)
+                    .accessibility_label(gui::GUI_DESKTOP_SEARCH_COMMANDS.text(locale))
+                    .tooltip(gui::GUI_DESKTOP_SEARCH_K.text(locale))
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(crate::desktop::OpenCommandPalette), cx);
+                    }),
+            )
+    };
 
     let body = div()
         .flex()
@@ -463,9 +531,7 @@ pub(super) fn render(
         .gap_3()
         .child(header)
         .children(toolbar)
-        .children(
-            (loaded && !view.selected.is_empty()).then(|| bulk_toolbar(view, summary, &screen, cx)),
-        );
+        .children((!PREVIEW && selected_actions).then(|| bulk_toolbar(view, summary, &screen, cx)));
 
     if !loaded {
         return body
@@ -483,7 +549,17 @@ pub(super) fn render(
     let select_rows = rows.clone();
     let columns = cell_row(palette, cx)
         .flex_shrink_0()
-        .bg(color(palette, ColorToken::BgSubtle))
+        .bg(color(
+            palette,
+            if PREVIEW {
+                ColorToken::Workspace
+            } else {
+                ColorToken::BgSubtle
+            },
+        ))
+        .when(PREVIEW, |row| {
+            row.h(px(36.)).font_weight(FontWeight::MEDIUM)
+        })
         .text_color(color(palette, ColorToken::TextMuted))
         .child(
             div().w(px(28.)).child(
@@ -496,6 +572,7 @@ pub(super) fn render(
                     .checked(summary.all)
                     .indeterminate(summary.some)
                     .on_click(cx.listener(move |view, checked, _, cx| {
+                        view.selection_anchor = None;
                         let selected = Rc::make_mut(&mut view.selected);
                         for id in select_rows.iter().filter_map(local_id) {
                             if *checked {
@@ -509,25 +586,39 @@ pub(super) fn render(
             ),
         )
         .child(
-            div().flex_1().min_w_0().child(
-                Button::new("sort-container-names")
-                    .ghost()
-                    .small()
-                    .label(message(screen.locale, gui::GUI_DESKTOP_NAME))
-                    .icon(if view.descending {
-                        IconName::ArrowDown
-                    } else {
-                        IconName::ArrowUp
-                    })
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.descending = !view.descending;
-                        cx.notify();
-                    })),
-            ),
+            div()
+                .flex_1()
+                .min_w_0()
+                .when(PREVIEW, |cell| {
+                    cell.flex()
+                        .flex_col()
+                        .when(locale == Locale::Arabic, |c| c.items_end())
+                        .when(locale == Locale::EnglishUs, |c| c.items_start())
+                })
+                .child(
+                    Button::new("sort-container-names")
+                        .ghost()
+                        .small()
+                        .when(PREVIEW, |b| b.compact().p_0())
+                        .label(message(screen.locale, gui::GUI_DESKTOP_NAME))
+                        .icon(if view.descending {
+                            IconName::ArrowDown
+                        } else {
+                            IconName::ArrowUp
+                        })
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.descending = !view.descending;
+                            cx.notify();
+                        })),
+                ),
         )
         .child(column(message(screen.locale, gui::GUI_DESKTOP_IMAGE)))
+        .children(
+            (PREVIEW && layout.id)
+                .then(|| fixed_column(108., message(locale, gui::GUI_WORKSPACE_ID))),
+        )
         .child(fixed_column(
-            120.,
+            if PREVIEW { layout.state.into() } else { 120. },
             message(screen.locale, gui::GUI_DESKTOP_STATE),
         ))
         .child(fixed_column(
@@ -537,7 +628,10 @@ pub(super) fn render(
         .children(
             (!compact).then(|| fixed_column(78., message(screen.locale, gui::GUI_DESKTOP_AGE))),
         )
-        .child(div().w(px(80.)).flex_shrink_0());
+        .child(div().w(px(80.)).flex_shrink_0().when(PREVIEW, |cell| {
+            cell.text_center()
+                .child(gui::GUI_DESKTOP_ACTIONS.text(locale))
+        }));
 
     // Badges only when multiple environments are mixed in this list.
     let show_sources = {
@@ -554,6 +648,8 @@ pub(super) fn render(
         locale,
         mode,
         compact,
+        layout,
+        density,
         view: entity,
     };
     let busy = view.command_pending;
@@ -590,9 +686,14 @@ pub(super) fn render(
         range
             .filter_map(|index| rows.get(index))
             .map(|entry| match entry {
-                TableRow::Group { key, count, source } => group_row(
+                TableRow::Group {
                     key,
-                    *count,
+                    count,
+                    running,
+                    source,
+                } => group_row(
+                    key,
+                    (*count, *running),
                     show_sources
                         .then(|| {
                             source
@@ -632,10 +733,13 @@ pub(super) fn render(
     let table = div().flex().flex_col().flex_1().min_h_0().overflow_hidden();
     let table = if mode == ViewMode::Table {
         table
-            .rounded_lg()
-            .border_1()
-            .border_color(color(palette, ColorToken::BorderSubtle))
-            .bg(color(palette, ColorToken::BgElevated))
+            .when(!PREVIEW, |table| {
+                table
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(color(palette, ColorToken::BorderSubtle))
+                    .bg(color(palette, ColorToken::BgElevated))
+            })
             .child(columns)
     } else {
         table
@@ -673,6 +777,14 @@ fn collect_rows(
                     project.map(str::to_owned),
                 ),
                 count: items.len(),
+                running: if PREVIEW {
+                    items
+                        .iter()
+                        .filter(|item| item.state() == "running")
+                        .count()
+                } else {
+                    0
+                },
                 source: engine.clone(),
             });
             if matches!(&heading, Some(TableRow::Group { key, .. }) if view.collapsed.contains(key))
@@ -731,6 +843,8 @@ struct RowPresentation {
     locale: Locale,
     mode: ViewMode,
     compact: bool,
+    layout: Columns,
+    density: Density,
     view: marsa_ui::gpui::Entity<ContainerView>,
 }
 
@@ -774,14 +888,27 @@ fn render_entry(
 fn cell_row(palette: Palette, cx: &App) -> Div {
     row(cx)
         .w_full()
-        .h(px(ROW_HEIGHT))
+        .h(px(if PREVIEW {
+            workspace::density(cx).row()
+        } else {
+            ROW_HEIGHT
+        }))
         .px_3()
         .gap_2()
         .items_center()
-        .text_size(ui_size(12.))
+        .text_size(ui_size(if PREVIEW { 13. } else { 12. }))
         .text_start(cx)
-        .border_b_1()
-        .border_color(color(palette, ColorToken::BorderSubtle))
+        .when(!PREVIEW || workspace::density(cx) != Density::Airy, |r| {
+            r.border_b_1()
+        })
+        .border_color(color(
+            palette,
+            if PREVIEW {
+                ColorToken::WorkspaceRule
+            } else {
+                ColorToken::BorderSubtle
+            },
+        ))
 }
 
 fn container_count(count: usize, locale: Locale) -> String {
@@ -797,7 +924,7 @@ fn container_count(count: usize, locale: Locale) -> String {
 
 fn group_row(
     key: &GroupKey,
-    count: usize,
+    (count, running): (usize, usize),
     source: Option<&SharedString>,
     collapsed: bool,
     presentation: &RowPresentation,
@@ -813,7 +940,14 @@ fn group_row(
     let (locale, palette, mode) = (*locale, *palette, *mode);
     let (external, project) = key;
     let project = project.as_deref();
-    let count = container_count(count, locale);
+    let count = if PREVIEW && project.is_some() {
+        format!(
+            "{}   ·   {running}/{count}",
+            gui::GUI_DESKTOP_RUNNING.text(locale)
+        )
+    } else {
+        container_count(count, locale)
+    };
     let group = key.clone();
     let id = (
         ElementId::from(SharedString::from(
@@ -825,7 +959,17 @@ fn group_row(
     );
     let weak = view.downgrade();
     cell_row(palette, cx)
-        .bg(color(palette, ColorToken::BgSubtle))
+        .bg(color(
+            palette,
+            if PREVIEW {
+                ColorToken::WorkspaceRail
+            } else {
+                ColorToken::BgSubtle
+            },
+        ))
+        .when(PREVIEW, |r| {
+            r.font_weight(FontWeight::MEDIUM).text_size(ui_size(13.))
+        })
         .rounded(px(if mode == ViewMode::Tree { 8. } else { 0. }))
         .child(
             Button::new(id)
@@ -910,6 +1054,8 @@ fn container_row(
     let can_restart = eligible(entry, ContainerAction::Restart);
     let row_background = if checked {
         ColorToken::AccentSubtle
+    } else if PREVIEW {
+        ColorToken::Workspace
     } else {
         ColorToken::BgElevated
     };
@@ -919,14 +1065,19 @@ fn container_row(
             SharedString::from(id.as_str().to_owned()),
         ))
         .checked(checked)
+        .when(PREVIEW, |b| {
+            b.tooltip(gui::GUI_WORKSPACE_SELECT_RANGE.text(locale))
+        })
         .accessibility_label(format!(
             "{} {}",
             gui::GUI_DESKTOP_SELECT.text(locale),
             name(entry)
         ))
-        .on_click(move |selected, _, cx| {
+        .on_click(move |selected, window, cx| {
             let _ = check_view.update(cx, |view, cx| {
-                if *selected {
+                if PREVIEW {
+                    view.select_row(check_id.clone(), *selected, window.modifiers().shift);
+                } else if *selected {
                     Rc::make_mut(&mut view.selected).insert(check_id.clone());
                 } else {
                     Rc::make_mut(&mut view.selected).remove(&check_id);
@@ -946,7 +1097,23 @@ fn container_row(
     .ghost()
     .small()
     .compact()
-    .label(isolate_technical_text(name(entry)))
+    .when(!PREVIEW, |b| b.label(isolate_technical_text(name(entry))))
+    .when(PREVIEW, |b| {
+        b.w_full()
+            .p_0()
+            .accessibility_label(name(entry).to_owned())
+            .tooltip(isolate_technical_text(name(entry)))
+            .child(
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .truncate()
+                    .text_start(cx)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_size(ui_size(13.))
+                    .child(isolate_technical_text(name(entry))),
+            )
+    })
     .on_click(move |_, _, cx| {
         let _ = detail_view.update(cx, |view, cx| view.open_detail(detail_target.clone(), cx));
     });
@@ -961,94 +1128,121 @@ fn container_row(
     };
     let menu_name = isolate_technical_text(name(entry));
     let state = entry.state.clone();
-    let more = {
-        Button::new((
-            ElementId::from(if local.is_some() {
-                "container-menu"
-            } else {
-                "external-container-menu"
-            }),
-            SharedString::from(id.as_str().to_owned()),
+    // PopupMenu retains its built content until dismissal. Retire that
+    // state when the language or appearance changes while a menu is open.
+    let menu_scope = if local.is_some() {
+        "container-menu"
+    } else {
+        "external-container-menu"
+    };
+    let scope = if PREVIEW {
+        ElementId::from((
+            menu_scope,
+            2 * usize::from(locale == Locale::Arabic) + usize::from(palette.is_dark()),
         ))
-        .ghost()
-        .small()
-        .icon(IconName::Ellipsis)
-        .accessibility_label(gui::GUI_DESKTOP_CONTAINER_ACTIONS.text(locale))
-        .tooltip(gui::GUI_DESKTOP_CONTAINER_ACTIONS.text(locale))
-        .dropdown_menu(move |menu, _, _| {
-            let remove_view = menu_view.clone();
-            let remove_target = menu_target.clone();
-            let detail_view = menu_view.clone();
-            let detail_target = menu_target.clone();
-            let first = menu.label(menu_name.clone()).separator().item(
-                PopupMenuItem::new(gui::GUI_DESKTOP_OPEN_DETAILS.text(locale))
-                    .icon(IconName::ChevronLeft)
-                    .on_click(move |_, _, cx| {
-                        let _ = detail_view
-                            .update(cx, |view, cx| view.open_detail(detail_target.clone(), cx));
-                    }),
-            );
-            let menu = [
-                ContainerAction::Start,
-                ContainerAction::Stop,
-                ContainerAction::Restart,
-                ContainerAction::Pause,
-                ContainerAction::Unpause,
-            ]
-            .into_iter()
-            .fold(first, |menu, action| {
-                let weak = menu_view.clone();
-                let target = menu_target.clone();
-                let enabled = match action {
-                    ContainerAction::Start => can_start,
-                    ContainerAction::Stop => can_stop,
-                    ContainerAction::Restart => can_restart,
-                    ContainerAction::Pause => state == "running",
-                    ContainerAction::Unpause => state == "paused",
-                };
-                if !enabled {
-                    return menu;
-                }
-                let icon = action_icon(action);
-                let (en, ar) = action_label(action);
-                menu.item(
-                    PopupMenuItem::new(copy(locale, en, ar))
-                        .icon(icon)
-                        .disabled(busy)
-                        .on_click(move |_, _, cx| {
-                            let _ = weak.update(cx, |view, cx| {
-                                view.dispatch_target(target.clone(), action, cx)
-                            });
-                        }),
+    } else {
+        ElementId::from(menu_scope)
+    };
+    let more = {
+        Button::new((scope, SharedString::from(id.as_str().to_owned())))
+            .ghost()
+            .small()
+            .when(PREVIEW, |b| b.size(px(32.)).p_0())
+            .icon(IconName::Ellipsis)
+            .accessibility_label(if PREVIEW {
+                format!(
+                    "{} {}",
+                    gui::GUI_DESKTOP_CONTAINER_ACTIONS.text(locale),
+                    isolate_technical_text(name(entry))
                 )
-            });
-            menu.item(
-                PopupMenuItem::element(move |_, _| {
-                    div()
-                        .text_color(color(palette, ColorToken::StatusError))
-                        .child(gui::GUI_DESKTOP_CONTAINERS_REMOVE_MENU.text(locale))
-                })
-                .icon(Icon::empty().path(REMOVE_ICON))
-                .disabled(busy)
-                .on_click(move |_, window, cx| {
-                    let _ = remove_view.update(cx, |view, cx| {
-                        super::removal::open(
-                            view,
-                            vec![remove_target.id().clone()],
-                            remove_target.endpoint().cloned(),
-                            window,
-                            cx,
-                        )
-                    });
-                }),
-            )
-        })
+            } else {
+                gui::GUI_DESKTOP_CONTAINER_ACTIONS.text(locale).into()
+            })
+            .tooltip(gui::GUI_DESKTOP_CONTAINER_ACTIONS.text(locale))
+            .dropdown_menu(move |menu, _, _| {
+                let remove_view = menu_view.clone();
+                let remove_target = menu_target.clone();
+                let detail_view = menu_view.clone();
+                let detail_target = menu_target.clone();
+                let first = menu.label(menu_name.clone()).separator().item(
+                    PopupMenuItem::new(gui::GUI_DESKTOP_OPEN_DETAILS.text(locale))
+                        .icon(if PREVIEW {
+                            IconName::ChevronRight
+                        } else {
+                            IconName::ChevronLeft
+                        })
+                        .on_click(move |_, _, cx| {
+                            let _ = detail_view
+                                .update(cx, |view, cx| view.open_detail(detail_target.clone(), cx));
+                        }),
+                );
+                let first = if PREVIEW {
+                    reference::inspect_menu(first, &menu_view, &menu_target, locale)
+                } else {
+                    first
+                };
+                let menu = [
+                    ContainerAction::Start,
+                    ContainerAction::Stop,
+                    ContainerAction::Restart,
+                    ContainerAction::Pause,
+                    ContainerAction::Unpause,
+                ]
+                .into_iter()
+                .fold(first, |menu, action| {
+                    let weak = menu_view.clone();
+                    let target = menu_target.clone();
+                    let enabled = match action {
+                        ContainerAction::Start => can_start,
+                        ContainerAction::Stop => can_stop,
+                        ContainerAction::Restart => can_restart,
+                        ContainerAction::Pause => state == "running",
+                        ContainerAction::Unpause => state == "paused",
+                    };
+                    if !enabled {
+                        return menu;
+                    }
+                    let icon = action_icon(action);
+                    let (en, ar) = action_label(action);
+                    menu.item(
+                        PopupMenuItem::new(copy(locale, en, ar))
+                            .icon(icon)
+                            .disabled(busy)
+                            .on_click(move |_, _, cx| {
+                                let _ = weak.update(cx, |view, cx| {
+                                    view.dispatch_target(target.clone(), action, cx)
+                                });
+                            }),
+                    )
+                });
+                let menu = if PREVIEW { menu.separator() } else { menu };
+                menu.item(
+                    PopupMenuItem::element(move |_, _| {
+                        div()
+                            .text_color(color(palette, ColorToken::StatusError))
+                            .child(gui::GUI_DESKTOP_CONTAINERS_REMOVE_MENU.text(locale))
+                    })
+                    .icon(Icon::empty().path(REMOVE_ICON))
+                    .disabled(busy)
+                    .on_click(move |_, window, cx| {
+                        let _ = remove_view.update(cx, |view, cx| {
+                            super::removal::open(
+                                view,
+                                vec![remove_target.id().clone()],
+                                remove_target.endpoint().cloned(),
+                                window,
+                                cx,
+                            )
+                        });
+                    }),
+                )
+            })
     };
     let public_ip = target.endpoint().and_then(|endpoint| endpoint.public_ip());
     let ports = published_ports(entry, public_ip, palette, locale);
     let lifecycle = action_button(entry, target, action, busy, (locale, palette), view)
         .ghost()
-        .bg(color(palette, ColorToken::GlassControl));
+        .when(!PREVIEW, |b| b.bg(color(palette, ColorToken::GlassControl)));
     let image = isolate_technical_text(&entry.image);
     let tiny_image = || {
         div()
@@ -1059,7 +1253,11 @@ fn container_row(
             .text_color(color(palette, ColorToken::TextMuted))
             .child(image.clone())
     };
-    let pill = state_pill(&entry.state, palette, locale, cx);
+    let pill = if PREVIEW && mode == ViewMode::Table {
+        reference::status(entry, presentation, cx)
+    } else {
+        state_pill(&entry.state, palette, locale, cx)
+    };
     let row_id = format!(
         "{}:{}",
         source.map_or("marsa", |source| source.as_ref()),
@@ -1149,10 +1347,37 @@ fn container_row(
                     .overflow_hidden()
                     .child(name_cell()),
             )
-            .child(column(image).font_family("IBM Plex Mono"));
+            .child(
+                column(image)
+                    .font_family("IBM Plex Mono")
+                    .when(PREVIEW, |cell| {
+                        cell.text_size(ui_size(12.))
+                            .text_color(color(palette, ColorToken::TextMuted))
+                    }),
+            );
+        if PREVIEW && mode == ViewMode::Table && presentation.layout.id {
+            result = result.child(
+                fixed_column(
+                    108.,
+                    isolate_technical_text(id.as_str().get(..12).unwrap_or(id.as_str())),
+                )
+                .text_size(ui_size(12.))
+                .font_family("IBM Plex Mono")
+                .text_color(color(palette, ColorToken::TextMuted)),
+            );
+        }
     }
     result = result
-        .child(div().w(px(120.)).flex_shrink_0().child(pill))
+        .child(
+            div()
+                .w(px(if PREVIEW && mode == ViewMode::Table {
+                    presentation.layout.state.into()
+                } else {
+                    120.
+                }))
+                .flex_shrink_0()
+                .child(pill),
+        )
         .child(
             div()
                 .w(px(112.))
@@ -1162,6 +1387,20 @@ fn container_row(
         );
     if mode != ViewMode::Tree && !presentation.compact {
         result = result.child(fixed_column(78., age_text(entry.created, locale)));
+    }
+    if PREVIEW {
+        return result
+            .child(
+                row(cx)
+                    .w(px(80.))
+                    .flex_shrink_0()
+                    .justify_center()
+                    .items_center()
+                    .gap_1()
+                    .child(lifecycle.size(px(32.)))
+                    .child(more),
+            )
+            .into_any_element();
     }
     result.child(lifecycle).child(more).into_any_element()
 }
@@ -1214,7 +1453,11 @@ pub(super) fn action_button(
         },
     )))
     .tooltip(copy(locale, en, ar))
-    .accessibility_label(copy(locale, en, ar))
+    .accessibility_label(format!(
+        "{} {}",
+        copy(locale, en, ar),
+        isolate_technical_text(name(entry))
+    ))
     .disabled(busy || !eligible(entry, action))
     .on_click(move |_, _, cx| {
         let _ = weak.update(cx, |view, cx| {
@@ -1261,7 +1504,15 @@ fn published_ports(
         .truncate()
         .font_family("IBM Plex Mono")
         .text_size(ui_size(11.))
-        .text_color(color(palette, ColorToken::AccentDefault));
+        .text_color(color(
+            palette,
+            if PREVIEW && public_ip.is_none() {
+                ColorToken::TextMuted
+            } else {
+                ColorToken::AccentDefault
+            },
+        ))
+        .when(PREVIEW, |c| c.text_size(ui_size(12.)));
     let Some(ip) = public_ip.filter(|ip| !ip.is_unspecified() && !ip.is_multicast()) else {
         return cell.child(ports);
     };
@@ -1398,11 +1649,23 @@ fn bulk_toolbar(
         Locale::Arabic if count == 2 => "عنصران محددان".into(),
         Locale::Arabic => format!("{count} عناصر محددة"),
     };
+    let summary = if PREVIEW && view.command_pending {
+        gui::GUI_DESKTOP_WORKING.text(screen.locale).to_string()
+    } else if selection.hidden > 0 {
+        format!(
+            "{summary} · {} {}",
+            selection.hidden,
+            gui::GUI_WORKSPACE_HIDDEN.text(screen.locale)
+        )
+    } else {
+        summary
+    };
     let mut tools = row(cx)
         .items_center()
         .gap_2()
         .flex_wrap()
         .p_2()
+        .when(PREVIEW, |bar| bar.py_1())
         .rounded_md()
         .bg(color(screen.palette, ColorToken::AccentSubtle))
         .child(
@@ -1472,6 +1735,7 @@ fn bulk_toolbar(
                 .tooltip(gui::GUI_DESKTOP_CLEAR_SELECTION.text(screen.locale))
                 .on_click(cx.listener(|view, _, _, cx| {
                     view.selected = Rc::default();
+                    view.selection_anchor = None;
                     cx.notify();
                 })),
         )
