@@ -119,7 +119,7 @@ pub(super) struct PullState {
 
 impl ResourcesView {
     /// Open the Configure → Pull wizard for the pinned environment.
-    pub(super) fn open_pull(
+    pub(crate) fn open_pull(
         &mut self,
         source: Option<ResourceSource>,
         appearance: (Locale, Palette, marsa_ui::preferences::DisplaySettings),

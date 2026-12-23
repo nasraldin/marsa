@@ -103,6 +103,20 @@ impl SystemView {
                     ),
                 )
             }))
+            .children(crate::screens::workspace::PREVIEW.then(|| {
+                setting_row(
+                    screen,
+                    gui::GUI_DASHBOARD_SETTINGS.text(screen.locale),
+                    gui::GUI_DASHBOARD_SETTINGS_HELP.text(screen.locale),
+                    div().child(
+                        Button::new("settings-overview")
+                            .label(gui::GUI_DASHBOARD_CUSTOMIZE.text(screen.locale))
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(Box::new(crate::desktop::EditOverview), cx)
+                            }),
+                    ),
+                )
+            }))
             .child(settings_text(
                 screen,
                 Role::Small,

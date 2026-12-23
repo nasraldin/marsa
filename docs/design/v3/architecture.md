@@ -97,3 +97,13 @@ The selector updates the draft over the existing child entities. The semantic st
 8. **Add a view.** Demonstrate a distinct task and information model in the decision matrix. Reuse projected IDs, target checks, summary, menus and viewport anchoring. Add explicit migration and measure 50,000 resources.
 9. **Test a single layout.** Run `cargo test --locked -p marsa-gui --features qualification,design-preview --lib workspace::layouts`. Open `./tests/bench/review.sh interactive ar-dark lagoon`. Check the relevant policy, then sample the minimum width and a scaled font.
 10. **Check all layouts.** Run `./tests/bench/review.sh gallery`, inspect both resource modes and use the [release harness](../../../tests/bench/README.md#desktop-design-review). Run `python3 tests/bench/relaunch.py /path/to/native_desktop --tour` on a graphical Mac. The extra test exercises the real startup order omitted by hidden snapshots.
+
+## Operational Overview
+
+The [Overview controller](../../../crates/marsa-gui/src/desktop/overview.rs) owns the selected target, sample plan and task lifetimes. All layouts consume the same snapshot. Layout policy decides chrome, emphasis, column fit and project meters. A target change invalidates prior observations. The external client projects the same listing into inventory and project health off the UI thread. A managed environment can reuse Machine’s VM stream. Providers supply optional capabilities independently.
+
+One bounded history serves both charts and ranked rows. It stores at most 31 timestamps and at most 48 sampled container identities per reading. The two-second delay follows each completed stats request. External inventory refreshes after at least 15 seconds. An incomplete response keeps the last known counts with a warning. Missing measurements stay empty. Two consecutive reads without any inventory trigger rediscovery.
+
+The existing storage refresh also fetches retained events, at most 256 records with five displayed. Widgets own no timers. Hiding Overview or its window releases the observation tasks. Hiding both usage and top consumers skips container stats. Disabling Overview monitoring keeps the last available inventory and permits manual inventory refresh.
+
+The version 3 profile validates the widget order, widths, visibility and chart window. Up to twelve pins use display fingerprints scoped by environment and resource type. Commands resolve actual targets through the current inventory. Recently opened container identities remain in memory. No endpoint path or resource name is serialized into the display profile.

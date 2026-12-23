@@ -99,6 +99,12 @@ Gallery writes all four variants under target/qualification and runs keyboard, p
 
 [The V3 review](../../docs/design/v3/README.md) documents the comparison viewer, native recording, working sets and limitations. Use `python3 tests/bench/v3.py /path/to/preview target/qualification/matrix --heap` for repeated switching and the complete Table and Cards matrix. Use fresh output paths. Keep the Mac idle and run experiments separately from builds. Use `--design harbor --before-design studio` with the comparison script for the new composition. For historical controls, use the same qualification harness at V1 `dd438d16` and V2 `e0bf3bd8`. Never use live engine data.
 
+### Optional live Overview review
+
+Use `./tests/bench/review.sh live ar-dark harbor` for a separate desktop session with the external client. Set `DOCKER_HOST` to the existing local Unix socket to select it on discovery or choose an environment in the desktop. The launcher uses an isolated home, does not inherit registry credentials, disables registry update checks in this mode and does not attach to or launch the managed daemon. The saved display profile is shared with the interactive review. The environment selection stays in this session.
+
+**Actions in live mode affect real Docker resources.** Use inventory, metrics and navigation for visual review. Keep live captures private. The gallery, onboarding, interactive and benchmark commands above stay on isolated fixtures. The synthetic gallery exercises all four styles in both languages and appearances, the stopped and monitoring-off paths, a narrow window, inventory filtering and reversible dashboard options.
+
 To compare two builds, compile the native_desktop test with qualification alone for the control and add design-preview for the candidate. Copy the executable path reported by Cargo into a separate file for each build. Use the identical fixture shapes and invocation in [compare-review.py](compare-review.py).
 
 ```sh

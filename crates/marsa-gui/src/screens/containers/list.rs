@@ -623,20 +623,27 @@ pub(super) fn render(
                 .accessibility_label(filter_label)
                 .dropdown_menu(move |menu, _, _| {
                     let menu = menu.check_side(Side::Right);
-                    StatusFilter::ALL.into_iter().fold(menu, |menu, filter| {
-                        let weak = filter_view.clone();
-                        let (icon, tint) = filter.icon();
-                        menu.item(
-                            PopupMenuItem::new(filter.label(locale))
-                                .icon(Icon::default().path(icon).text_color(color(palette, tint)))
-                                .checked(filter == current)
-                                .on_click(move |_, _, cx| {
-                                    let _ = weak.update(cx, |view, cx| {
-                                        view.set_status_filter(filter, cx);
-                                    });
-                                }),
+                    StatusFilter::ALL
+                        .into_iter()
+                        .chain(
+                            crate::screens::workspace::PREVIEW.then_some(StatusFilter::FailedExit),
                         )
-                    })
+                        .fold(menu, |menu, filter| {
+                            let weak = filter_view.clone();
+                            let (icon, tint) = filter.icon();
+                            menu.item(
+                                PopupMenuItem::new(filter.label(locale))
+                                    .icon(
+                                        Icon::default().path(icon).text_color(color(palette, tint)),
+                                    )
+                                    .checked(filter == current)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = weak.update(cx, |view, cx| {
+                                            view.set_status_filter(filter, cx);
+                                        });
+                                    }),
+                            )
+                        })
                 }),
             )
             .when(

@@ -423,6 +423,12 @@ impl Desktop {
         let rule = color(p, ColorToken::WorkspaceRule);
         let mut reset = Options::default();
         reset.language = o.language;
+        reset.overview = o.overview;
+        if edit.show_overview {
+            reset = o;
+            reset.overview = Default::default();
+            reset.overview.pins = o.overview.pins;
+        }
         let header = row(l)
             .w_full()
             .justify_between()
@@ -432,13 +438,25 @@ impl Desktop {
                     .gap_2()
                     .child(
                         svg()
-                            .path("icons/palette.svg")
+                            .path(if edit.show_overview {
+                                "icons/layout-dashboard.svg"
+                            } else {
+                                "icons/palette.svg"
+                            })
                             .size(px(21.))
                             .text_color(accent),
                     )
                     .child(
-                        label(l, gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(l))
-                            .text_size(ui_size(19.)),
+                        label(
+                            l,
+                            if edit.show_overview {
+                                gui::GUI_DASHBOARD_SETTINGS
+                            } else {
+                                gui::GUI_DESKTOP_SETTINGS_APPEARANCE
+                            }
+                            .text(l),
+                        )
+                        .text_size(ui_size(19.)),
                     ),
             )
             .child(
@@ -491,7 +509,9 @@ impl Desktop {
                     }))
             }),
         );
-        let content = if edit.show_layout {
+        let content = if edit.show_overview {
+            self.inspector_overview(o, cx)
+        } else if edit.show_layout {
             self.inspector_layout(o, cx)
         } else {
             self.inspector_colors(edit, o, cx)
@@ -545,17 +565,21 @@ impl Desktop {
                     }
                 }))
                 .child(header)
-                .child(self.style_dropdown(
-                    edit,
-                    o,
-                    edit.saving || invalid,
-                    preview::Viewport::new(window, self.display),
-                    cx,
-                ))
-                .child(tabs)
+                .when(!edit.show_overview, |v| {
+                    v.child(self.style_dropdown(
+                        edit,
+                        o,
+                        edit.saving || invalid,
+                        preview::Viewport::new(window, self.display),
+                        cx,
+                    ))
+                    .child(tabs)
+                })
                 .child(
                     div()
-                        .id(if edit.show_layout {
+                        .id(if edit.show_overview {
+                            "inspector-overview"
+                        } else if edit.show_layout {
                             "inspector-layout"
                         } else {
                             "inspector-colors"
@@ -574,5 +598,156 @@ impl Desktop {
                 }))
                 .child(footer),
         )
+    }
+}
+
+impl Desktop {
+    fn inspector_overview(&self, o: Options, cx: &Context<Self>) -> Div {
+        let (l, p, b) = (self.locale, self.palette, o.overview);
+        let mut list = section(p).child(label(l, gui::GUI_DASHBOARD_SECTIONS.text(l)));
+        for (i, n) in b.order.into_iter().enumerate() {
+            let name = crate::desktop::overview::sections()[usize::from(n)].text(l);
+            let hidden = b.hidden & (1 << n) != 0;
+            let wide = b.wide & (1 << n) != 0;
+            let mut line = row(l).w_full().gap_1().child(
+                label(l, name)
+                    .flex_1()
+                    .min_w_0()
+                    .when(hidden, |v| v.text_color(color(p, ColorToken::TextMuted))),
+            );
+            for (j, (key, path, disabled)) in [
+                (
+                    if hidden {
+                        gui::GUI_DASHBOARD_SHOW
+                    } else {
+                        gui::GUI_DASHBOARD_HIDE
+                    },
+                    if hidden {
+                        "icons/eye-off.svg"
+                    } else {
+                        "icons/eye.svg"
+                    },
+                    false,
+                ),
+                (
+                    if wide {
+                        gui::GUI_DASHBOARD_HALF
+                    } else {
+                        gui::GUI_DASHBOARD_FULL
+                    },
+                    if wide {
+                        "icons/columns-2.svg"
+                    } else {
+                        "icons/rectangle-horizontal.svg"
+                    },
+                    hidden,
+                ),
+                (gui::GUI_DESKTOP_MOVE_UP, "icons/arrow-up.svg", i == 0),
+                (
+                    gui::GUI_DESKTOP_MOVE_DOWN,
+                    "icons/arrow-down.svg",
+                    i + 1 == b.order.len(),
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let mut next = o;
+                match j {
+                    0 => next.overview.hidden ^= 1 << n,
+                    1 => next.overview.wide ^= 1 << n,
+                    2 if i > 0 => next.overview.order.swap(i, i - 1),
+                    3 if i + 1 < b.order.len() => next.overview.order.swap(i, i + 1),
+                    _ => {}
+                }
+                let tip = key.text(l);
+                line = line.child(
+                    Button::new(("widget", usize::from(n) * 4 + j))
+                        .ghost()
+                        .rounded(px(10.))
+                        .size(px(32.))
+                        .p_0()
+                        .disabled(disabled || self.editor_saving())
+                        .accessibility_label(format!("{tip} · {name}"))
+                        .tooltip(tip)
+                        .child(svg().path(path).size(px(16.)).text_color(color(
+                            p,
+                            if j == 1 && wide || j == 0 && !hidden {
+                                ColorToken::AccentDefault
+                            } else {
+                                ColorToken::TextMuted
+                            },
+                        )))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.apply_options(next, window, cx)
+                        })),
+                );
+            }
+            list = list.child(line);
+        }
+        group()
+            .gap_3()
+            .child(
+                group()
+                    .child(label(l, gui::GUI_DASHBOARD_MONITOR.text(l)))
+                    .child(
+                        self.segments(
+                            [
+                                (gui::GUI_DASHBOARD_ON, true),
+                                (gui::GUI_DASHBOARD_OFF, false),
+                            ]
+                            .map(|(k, v)| {
+                                let mut next = o;
+                                next.overview.monitoring = v;
+                                (k, b.monitoring == v, next)
+                            }),
+                            cx,
+                        ),
+                    ),
+            )
+            .child(
+                section(p)
+                    .child(label(l, gui::GUI_DASHBOARD_RANGE.text(l)))
+                    .child(
+                        self.segments(
+                            [
+                                (gui::GUI_DASHBOARD_SHORT, 15),
+                                (gui::GUI_DASHBOARD_MEDIUM, 30),
+                                (gui::GUI_DASHBOARD_LONG, 60),
+                            ]
+                            .map(|(k, v)| {
+                                let mut next = o;
+                                next.overview.seconds = v;
+                                (k, b.seconds == v, next)
+                            }),
+                            cx,
+                        ),
+                    ),
+            )
+            .child(
+                section(p)
+                    .child(label(l, gui::GUI_WORKSPACE_DENSITY.text(l)))
+                    .child(
+                        self.segments(
+                            [
+                                (gui::GUI_STYLE_COMFORTABLE, false),
+                                (gui::GUI_STYLE_COMPACT, true),
+                            ]
+                            .map(|(k, v)| {
+                                let mut next = o;
+                                next.overview.compact = v;
+                                (k, b.compact == v, next)
+                            }),
+                            cx,
+                        ),
+                    ),
+            )
+            .child(list)
+            .child(
+                section(p)
+                    .child(label(l, gui::GUI_DASHBOARD_PINS.text(l)))
+                    .child(note(l, p, gui::GUI_DASHBOARD_PIN_HELP))
+                    .child(self.dashboard_pins(cx)),
+            )
     }
 }

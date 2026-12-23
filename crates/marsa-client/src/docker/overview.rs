@@ -94,18 +94,24 @@ impl OverviewClient {
 
     /// Read live observations, optionally comparing installed image tags with registry digests.
     pub async fn sample_with_image_checks(&self, check: bool) -> OverviewSample {
-        self.sample_with_cache(false, check).await
+        self.sample_with_cache(false, check, true).await
     }
 
     /// Prefer the daemon inventory cache for a fast first frame (Marsa only).
     pub async fn sample_cached(&self) -> OverviewSample {
-        self.sample_with_cache(true, false).await
+        self.sample_with_cache(true, false, false).await
+    }
+
+    /// Skip the per-container stats fan-out when only inventory is visible.
+    pub async fn dashboard_sample(&self, checks: bool, metrics: bool) -> OverviewSample {
+        self.sample_with_cache(false, checks, metrics).await
     }
 
     async fn sample_with_cache(
         &self,
         prefer_cache: bool,
         check_image_updates: bool,
+        metrics: bool,
     ) -> OverviewSample {
         let containers = async {
             let rows: Vec<ContainerSummary> =
@@ -115,7 +121,7 @@ impl OverviewClient {
                 .filter_map(ContainerSummary::compose_project)
                 .collect::<BTreeSet<_>>()
                 .len();
-            let utilization = if prefer_cache {
+            let utilization = if !metrics {
                 OverviewUtilization {
                     running: rows.iter().filter(|row| row.state == "running").count(),
                     usage: Vec::new(),
@@ -132,7 +138,7 @@ impl OverviewClient {
         let (containers, images, volumes, networks, version) =
             tokio::join!(containers, images, volumes, networks, version);
         let updates_checked = check_image_updates && containers.is_some() && images.is_some();
-        let (containers, stacks, utilization, updates) = match containers {
+        let (containers, stacks, utilization, updates, rows) = match containers {
             Some((rows, stacks, utilization)) => {
                 let updates = if let Some(images) = images.as_ref().filter(|_| check_image_updates)
                 {
@@ -145,11 +151,18 @@ impl OverviewClient {
                 };
                 let mut counts = ContainerCounts::from_rows(&rows);
                 counts.updates = updates.containers.len();
-                (Some(counts), Some(stacks), Some(utilization), updates)
+                (
+                    Some(counts),
+                    Some(stacks),
+                    Some(utilization),
+                    updates,
+                    Some(rows),
+                )
             }
-            None => (None, None, None, ImageUpdates::default()),
+            None => (None, None, None, ImageUpdates::default(), None),
         };
         OverviewSample {
+            rows,
             containers,
             stacks,
             images: images.map(|rows| rows.len()),
@@ -351,6 +364,7 @@ impl OverviewClient {
                     cpu_percent,
                     memory_bytes,
                     memory_limit,
+                    network_bytes: (!stats.networks.is_empty()).then(|| stats.network_bytes()),
                     online_cpus,
                 })
             });
@@ -411,6 +425,8 @@ fn push_usage(
 /// Independent observations from a single selected Docker engine.
 #[derive(Clone, Debug, Default)]
 pub struct OverviewSample {
+    /// Same container snapshot as the counts, to project project health without another read.
+    pub rows: Option<Vec<ContainerSummary>>,
     /// Lifecycle and health counts, or no counts when inventory could not be read.
     pub containers: Option<ContainerCounts>,
     /// Number of distinct Compose projects labelled on containers.
@@ -581,6 +597,12 @@ mod outdated_tests {
             .len()
     }
 
+    #[test]
+    fn reclaimable_is_only_reported_when_present_and_within_its_category() {
+        let raw = r#"{"ImageUsage":{"TotalSize":90,"Reclaimable":42},"VolumeUsage":{"TotalSize":11,"Reclaimable":20},"ContainerUsage":{"TotalSize":30,"Reclaimable":-1}}"#;
+        let disk: EngineDiskUsage = serde_json::from_str(raw).unwrap();
+        assert_eq!(disk.project().reclaimable, [Some(42), None, None, None]);
+    }
     #[test]
     fn counts_containers_whose_tag_moved() {
         let containers: Vec<ContainerSummary> = serde_json::from_value(serde_json::json!([
@@ -851,6 +873,8 @@ pub struct ContainerUtilization {
     pub memory_limit: Option<u64>,
     /// Online logical CPUs reported with the sample.
     pub online_cpus: Option<u32>,
+    /// Cumulative interface bytes (received, transmitted), absent without interface data.
+    pub network_bytes: Option<(u64, u64)>,
 }
 
 impl OverviewUtilization {
@@ -889,6 +913,9 @@ impl EngineVersion {
 /// Engine-reported category sizes, which may share underlying storage.
 #[derive(Debug, Default)]
 pub struct DiskBreakdown {
+    /// Per-category estimates in images, containers, volumes, build cache order.
+    /// Never sum them. The categories may share layers.
+    pub reclaimable: [Option<u64>; 4],
     /// Writable container layers.
     pub containers: Option<u64>,
     /// Image layers reported by the engine.
@@ -921,6 +948,19 @@ struct EngineDiskUsage {
 
 impl EngineDiskUsage {
     fn project(self) -> DiskBreakdown {
+        let reclaimable = [
+            self.image_usage,
+            self.container_usage,
+            self.volume_usage,
+            self.build_cache_usage,
+        ]
+        .map(|usage| {
+            let usage = usage?;
+            let bytes = usage.reclaimable?;
+            (bytes <= usage.total_size)
+                .then(|| u64::try_from(bytes).ok())
+                .flatten()
+        });
         let size = |usage: Usage| u64::try_from(usage.total_size).ok();
         let containers = self
             .container_usage
@@ -934,6 +974,7 @@ impl EngineDiskUsage {
         );
         // Legacy BuildCache arrays can contain shared records without a bounded aggregate.
         DiskBreakdown {
+            reclaimable,
             containers,
             images,
             volumes,
@@ -942,9 +983,10 @@ impl EngineDiskUsage {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Usage {
+    reclaimable: Option<i64>,
     // Moby omits zero totals inside a present category.
     #[serde(default)]
     total_size: i64,

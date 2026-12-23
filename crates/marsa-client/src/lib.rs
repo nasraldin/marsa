@@ -53,7 +53,7 @@ pub mod git_sources;
 
 /// The opt-in macOS legacy Docker socket link used by Settings.
 #[cfg(target_os = "macos")]
-pub use platform::docker_socket_link;
+pub use platform::{docker_socket_link, host_capacity};
 
 /// Login item configuration for the packaged macOS app.
 #[cfg(target_os = "macos")]

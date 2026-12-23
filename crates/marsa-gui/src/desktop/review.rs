@@ -26,6 +26,78 @@ fn design(name: &str) -> WorkspaceDesign {
     }
 }
 
+/// The desktop binary is the only entry point for this mode. Interactive
+/// fixtures and gallery captures never acquire service handles.
+#[cfg(feature = "design-preview")]
+pub(super) fn live() -> bool {
+    std::env::var("MARSA_REVIEW").as_deref() == Ok("live")
+}
+
+#[cfg(feature = "design-preview")]
+pub(super) fn external(
+    window: &mut Window,
+    locale: Locale,
+    focus: FocusHandle,
+    cx: &mut Context<Desktop>,
+) -> Desktop {
+    bind_keys(cx);
+    let services = Services::external_preview().ok().map(Arc::new);
+    if let Some(service) = services.as_ref().map(Arc::downgrade) {
+        cx.on_release(move |_, _| {
+            if let Some(service) = service.upgrade() {
+                service.close();
+            }
+        })
+        .detach();
+    }
+    let mut shell = Desktop::compose(window, locale, services, focus, cx);
+    shell.auto_start_pending = false;
+    shell.initial_socket = std::env::var("DOCKER_HOST")
+        .ok()
+        .and_then(|host| host.strip_prefix("unix:///").map(|path| format!("/{path}")));
+    shell.restore_review(window, cx);
+    shell
+}
+
+impl Desktop {
+    fn restore_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::env::var_os("MARSA_REVIEW_LARGE").is_some() {
+            window.resize(size(px(1440.), px(900.)));
+        }
+        let variant = std::env::var("MARSA_REVIEW_VARIANT").unwrap_or_default();
+        if variant.starts_with("ar-") {
+            self.locale = Locale::Arabic;
+            direction::set_locale(self.locale, cx);
+        }
+        self.appearance_preference = if variant.ends_with("-dark") {
+            Theme::Dark
+        } else if variant.ends_with("-light") {
+            Theme::Light
+        } else {
+            Theme::System
+        };
+        if PREVIEW {
+            let requested = std::env::var("MARSA_REVIEW_DESIGN").unwrap_or_default();
+            let (stored, recovered) = appearance::load_profile();
+            self.profile_notice = recovered.then_some(gui::GUI_PREVIEW_RECOVERY);
+            let mut options = stored.unwrap_or_default();
+            if stored.is_none() || !requested.is_empty() {
+                if !requested.is_empty() {
+                    options.select(design(&requested));
+                }
+                options.language = if variant.starts_with("ar-") {
+                    Language::Arabic
+                } else {
+                    Language::English
+                };
+                options.theme = self.appearance_preference;
+            }
+            self.apply_options(options, window, cx);
+        }
+        self.sync_appearance(window, cx);
+    }
+}
+
 pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> Entity<Desktop> {
     // GPUI appends bindings to the application keymap. Opening another
     // snapshot or reopening the preview must not register them again.
@@ -43,40 +115,7 @@ pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> E
         focus.focus(window, cx);
         let mut shell = Desktop::compose(window, Locale::EnglishUs, None, focus, cx);
         if std::env::var("MARSA_REVIEW").as_deref() == Ok("interactive") {
-            if std::env::var_os("MARSA_REVIEW_LARGE").is_some() {
-                window.resize(size(px(1440.), px(900.)));
-            }
-            let variant = std::env::var("MARSA_REVIEW_VARIANT").unwrap_or_default();
-            if variant.starts_with("ar-") {
-                shell.locale = Locale::Arabic;
-                direction::set_locale(shell.locale, cx);
-            }
-            shell.appearance_preference = if variant.ends_with("-dark") {
-                Theme::Dark
-            } else if variant.ends_with("-light") {
-                Theme::Light
-            } else {
-                Theme::System
-            };
-            if PREVIEW {
-                let requested = std::env::var("MARSA_REVIEW_DESIGN").unwrap_or_default();
-                let (stored, recovered) = appearance::load_profile();
-                shell.profile_notice = recovered.then_some(gui::GUI_PREVIEW_RECOVERY);
-                let mut options = stored.unwrap_or_default();
-                if stored.is_none() || !requested.is_empty() {
-                    if !requested.is_empty() {
-                        options.select(design(&requested));
-                    }
-                    options.language = if variant.starts_with("ar-") {
-                        Language::Arabic
-                    } else {
-                        Language::English
-                    };
-                    options.theme = shell.appearance_preference;
-                }
-                shell.apply_options(options, window, cx);
-            }
-            shell.sync_appearance(window, cx);
+            shell.restore_review(window, cx);
             if PREVIEW {
                 // The native host installs its own focus handle after creating
                 // Desktop. Restore the workspace context once Root is mounted
@@ -119,6 +158,18 @@ pub(crate) async fn capture(
     if !bench {
         cases.extend(
             [
+                "harbor-overview",
+                "studio-overview",
+                "tide-overview",
+                "lagoon-overview",
+                "harbor-overview-min",
+                "studio-overview-min",
+                "tide-overview-min",
+                "lagoon-overview-min",
+                "harbor-overview-settings",
+                "studio-overview-paused",
+                "tide-overview-stopped",
+                "lagoon-overview-compact",
                 "harbor",
                 "harbor-min",
                 "harbor-cards",
@@ -308,9 +359,11 @@ pub(crate) async fn capture(
         let engine = match case.as_str() {
             "failed" => EngineState::Failed,
             "loading" => EngineState::Starting,
-            "stopped" | "harbor-stopped" | "studio-stopped" | "tide-stopped" => {
-                EngineState::Stopped
-            }
+            "tide-overview-stopped"
+            | "stopped"
+            | "harbor-stopped"
+            | "studio-stopped"
+            | "tide-stopped" => EngineState::Stopped,
             "paused" => EngineState::Paused,
             "idle" => EngineState::Idle,
             "stopping" => EngineState::Stopping,
@@ -330,7 +383,11 @@ pub(crate) async fn capture(
             snapshot(data, engine)
         };
         let (width, height) = match case.as_str() {
-            "tide-appearance-min"
+            "harbor-overview-min"
+            | "studio-overview-min"
+            | "lagoon-overview-min"
+            | "tide-overview-min"
+            | "tide-appearance-min"
             | "tide-style-menu"
             | "minimum"
             | "harbor-min"
@@ -514,7 +571,18 @@ pub(crate) async fn capture(
                                 o.background = Some([146, 104, 255]);
                             }
                             shell.editor = None;
+                            if case.contains("-overview") {
+                                shell.route = Route::Overview;
+                                o.overview.monitoring = !case.ends_with("-paused");
+                                o.overview.compact = case.ends_with("-compact");
+                            }
                             shell.apply_options(o, window, cx);
+                            if case.contains("-overview") {
+                                shell.review_overview(cx);
+                                if case.ends_with("-settings") {
+                                    shell.edit_overview(window, cx);
+                                }
+                            }
                             if case.starts_with("onboarding") || case.starts_with("style-") {
                                 shell.select_style(case.starts_with("onboarding"), window, cx);
                                 if case.starts_with("onboarding-colors") {
@@ -1013,6 +1081,35 @@ pub(crate) async fn capture(
                 if case == "invalid" && PREVIEW {
                     assert!(root.read(cx).editor.as_ref().is_some_and(|e| e.invalid(cx)));
                 }
+                #[cfg(feature = "design-preview")]
+                if case.ends_with("-overview") {
+                    root.update(cx, |d, cx| {
+                        d.open_container_filter(
+                            crate::screens::containers::StatusFilter::Running,
+                            window,
+                            cx,
+                        )
+                    });
+                    window.draw(cx).clear(cx);
+                    assert_eq!(root.read(cx).route, Route::Containers);
+                    root.read(cx).containers.read(cx).assert_running_filter();
+                }
+                if case == "harbor-overview-settings" && PREVIEW {
+                    let original = root.read(cx).options;
+                    root.update(cx, |d, cx| {
+                        let mut changed = original;
+                        changed.overview.order.swap(0, 4);
+                        changed.overview.hidden = 4;
+                        changed.overview.wide = 16;
+                        changed.overview.seconds = 15;
+                        changed.overview.monitoring = false;
+                        changed.overview.toggle_pin(100);
+                        d.apply_options(changed, window, cx);
+                    });
+                    window.draw(cx).clear(cx);
+                    root.update(cx, |d, cx| d.dismiss_editor(false, window, cx));
+                    assert_eq!(root.read(cx).options, original);
+                }
                 if case == "main" && PREVIEW && !bench {
                     root.read(cx).focus.clone().focus(window, cx);
                     window.draw(cx).clear(cx);
@@ -1347,4 +1444,36 @@ fn tour(window: &mut Window, cx: &mut Context<Desktop>) {
         }
     })
     .detach();
+}
+
+/// Discovery publishes an empty list before providers answer. Keep the startup
+/// selection until the requested socket appears, then let the user take over.
+#[cfg(feature = "design-preview")]
+pub(super) fn initial_match<T>(
+    socket: &mut Option<String>,
+    mut items: impl Iterator<Item = T>,
+    path: impl Fn(&T) -> Option<&std::path::Path>,
+) -> Option<T> {
+    let target = std::path::Path::new(socket.as_ref()?);
+    let item = items.find(|item| path(item) == Some(target))?;
+    *socket = None;
+    Some(item)
+}
+
+#[cfg(all(test, feature = "design-preview"))]
+#[test]
+fn initial_socket_survives_empty_and_unrelated_inventory() {
+    let mut socket = Some("/docker.sock".to_owned());
+    let mut resolve = |items: Vec<&'static str>| {
+        initial_match(&mut socket, items.into_iter(), |s| {
+            Some(std::path::Path::new(*s))
+        })
+    };
+    assert_eq!(resolve(vec![]), None);
+    assert_eq!(resolve(vec!["/other.sock"]), None);
+    assert_eq!(
+        resolve(vec!["/other.sock", "/docker.sock"]),
+        Some("/docker.sock")
+    );
+    assert_eq!(resolve(vec!["/docker.sock"]), None);
 }

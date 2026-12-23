@@ -64,6 +64,7 @@ actions!(
         OpenCommandPalette,
         EditAppearance,
         ChooseWorkspace,
+        EditOverview,
         FindContainers,
         ToggleSidebar,
         CloseCommandPalette,
@@ -113,6 +114,8 @@ pub(crate) struct Desktop {
     display: DisplaySettings,
     state: AppState,
     external_inventory: Workspaces,
+    #[cfg(all(feature = "qualification", feature = "design-preview"))]
+    initial_socket: Option<String>,
     environment: Entity<Environment>,
     _context_subscription: Subscription,
     _context_picker_subscription: Subscription,
@@ -147,6 +150,10 @@ impl Desktop {
         let focus = cx.focus_handle();
         let initial_focus = focus.clone();
         window.on_next_frame(move |window, cx| initial_focus.focus(window, cx));
+        #[cfg(all(feature = "qualification", feature = "design-preview"))]
+        if review::live() {
+            return review::external(window, locale, focus, cx);
+        }
         let services = session::attach(window, locale, cx);
         Self::compose(window, locale, services, focus, cx)
     }
@@ -175,6 +182,15 @@ impl Desktop {
             })
             .detach();
         }
+        if PREVIEW && services.is_some() {
+            cx.observe_window_visibility(window, |this, visible, _, cx| {
+                if !visible.is_visible() {
+                    this.suspend_overview(cx);
+                }
+                cx.notify();
+            })
+            .detach();
+        }
         let _appearance_subscription = cx.observe_window_appearance(window, |this, window, cx| {
             if this.appearance_preference == Theme::System {
                 this.sync_appearance(window, cx);
@@ -182,9 +198,21 @@ impl Desktop {
                 cx.notify();
             }
         });
-        let environment = cx.new(|_| Environment::load());
-        let _context_subscription = cx.observe(&environment, |this, environment, cx| {
-            environment.read(cx).save();
+        #[cfg(all(feature = "qualification", feature = "design-preview"))]
+        let isolated = review::live();
+        #[cfg(not(all(feature = "qualification", feature = "design-preview")))]
+        let isolated = false;
+        let environment = cx.new(|_| {
+            if isolated {
+                Environment::Marsa
+            } else {
+                Environment::load()
+            }
+        });
+        let _context_subscription = cx.observe(&environment, move |this, environment, cx| {
+            if !isolated {
+                environment.read(cx).save();
+            }
             let selection = environment.read(cx).clone();
             this.resources
                 .update(cx, |view, _| view.switch_environment());
@@ -222,9 +250,9 @@ impl Desktop {
         let _route_subscription = cx.subscribe(&system, |this, _, OpenRoute(route), cx| {
             this.navigate(*route, cx);
         });
-        let _subscription = cx.observe(&system, |this, system, cx| {
+        let _subscription = cx.observe(&system, move |this, system, cx| {
             let preferences = system.read(cx).preferences();
-            if !PREVIEW || this.services.is_some() {
+            if !PREVIEW {
                 this.accent = system.read(cx).accent();
             }
             this.display = system.read(cx).display_settings();
@@ -244,6 +272,15 @@ impl Desktop {
             let inventory = system.read(cx).external_inventory();
             if !Arc::ptr_eq(&this.external_inventory, inventory) {
                 this.external_inventory = inventory.clone();
+                #[cfg(all(feature = "qualification", feature = "design-preview"))]
+                if this.environment.read(cx).includes_marsa()
+                    && let Some(item) =
+                        review::initial_match(&mut this.initial_socket, inventory.iter(), |w| {
+                            w.endpoint.socket()
+                        })
+                {
+                    this.select_environment(Environment::from(item.as_ref()), cx);
+                }
                 this.containers.update(cx, |view, cx| {
                     view.set_external_inventory(this.external_inventory.clone(), cx);
                 });
@@ -334,6 +371,8 @@ impl Desktop {
             display: DisplaySettings::default(),
             state,
             external_inventory: Arc::from([]),
+            #[cfg(all(feature = "qualification", feature = "design-preview"))]
+            initial_socket: None,
             environment,
             _context_subscription,
             _context_picker_subscription,
@@ -453,6 +492,9 @@ impl Desktop {
     fn context_engine(&self, cx: &App) -> Option<EngineState> {
         if self.environment.read(cx).includes_marsa() {
             return self.engine();
+        }
+        if PREVIEW && self.route == Route::Overview && self.overview.disconnected() {
+            return Some(EngineState::Failed);
         }
         Some(if self.active_workspace(cx).is_some() {
             EngineState::Ready
@@ -598,6 +640,7 @@ impl Render for Desktop {
         let palette = self.palette;
         if PREVIEW && let Some(selector) = self.style_selector(window, cx) {
             self.intro = None;
+            self.suspend_overview(cx);
             return div()
                 .id("style-preview")
                 .size_full()
@@ -614,7 +657,11 @@ impl Render for Desktop {
                 .into_any_element();
         }
         self.prepare_auto_start(cx);
-        self.prepare_overview(cx);
+        if PREVIEW && self.services.is_some() && !window.is_visible() {
+            self.suspend_overview(cx);
+        } else {
+            self.prepare_overview(cx);
+        }
         self.monitor_environment_health(cx);
         let route = self.route;
         let local = self.environment.read(cx).includes_marsa();
@@ -710,7 +757,12 @@ impl Render for Desktop {
             } else {
                 route.name(self.locale)
             };
-            workspace::page_header(&screen, title, None, div())
+            let actions = if route == Route::Overview {
+                self.overview_actions(&screen, window, cx)
+            } else {
+                div()
+            };
+            workspace::page_header(&screen, title, None, actions)
         } else {
             header
         };
@@ -833,7 +885,12 @@ impl Render for Desktop {
             .key_context("MarsaDesktop")
             .tab_group()
             .when(PREVIEW, |page| {
-                page.on_action(cx.listener(|this, _: &ChooseWorkspace, window, cx| {
+                page.on_action(
+                    cx.listener(|this, _: &EditOverview, window, cx| {
+                        this.edit_overview(window, cx)
+                    }),
+                )
+                .on_action(cx.listener(|this, _: &ChooseWorkspace, window, cx| {
                     this.select_style(false, window, cx)
                 }))
                 .on_action(

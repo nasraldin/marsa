@@ -4,6 +4,32 @@
 
 [Shared shell and developer guide](architecture.md) · [Table and Cards decision matrix](resources.md) · [Timing and memory](performance.md) · [CoreAnalytics investigation](coreanalytics.md) · [V2 comparison](../v2/README.md) · [V1 review](../README.md)
 
+## Operational Overview · نظرة عامة
+
+The [shared dashboard](../../../crates/marsa-gui/src/desktop/overview/dashboard.rs) starts with the selected engine and any actions that need attention. Follow a status count to a filtered list, open a Compose project, or select a container to inspect it. The star pins a project or container in the current environment. The terminal icon opens the existing terminal tab. Storage review leads to the existing confirmation flow.
+
+These native captures use the same labeled fixture in every workspace. The local Docker review uses separate, private data.
+
+| Workspace | English light | English dark | العربية · فاتح | العربية · داكن |
+|---|---|---|---|---|
+| Harbor | [![Harbor · en-light](captures/harbor-overview-en-light.jpg)](captures/harbor-overview-en-light.jpg) | [![Harbor · en-dark](captures/harbor-overview-en-dark.jpg)](captures/harbor-overview-en-dark.jpg) | [![Harbor · ar-light](captures/harbor-overview-ar-light.jpg)](captures/harbor-overview-ar-light.jpg) | [![Harbor · ar-dark](captures/harbor-overview-ar-dark.jpg)](captures/harbor-overview-ar-dark.jpg) |
+| Studio | [![Studio · en-light](captures/studio-overview-en-light.jpg)](captures/studio-overview-en-light.jpg) | [![Studio · en-dark](captures/studio-overview-en-dark.jpg)](captures/studio-overview-en-dark.jpg) | [![Studio · ar-light](captures/studio-overview-ar-light.jpg)](captures/studio-overview-ar-light.jpg) | [![Studio · ar-dark](captures/studio-overview-ar-dark.jpg)](captures/studio-overview-ar-dark.jpg) |
+| Tide | [![Tide · en-light](captures/tide-overview-en-light.jpg)](captures/tide-overview-en-light.jpg) | [![Tide · en-dark](captures/tide-overview-en-dark.jpg)](captures/tide-overview-en-dark.jpg) | [![Tide · ar-light](captures/tide-overview-ar-light.jpg)](captures/tide-overview-ar-light.jpg) | [![Tide · ar-dark](captures/tide-overview-ar-dark.jpg)](captures/tide-overview-ar-dark.jpg) |
+| Lagoon | [![Lagoon · en-light](captures/lagoon-overview-en-light.jpg)](captures/lagoon-overview-en-light.jpg) | [![Lagoon · en-dark](captures/lagoon-overview-en-dark.jpg)](captures/lagoon-overview-en-dark.jpg) | [![Lagoon · ar-light](captures/lagoon-overview-ar-light.jpg)](captures/lagoon-overview-ar-light.jpg) | [![Lagoon · ar-dark](captures/lagoon-overview-ar-dark.jpg)](captures/lagoon-overview-ar-dark.jpg) |
+
+Use the sliders beside Pull image or open Settings → Appearance → Overview settings. [The inspector](captures/harbor-overview-settings-en-dark.jpg) controls monitoring, chart history, density, section visibility, order and width. Two adjacent flexible sections share a row when space permits. [Narrow windows](captures/harbor-overview-min-ar-light.jpg) stack them. Cancel restores the previous choices. Restoring the arrangement preserves pins. Clear all pins removes them separately.
+
+[Monitoring off](captures/studio-overview-paused-en-light.jpg) keeps inventory and project shortcuts available for a manual refresh. [An inactive engine](captures/tide-overview-stopped-ar-dark.jpg) gives access to environment management and supported lifecycle actions. Opening Overview does not start Docker.
+
+### Reading the measurements
+
+- The Mac and runtime lines report separate capacities. Container CPU uses the Docker convention of 100% for one logical core. Container memory uses working sets with inactive file cache excluded when available. The graphs show trends within the selected interval. They scale independently. Missing readings stay missing.
+- The network line measures container interfaces across consecutive readings. Newly seen containers, reset counters and gaps cannot contribute a rate. The sample count identifies incomplete coverage.
+- A nonzero exit indicates the recorded exit status. It cannot determine intent. Repeated restarts flag at least three restart events or three exits for one subject in two minutes. Resource warnings use 90% of a known budget.
+- Activity includes only events the engine retains and the environment permits. Repetitive exec events share a summary. Full history remains in Activity. Build events appear when the provider publishes them.
+- Docker category totals may share layers. Overview shows reclaimable amounts only where the provider reports a valid estimate for that category. A low-space warning requires actual filesystem usage. A Docker allocation is not a free-space reading.
+- The tested external Docker API did not expose a reliable engine start time. The clock explains the missing measurement. The desktop never infers it from container ages.
+
 ## Harbor engine picker
 
 Open Environments at the foot of the sidebar to inspect the active environment, choose another connection or manage saved connections. Collapse sits immediately below it. Search follows the page edge with an 8 px inset. The wordmark is a passive image. Compare the original header with the current sidebar or [review the intermediate version](https://github.com/nasraldin/marsa/blob/ca1c7d724b27cd216e259d927fdd7a4c65a66ed3/docs/design/v3/README.md#harbor-engine-picker).
@@ -21,7 +47,7 @@ The [shared picker](../../../crates/marsa-gui/src/desktop/sidebar.rs) and the na
 
 In a native placement trial, the button beside the logo moved to a second row at icon width. The footer keeps the same point clickable in both states and leaves the engine menu independent of the brand. Use ⌘B when labels fit. At narrower widths, the button and keyboard shortcut preserve the saved choice until labels fit again. The old build failed both the footer click and the narrow-window shortcut regression checks. At 1340 px the first Tide trial clipped Settings. Adjusting route spacing and reserving the control pair fixed the fit.
 
-Expanded navigation uses the [desktop status artwork](../../../assets/brand/status/README.md#desktop) with a fixed English or Arabic name. [Icon mode](captures/current-harbor-collapsed-en-dark.jpg) keeps the ray alone. On each app launch the ray can swim once for up to 3.4 seconds when the local engine is running and the window is active. It then stays in color. Reduce Motion skips playback. A [stopped engine](captures/current-harbor-stopped-ar-dark.jpg) shows the grey ray. The Environments control preserves the localized connection and state. The brand stays passive and never opens a menu.
+Expanded navigation uses the [desktop status artwork](../../../assets/brand/status/README.md#desktop) with a fixed English or Arabic name. [Icon mode](captures/current-harbor-collapsed-en-dark.jpg) keeps the ray alone. On each app launch the ray can swim once for up to 3.4 seconds when the selected engine is running and the window is active. It then stays in color. Reduce Motion skips playback. A [stopped engine](captures/current-harbor-stopped-ar-dark.jpg) shows the grey ray. The Environments control preserves the localized connection and state. The brand stays passive and never opens a menu.
 
 ![Studio in Arabic at launch, during motion and at rest. The wordmark stays fixed.](captures/manta-launch-ar-light.png)
 

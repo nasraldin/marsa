@@ -197,6 +197,19 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
         use marsa_ui::gpui::{ImgResourceLoader, Resource};
         let mut marks = vec![marsa_ui::MARSA_MARK];
         if crate::screens::workspace::PREVIEW {
+            // Snapshot windows can close before the first async decode. Warm
+            // the actual separate layers used in the passive sidebar mark.
+            // The ordinary desktop still loads only the artwork it displays.
+            marks.extend([
+                "marsa/status/name/en-light.svg",
+                "marsa/status/name/en-dark.svg",
+                "marsa/status/name/ar-light.svg",
+                "marsa/status/name/ar-dark.svg",
+                "marsa/status/expanded/manta-rest.png",
+                "marsa/status/expanded/manta-stopped.png",
+                "marsa/status/compact/manta-rest.png",
+                "marsa/status/compact/manta-stopped.png",
+            ]);
             for locale in [Locale::EnglishUs, Locale::Arabic] {
                 for palette in [Palette::Light, Palette::Dark] {
                     marks.push(marsa_ui::workspace_logo(locale, palette.is_dark()));

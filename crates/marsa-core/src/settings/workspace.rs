@@ -135,10 +135,70 @@ pub enum PageCorners {
     Soft,
 }
 
+/// Bounded controls for the shared operational dashboard. Pin identifiers are
+/// environment-scoped display preferences, never Docker addresses or targets.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct OverviewPreferences {
+    /// Inventory, workload, consumers, projects, activity, storage.
+    pub order: [u8; 6],
+    /// Bit set for each hidden section.
+    pub hidden: u8,
+    /// Bit set for sections that occupy an entire row.
+    pub wide: u8,
+    /// Permit periodic measurements on the visible overview.
+    pub monitoring: bool,
+    /// Use shorter dashboard rows.
+    pub compact: bool,
+    /// Lookback in seconds.
+    pub seconds: u8,
+    /// Most recently pinned first, zero for empty slots.
+    pub pins: [u64; 12],
+}
+impl Default for OverviewPreferences {
+    fn default() -> Self {
+        Self {
+            order: [0, 1, 2, 3, 4, 5],
+            hidden: 0,
+            wide: 1,
+            monitoring: true,
+            compact: false,
+            seconds: 60,
+            pins: [0; 12],
+        }
+    }
+}
+impl OverviewPreferences {
+    fn valid(self) -> bool {
+        let mut order = self.order;
+        order.sort_unstable();
+        order == [0, 1, 2, 3, 4, 5]
+            && self.hidden < 64
+            && self.wide < 64
+            && matches!(self.seconds, 15 | 30 | 60)
+    }
+
+    /// Remove an existing pin, or insert a new one if a slot is free.
+    pub fn toggle_pin(&mut self, id: u64) {
+        if id == 0 {
+            return;
+        }
+        if let Some(i) = self.pins.iter().position(|v| *v == id) {
+            self.pins[i..].rotate_left(1);
+            self.pins[11] = 0;
+        } else if self.pins[11] == 0 {
+            self.pins.rotate_right(1);
+            self.pins[0] = id;
+        }
+    }
+}
+
 /// Appearance and column choices only. Environment data is session-scoped.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct WorkspacePreferences {
+    /// Dashboard display and monitoring choices.
+    pub overview: OverviewPreferences,
     version: u8,
     layouts: [Option<LayoutOverride>; 8],
     /// Resource-specific display settings shared between compositions.
@@ -191,6 +251,7 @@ impl Default for WorkspacePreferences {
             reverse_gradient: false,
             soft_gradient: false,
             corners: PageCorners::default(),
+            overview: OverviewPreferences::default(),
             compact: false,
             collapsed: false,
             show_id: false,
@@ -356,7 +417,7 @@ impl WorkspacePreferences {
         }
         let missing = !obj.contains_key("collapsed");
         let mut result: Self = serde_json::from_value(value).ok()?;
-        if result.version != 3 {
+        if result.version != 3 || !result.overview.valid() {
             return None;
         }
         for (i, item) in result.layouts.iter().enumerate() {
@@ -411,6 +472,32 @@ impl WorkspacePreferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dashboard_preferences_are_bounded_and_backward_compatible() {
+        let mut old = WorkspacePreferences::decode(br#"{"version":3}"#).unwrap();
+        assert_eq!(old.overview, OverviewPreferences::default());
+        old.overview.order.swap(1, 5);
+        old.overview.monitoring = false;
+        for id in 1..=13 {
+            old.overview.toggle_pin(id);
+        }
+        assert_eq!(old.overview.pins[0], 12);
+        old.overview.toggle_pin(6);
+        assert!(!old.overview.pins.contains(&6));
+        assert_eq!(
+            Some(old),
+            WorkspacePreferences::decode(&old.encode().unwrap())
+        );
+        for bad in [
+            r#"{"order":[0,0,2,3,4,5]}"#,
+            r#"{"seconds":0}"#,
+            r#"{"hidden":128}"#,
+        ] {
+            let profile = format!(r#"{{"version":3,"overview":{bad}}}"#);
+            assert!(WorkspacePreferences::decode(profile.as_bytes()).is_none());
+        }
+    }
 
     #[test]
     fn page_corners_are_bounded_and_shared_across_layouts() {

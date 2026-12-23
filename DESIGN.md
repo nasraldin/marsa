@@ -248,6 +248,10 @@ Start with the active engine. Find a Compose project, check its running fraction
 - Independent controls for density and resource view.
 - Separate lifecycle and health labels in tables and cards.
 
+### Operational dashboard
+
+The [Overview composition](docs/design/v3/README.md) leads with the selected engine and actionable exceptions. Use one linked inventory strip, paired CPU and memory trends and a sortable list of workloads. Keep projects, recent events and storage review reachable below. Give a warning space only when an observation justifies one. Use the shared inspector for visibility, order, width and density. Separate host capacity, runtime allocation and sampled workload consumption.
+
 ## Colors
 
 The [Manta palette](docs/reference/brand.md) fixes Coral, Apricot and Ink in the artwork. The [native palette](crates/marsa-ui/src/tokens/color.rs) resolves the saved accent, defaulting to Marsa Coral. Examples use light mode and Comfortable spacing. The `-dark` keys supply dark variants.

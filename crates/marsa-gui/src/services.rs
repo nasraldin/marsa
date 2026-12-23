@@ -148,6 +148,24 @@ impl Services {
         })
     }
 
+    /// Only for an explicit external Docker preview. Never launch the managed
+    /// engine, wait for its event stream or route the selected socket to it.
+    #[cfg(all(
+        target_os = "macos",
+        feature = "qualification",
+        feature = "design-preview"
+    ))]
+    pub(crate) fn external_preview() -> Result<Self, ServiceError> {
+        let socket = marsa_client::docker_socket_path()?;
+        let clients = LocalClients {
+            daemon: DaemonEndpoint::at(socket.with_extension("disabled")),
+            docker: DockerClient::at(socket),
+        };
+        Ok(Self {
+            session: Session::open(clients, None)?,
+        })
+    }
+
     /// Cancel all window work even when a view still retains a service handle.
     pub fn close(&self) {
         self.session.close();
@@ -579,7 +597,7 @@ impl<T> Batches<T> {
 struct Session<B> {
     backend: Arc<B>,
     store: Store,
-    _daemon: Task,
+    _daemon: Option<Task>,
     inventory: Sender<Refresh>,
     _inventory: Task,
     runtime: Background,
@@ -587,6 +605,10 @@ struct Session<B> {
 
 impl<B: Clients> Session<B> {
     fn start(backend: B, watch_inventory: bool) -> Result<Self, ServiceError> {
+        Self::open(backend, Some(watch_inventory))
+    }
+
+    fn open(backend: B, watch: Option<bool>) -> Result<Self, ServiceError> {
         let runtime = Background::new().map_err(ServiceError::Runtime)?;
         let backend = Arc::new(backend);
         let store = Store::default();
@@ -596,11 +618,13 @@ impl<B: Clients> Session<B> {
             store.clone(),
             requests,
         ));
-        let daemon = runtime.spawn(watch_daemon(
-            Arc::clone(&backend),
-            store.clone(),
-            watch_inventory.then(|| inventory.clone()),
-        ));
+        let daemon = watch.map(|watch_inventory| {
+            runtime.spawn(watch_daemon(
+                Arc::clone(&backend),
+                store.clone(),
+                watch_inventory.then(|| inventory.clone()),
+            ))
+        });
         Ok(Self {
             backend,
             store,

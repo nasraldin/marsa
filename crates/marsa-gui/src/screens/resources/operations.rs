@@ -481,6 +481,19 @@ async fn dispatch(
 }
 
 impl ResourcesView {
+    pub(crate) fn operation_failed(&self) -> bool {
+        matches!(
+            self.outcome,
+            Some((
+                _,
+                Outcome::Rejected
+                    | Outcome::ComposeFileWriteFailed
+                    | Outcome::ComposeKeychainFailed
+                    | Outcome::UnsupportedImagePlatform
+                    | Outcome::Unavailable
+            ))
+        )
+    }
     pub(crate) fn toast(
         &self,
         screen: &ScreenContext<'_>,

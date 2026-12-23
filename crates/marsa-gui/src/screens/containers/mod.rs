@@ -103,6 +103,17 @@ pub(crate) enum StatusFilter {
     HealthStarting,
     NoHealth,
     UnknownHealth,
+    FailedExit,
+}
+
+pub(crate) fn bad_exit(state: &str, status: &str) -> bool {
+    state == "dead"
+        || (state == "exited"
+            && status
+                .strip_prefix("Exited (")
+                .and_then(|s| s.split_once(')'))
+                .and_then(|(code, _)| code.parse::<u8>().ok())
+                .is_some_and(|v| v != 0))
 }
 
 impl StatusFilter {
@@ -128,6 +139,7 @@ impl StatusFilter {
             Self::Paused => gui::GUI_DESKTOP_PAUSED,
             Self::Stopped => gui::GUI_DESKTOP_STOPPED,
             Self::Restarting => gui::GUI_OVERVIEW_RESTARTING,
+            Self::FailedExit => gui::GUI_DASHBOARD_EXIT,
             Self::Other => gui::GUI_OVERVIEW_OTHER,
             Self::Updates => gui::GUI_OVERVIEW_UPDATES,
             Self::Healthy => gui::GUI_OVERVIEW_HEALTHY,
@@ -146,6 +158,7 @@ impl StatusFilter {
             Self::Paused => ("icons/pause.svg", ColorToken::StatusPaused),
             Self::Stopped => ("icons/square-stop.svg", ColorToken::StatusStopped),
             Self::Restarting => ("icons/rotate-cw.svg", ColorToken::StatusStarting),
+            Self::FailedExit => ("icons/triangle-alert.svg", ColorToken::StatusWarning),
             Self::Other => ("icons/circle.svg", ColorToken::TextMuted),
             Self::Updates => ("icons/arrow-up-from-line.svg", ColorToken::TextMuted),
             Self::Healthy => ("icons/circle-check.svg", ColorToken::StatusRunning),
@@ -164,6 +177,7 @@ impl StatusFilter {
             Self::Paused => state == "paused",
             Self::Stopped => matches!(state, "created" | "exited" | "dead"),
             Self::Restarting => state == "restarting",
+            Self::FailedExit => bad_exit(state, &summary.status),
             Self::Other => !matches!(
                 state,
                 "created" | "exited" | "dead" | "running" | "paused" | "restarting"
@@ -204,6 +218,7 @@ pub(crate) struct ContainerView {
     overview_outdated_containers: BTreeSet<ContainerId>,
     selected: Rc<BTreeSet<ContainerId>>,
     selection_anchor: Option<ContainerId>,
+    recent: Vec<ContainerTarget>,
     focused: Option<ContainerTarget>,
     tab: Tab,
     descending: bool,
@@ -303,6 +318,7 @@ impl ContainerView {
             overview_outdated_containers: BTreeSet::new(),
             selected: Rc::default(),
             selection_anchor: None,
+            recent: Vec::new(),
             focused: None,
             tab: Tab::Overview,
             descending: false,
@@ -364,6 +380,37 @@ impl ContainerView {
     }
 
     /// Open a filter from the Overview without retaining a previous search.
+    pub(crate) fn create_from_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        create::open(self, window, cx);
+    }
+
+    pub(crate) fn project_from_overview(
+        &mut self,
+        project: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.filter_from_overview(StatusFilter::All, Default::default(), window, cx);
+        self.project = Some(project);
+        self.projection = None;
+    }
+
+    pub(crate) fn terminal_from_overview(
+        &mut self,
+        id: ContainerId,
+        endpoint: Option<ExternalEndpoint>,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_container(id.clone(), endpoint, cx);
+        if self
+            .focused
+            .as_ref()
+            .is_some_and(|target| target.id() == &id)
+        {
+            self.set_tab(Tab::Terminal, cx);
+        }
+    }
+
     pub(crate) fn filter_from_overview(
         &mut self,
         filter: StatusFilter,
@@ -464,6 +511,20 @@ impl ContainerView {
     }
 
     /// Open an existing container from the desktop command palette.
+    pub(crate) fn recent_for(&self, endpoint: Option<&ExternalEndpoint>) -> Vec<ContainerId> {
+        self.recent
+            .iter()
+            .filter_map(|item| match item {
+                ContainerTarget::Marsa(id) if endpoint.is_none() => Some(id.clone()),
+                ContainerTarget::External {
+                    id,
+                    endpoint: source,
+                } if Some(source) == endpoint => Some(id.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub(crate) fn show_container(
         &mut self,
         id: ContainerId,
@@ -490,6 +551,11 @@ impl ContainerView {
         // changes and leaving the page still invalidate this cache.
         if !super::workspace::PREVIEW {
             self.projection = None;
+        }
+        if super::workspace::PREVIEW {
+            self.recent.retain(|item| item != &target);
+            self.recent.insert(0, target.clone());
+            self.recent.truncate(12);
         }
         self.focused = Some(target);
         self.combined_logs = false;
@@ -832,6 +898,9 @@ impl ContainerView {
         cx.notify();
     }
 
+    pub(crate) fn operation_failed(&self) -> bool {
+        self.command_failed
+    }
     pub(crate) fn toast(&self, cx: &mut Context<Self>) -> Option<marsa_ui::gpui::AnyElement> {
         if !self.command_failed {
             return None;

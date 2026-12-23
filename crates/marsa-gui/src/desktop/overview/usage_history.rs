@@ -15,10 +15,10 @@ use marsa_ui::{
 
 use crate::screens::common::{ScreenContext, color, disk_bytes};
 
-const SAMPLE_COUNT: usize = 24;
+const SAMPLE_COUNT: usize = 31;
 const SPARKLINE_WIDTH: Pixels = px(70.);
 const SPARKLINE_HEIGHT: Pixels = px(18.);
-const SPARKLINE_GAP: Pixels = px(2.);
+const SPARKLINE_GAP: Pixels = px(1.);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Metric {
@@ -39,16 +39,36 @@ impl Metric {
 struct Values {
     cpu: Option<f64>,
     memory: Option<u64>,
+    counters: Option<(u64, u64)>,
 }
 
 #[derive(Default)]
 pub(super) struct UsageHistory {
     containers: VecDeque<BTreeMap<ContainerId, Values>>,
     engine: VecDeque<Values>,
+    times: VecDeque<std::time::Instant>,
+    pub(super) seconds: u8,
+    pub(super) network: Option<(u64, u64)>,
 }
 
 impl UsageHistory {
     pub(super) fn record(&mut self, sample: Option<&OverviewUtilization>) {
+        self.record_at(sample, std::time::Instant::now());
+    }
+
+    pub(super) fn record_at(
+        &mut self,
+        sample: Option<&OverviewUtilization>,
+        now: std::time::Instant,
+    ) {
+        if self.times.len() == SAMPLE_COUNT {
+            self.times.pop_front();
+        }
+        let elapsed = self
+            .times
+            .back()
+            .map(|prev| now.saturating_duration_since(*prev).as_secs_f64());
+        self.times.push_back(now);
         if self.containers.len() == SAMPLE_COUNT {
             self.containers.pop_front();
         }
@@ -60,26 +80,62 @@ impl UsageHistory {
         let mut rows = BTreeMap::new();
         if let Some(sample) = sample {
             for usage in &sample.usage {
+                if rows.contains_key(&usage.id) {
+                    continue;
+                }
                 if let Some(cpu) = usage.cpu_percent {
                     *cpu_total.get_or_insert(0.) += cpu;
                 }
                 if let Some(memory) = usage.memory_bytes {
-                    *memory_total.get_or_insert(0) += memory;
+                    let sum = memory_total.get_or_insert(0u64);
+                    *sum = sum.saturating_add(memory);
                 }
                 rows.insert(
                     usage.id.clone(),
                     Values {
                         cpu: usage.cpu_percent,
                         memory: usage.memory_bytes,
+                        counters: usage.network_bytes,
                     },
                 );
             }
         }
+        self.network = elapsed.filter(|s| *s > 0.0 && *s <= 30.).and_then(|s| {
+            let prev = self.containers.back()?;
+            let mut total = None;
+            for (id, row) in &rows {
+                let Some((rx, tx)) = row.counters else {
+                    continue;
+                };
+                let Some((old_rx, old_tx)) = prev.get(id).and_then(|v| v.counters) else {
+                    continue;
+                };
+                if let (Some(r), Some(t)) = (rx.checked_sub(old_rx), tx.checked_sub(old_tx)) {
+                    let pair = total.get_or_insert((0u64, 0u64));
+                    pair.0 = pair.0.saturating_add(r);
+                    pair.1 = pair.1.saturating_add(t);
+                }
+            }
+            total.map(|(r, t)| ((r as f64 / s) as u64, (t as f64 / s) as u64))
+        });
         self.containers.push_back(rows);
         self.engine.push_back(Values {
             cpu: cpu_total,
             memory: memory_total,
+            counters: None,
         });
+    }
+
+    fn skip(&self) -> usize {
+        let Some(last) = self.times.back().filter(|_| self.seconds != 0) else {
+            return 0;
+        };
+        self.times
+            .iter()
+            .take_while(|at| {
+                last.saturating_duration_since(**at).as_secs_f64() > f64::from(self.seconds)
+            })
+            .count()
     }
 
     fn values<'a>(
@@ -87,7 +143,7 @@ impl UsageHistory {
         id: &'a ContainerId,
         metric: Metric,
     ) -> impl Iterator<Item = Option<f64>> + 'a {
-        self.containers.iter().map(move |sample| {
+        self.containers.iter().skip(self.skip()).map(move |sample| {
             let values = sample.get(id)?;
             match metric {
                 Metric::Cpu => values.cpu,
@@ -97,10 +153,13 @@ impl UsageHistory {
     }
 
     fn engine_values(&self, metric: Metric) -> impl Iterator<Item = Option<f64>> + '_ {
-        self.engine.iter().map(move |sample| match metric {
-            Metric::Cpu => sample.cpu,
-            Metric::Memory => sample.memory.map(|bytes| bytes as f64),
-        })
+        self.engine
+            .iter()
+            .skip(self.skip())
+            .map(move |sample| match metric {
+                Metric::Cpu => sample.cpu,
+                Metric::Memory => sample.memory.map(|bytes| bytes as f64),
+            })
     }
 
     pub(super) fn latest_engine(&self, metric: Metric) -> Option<f64> {
@@ -285,6 +344,42 @@ mod tests {
     }
 
     #[test]
+    fn rates_require_continuity_and_history_uses_the_selected_time_window() {
+        let mut h = UsageHistory {
+            seconds: 15,
+            ..Default::default()
+        };
+        let start = std::time::Instant::now();
+        let push = |h: &mut UsageHistory, offset, id: &str, n| {
+            let sample = OverviewUtilization {
+                running: 1,
+                usage: vec![ContainerUtilization {
+                    id: ContainerId::parse(id.repeat(64)).unwrap(),
+                    name: String::new(),
+                    cpu_percent: Some(1.),
+                    memory_bytes: Some(128),
+                    memory_limit: None,
+                    online_cpus: None,
+                    network_bytes: Some((n, n * 2)),
+                }],
+            };
+            h.record_at(
+                Some(&sample),
+                start + std::time::Duration::from_secs(offset),
+            );
+        };
+        push(&mut h, 0, "a", 1024);
+        assert_eq!(h.network, None);
+        push(&mut h, 2, "a", 2048);
+        assert_eq!(h.network, Some((512, 1024)));
+        push(&mut h, 4, "a", 1);
+        assert_eq!(h.network, None);
+        push(&mut h, 18, "b", 4096);
+        assert_eq!(h.network, None);
+        assert_eq!(h.engine_values(Metric::Cpu).count(), 2);
+    }
+
+    #[test]
     fn history_keeps_recent_samples_and_preserves_missing_measurements() {
         let id = ContainerId::parse("a".repeat(64)).unwrap();
         let sample = |value| OverviewUtilization {
@@ -296,6 +391,7 @@ mod tests {
                 memory_bytes: Some((value as u64) * 1024),
                 memory_limit: Some(1024 * 1024),
                 online_cpus: Some(4),
+                network_bytes: None,
             }],
         };
         let mut history = UsageHistory::default();

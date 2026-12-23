@@ -347,6 +347,27 @@ impl SystemView {
         }
     }
 
+    pub(crate) fn overview_vm(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.route != Route::Overview {
+            return;
+        }
+        if enabled && self.active_environment.includes_marsa() {
+            self.watch_vm(cx);
+        } else {
+            self.vm_stats_task = None;
+            self.vm_stats = None;
+        }
+    }
+    pub(crate) fn runtime_sample(&self) -> Option<&VmStatsSample> {
+        self.vm_stats.as_ref()
+    }
+    pub(crate) fn configured_cpus(&self) -> Option<u32> {
+        self.settings.as_ref().map(|(s, _)| u32::from(s.vm.cpus))
+    }
+    pub(crate) fn operation_failed(&self) -> bool {
+        self.notice == Some(Notice::Failed)
+    }
+
     fn watch_vm(&mut self, cx: &mut Context<Self>) {
         if self.vm_stats_task.is_some() {
             return;
@@ -487,7 +508,9 @@ impl SystemView {
         screen: &ScreenContext<'_>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let daemon_notice = if screen.state.daemon().is_none() {
+        let daemon_notice = if !self.active_environment.includes_marsa() {
+            None
+        } else if screen.state.daemon().is_none() {
             Some(Notice::DaemonUnavailable)
         } else if screen
             .state

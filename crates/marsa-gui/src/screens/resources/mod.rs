@@ -131,7 +131,7 @@ pub(crate) struct ResourcesView {
 }
 
 #[derive(Clone)]
-pub(super) struct ResourceSource {
+pub(crate) struct ResourceSource {
     endpoint: ExternalEndpoint,
     badge: marsa_ui::gpui::SharedString,
     key: String,

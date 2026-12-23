@@ -700,7 +700,7 @@ fn workspace_brand(
     cx: &mut Context<Desktop>,
 ) -> impl IntoElement + use<> {
     let locale = desktop.locale;
-    let state = desktop.engine();
+    let state = desktop.context_engine(cx);
     let active = window.is_window_active() && window.is_visible();
     let motion = active
         && !cx.reduce_motion()

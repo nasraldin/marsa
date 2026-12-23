@@ -36,6 +36,7 @@ const PRESETS: [(marsa_ui::TextKey, AccentColor); 4] = [
 pub(super) struct Editor {
     selector: Option<selector::Selector>,
     pub(super) show_layout: bool,
+    pub(super) show_overview: bool,
     original: Options,
     pub(super) inputs: [Entity<InputState>; 2],
     _subscriptions: [Subscription; 2],
@@ -199,6 +200,13 @@ impl Desktop {
         cx.notify();
     }
 
+    pub(super) fn edit_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.edit_appearance(window, cx);
+        if let Some(e) = &mut self.editor {
+            e.show_overview = true;
+        }
+    }
+
     pub(super) fn edit_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use marsa_ui::gpui_component::WindowExt as _;
         if window.has_active_dialog(cx) || self.palette_open || self.onboarding.is_some() {
@@ -262,6 +270,7 @@ impl Desktop {
         self.editor = Some(Editor {
             selector: None,
             show_layout: false,
+            show_overview: false,
             original,
             inputs,
             _subscriptions: subscriptions,
@@ -420,7 +429,10 @@ impl Desktop {
 fn profile_path() -> Option<std::path::PathBuf> {
     if !PREVIEW
         || !cfg!(feature = "qualification")
-        || std::env::var("MARSA_REVIEW").as_deref() != Ok("interactive")
+        || !matches!(
+            std::env::var("MARSA_REVIEW").as_deref(),
+            Ok("interactive" | "live")
+        )
     {
         return None;
     }
