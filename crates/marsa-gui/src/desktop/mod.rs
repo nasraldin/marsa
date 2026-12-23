@@ -2,6 +2,7 @@
 
 use crate::screens::workspace::{self, PREVIEW};
 use marsa_ui::gpui::prelude::FluentBuilder as _;
+mod appearance;
 mod background;
 mod environment;
 mod environment_health;
@@ -55,6 +56,7 @@ actions!(
     marsa,
     [
         OpenCommandPalette,
+        EditAppearance,
         FindContainers,
         ToggleSidebar,
         CloseCommandPalette,
@@ -68,6 +70,7 @@ actions!(
 pub(crate) fn bind_keys(cx: &mut App) {
     if PREVIEW {
         cx.bind_keys([
+            KeyBinding::new("cmd-alt-a", EditAppearance, Some("MarsaDesktop")),
             KeyBinding::new("cmd-f", FindContainers, Some("MarsaDesktop")),
             KeyBinding::new("cmd-b", ToggleSidebar, Some("MarsaDesktop")),
         ]);
@@ -87,6 +90,8 @@ pub(crate) struct Desktop {
     health_alerts: environment_health::HealthAlerts,
     focus: FocusHandle,
     collapsed: bool,
+    options: marsa_ui::preferences::WorkspacePreferences,
+    editor: Option<appearance::Editor>,
     locale: Locale,
     system_locale: Locale,
     palette: Palette,
@@ -194,7 +199,9 @@ impl Desktop {
         });
         let _subscription = cx.observe(&system, |this, system, cx| {
             let preferences = system.read(cx).preferences();
-            this.accent = system.read(cx).accent();
+            if !PREVIEW || this.services.is_some() {
+                this.accent = system.read(cx).accent();
+            }
             this.display = system.read(cx).display_settings();
             let log_settings = system.read(cx).log_settings();
             this.containers.update(cx, |view, cx| {
@@ -287,6 +294,8 @@ impl Desktop {
             health_alerts: environment_health::HealthAlerts::default(),
             focus,
             collapsed: false,
+            options: Default::default(),
+            editor: None,
             locale,
             system_locale: locale,
             palette,
@@ -493,7 +502,10 @@ impl Desktop {
     }
 
     fn sync_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let palette = palette_for(window, self.appearance_preference).with_accent(self.accent);
+        let mut palette = palette_for(window, self.appearance_preference).with_accent(self.accent);
+        if PREVIEW && let Some(raw) = self.options.custom_accent {
+            palette = palette.with_custom_accent(raw);
+        }
         if self.themed_palette != Some((palette, self.locale, self.display)) {
             self.themed_palette = Some((palette, self.locale, self.display));
             self.resources
@@ -550,6 +562,11 @@ impl Render for Desktop {
             });
         }
         let sidebar = sidebar::render(self, cx);
+        let panel = self.appearance_panel(cx);
+        let docked = panel.is_some() && window.viewport_size().width >= px(1350.);
+        if PREVIEW {
+            workspace::set_docked(docked, cx);
+        }
         let header = row(self.locale)
             .justify_between()
             .gap_3()
@@ -727,7 +744,10 @@ impl Render for Desktop {
             .key_context("MarsaDesktop")
             .tab_group()
             .when(PREVIEW, |page| {
-                page.on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
+                page.on_action(cx.listener(|this, _: &EditAppearance, window, cx| {
+                    this.edit_appearance(window, cx)
+                }))
+                .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
                     use marsa_ui::gpui_component::WindowExt as _;
                     if !this.palette_open
                         && this.onboarding.is_none()
@@ -759,7 +779,9 @@ impl Render for Desktop {
                 }
             }))
             .on_action(cx.listener(|this, _: &CloseCommandPalette, window, cx| {
-                if this.onboarding.is_some() {
+                if this.editor.is_some() && !this.palette_open {
+                    this.dismiss_editor(false, window, cx);
+                } else if this.onboarding.is_some() {
                     this.dismiss_setup(cx);
                 } else {
                     this.close_palette(window, cx);
@@ -796,12 +818,7 @@ impl Render for Desktop {
                 page.child(background::render(palette, self.accent))
             })
             .when(PREVIEW, |page| {
-                use gpui::{linear_color_stop, linear_gradient};
-                page.bg(linear_gradient(
-                    166.,
-                    linear_color_stop(palette.color(ColorToken::AccentSubtle), 0.),
-                    linear_color_stop(palette.color(ColorToken::BgSidebar), 0.52),
-                ))
+                page.bg(appearance::background(palette, self.options))
             })
             .text_color(color(palette, ColorToken::TextPrimary))
             .child(if self.onboarding.is_some() {
@@ -812,6 +829,17 @@ impl Render for Desktop {
                     .p_2()
                     .child(sidebar)
                     .child(main)
+                    .children(panel.map(|p| {
+                        use marsa_ui::direction::LogicalStyle as _;
+                        p.when(!docked, |p| {
+                            p.absolute()
+                                .inset_end(px(8.), cx)
+                                .top_0()
+                                .bottom_0()
+                                .shadow_lg()
+                                .occlude()
+                        })
+                    }))
                     .into_any_element()
             })
             .children(self.onboarding.is_none().then_some(toast).flatten())

@@ -56,6 +56,8 @@ impl Density {
 pub struct Columns {
     /// Creation age is secondary to identity and state.
     pub age: bool,
+    /// Published ports.
+    pub ports: bool,
     /// Abbreviated ID. Full IDs remain available in details.
     pub id: bool,
     /// Width reserved for lifecycle and health labels.
@@ -67,7 +69,8 @@ impl Columns {
     pub fn for_width(width: f32, density: Density) -> Self {
         Self {
             age: width >= 1120.,
-            id: width >= 1280. && density == Density::Compact,
+            ports: true,
+            id: width >= 1360. && density != Density::Airy,
             state: if width >= 1200. { 212 } else { 152 },
         }
     }

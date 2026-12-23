@@ -10,6 +10,8 @@ pub use environment_monitoring::{ActivityRetention, EnvironmentMonitoring};
 pub use maintenance_reviews::{MaintenanceReview, ReviewCadence, ReviewTarget};
 mod preferences;
 mod vm;
+mod workspace;
+pub use workspace::{BackgroundStyle, WorkspacePreferences};
 
 pub use network::{NetworkMode, NetworkSettings, ProxySettings};
 pub use preferences::{

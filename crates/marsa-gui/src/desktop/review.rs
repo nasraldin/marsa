@@ -31,6 +31,9 @@ pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> E
             } else {
                 Theme::System
             };
+            if PREVIEW && let Some(options) = appearance::load_profile() {
+                shell.apply_options(options, window, cx);
+            }
             shell.sync_appearance(window, cx);
         }
         shell.route = Route::Containers;
@@ -53,6 +56,15 @@ pub(crate) fn capture(
     if !bench {
         cases.extend(
             [
+                "appearance",
+                "ocean",
+                "fern",
+                "violet",
+                "custom",
+                "invalid",
+                "columns",
+                "narrow-editor",
+                "inventory",
                 "menu",
                 "hover",
                 "hidden",
@@ -117,6 +129,7 @@ pub(crate) fn capture(
     }
     for case in cases {
         let count = match case.as_str() {
+            "inventory" => 50_000,
             "one" => 1,
             "empty" => 0,
             _ if bench => 50_000,
@@ -144,7 +157,7 @@ pub(crate) fn capture(
         };
         let (width, height) = match case.as_str() {
             "minimum" => (960., 600.),
-            "narrow" => (1024., 700.),
+            "narrow" | "narrow-editor" => (1024., 700.),
             "medium" => (1280., 800.),
             "laptop" => (1512., 982.),
             "desktop" => (1728., 1117.),
@@ -231,6 +244,43 @@ pub(crate) fn capture(
                     }
                     if case == "palette" {
                         shell.open_palette(window, cx);
+                    }
+                    if PREVIEW {
+                        let mut o = marsa_ui::preferences::WorkspacePreferences::default();
+                        o.language = if locale == Locale::Arabic {
+                            Language::Arabic
+                        } else {
+                            Language::English
+                        };
+                        o.theme = theme;
+                        o.collapsed = shell.collapsed;
+                        o.compact = matches!(case.as_str(), "compact" | "developer");
+                        o.show_id = matches!(case.as_str(), "developer" | "columns");
+                        o.show_age = case != "columns";
+                        o.show_ports = case != "columns";
+                        o.accent = match case.as_str() {
+                            "ocean" => AccentColor::Ocean,
+                            "fern" => AccentColor::Fern,
+                            "violet" => AccentColor::Violet,
+                            _ => AccentColor::default(),
+                        };
+                        if case == "custom" {
+                            o.custom_accent = Some([30, 98, 240]);
+                            o.background = Some([146, 104, 255]);
+                        }
+                        shell.editor = None;
+                        shell.apply_options(o, window, cx);
+                        if case == "calm" {
+                            workspace::set_density(marsa_ui::tokens::workspace::Density::Airy, cx);
+                        }
+                        if matches!(case.as_str(), "appearance" | "narrow-editor" | "invalid") {
+                            shell.edit_appearance(window, cx);
+                            if case == "invalid"
+                                && let Some(editor) = &shell.editor
+                            {
+                                editor.inputs[0].update(cx, |v, cx| v.set_value("#12", window, cx));
+                            }
+                        }
                     }
                     shell.sync_appearance(window, cx);
                     shell.containers.update(cx, |view, cx| {

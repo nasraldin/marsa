@@ -303,3 +303,47 @@ fn exported_colors_match_the_default_desktop() {
         }
     }
 }
+
+#[test]
+fn custom_workspace_colours_preserve_state_and_contrast() {
+    for base in [Palette::Light, Palette::Dark] {
+        for raw in [
+            [255; 3],
+            [0; 3],
+            [128; 3],
+            [255, 0, 0],
+            [0, 255, 0],
+            [0, 0, 255],
+            [252, 10, 190],
+            [159, 41, 71],
+        ] {
+            let p = base.with_custom_accent(raw);
+            for role in [
+                BrandCoral,
+                StatusError,
+                StatusRunning,
+                TerminalBlue,
+                ChartNetwork,
+            ] {
+                assert_eq!(p.color(role), base.color(role));
+            }
+            for bg in [Workspace, WorkspaceRail, AccentSubtle, BgElevated] {
+                for fg in [
+                    AccentDefault,
+                    AccentHover,
+                    AccentPressed,
+                    AccentFocus,
+                    TextMuted,
+                ] {
+                    assert_contrast(p, fg, bg, 4.5);
+                }
+            }
+            for bg in [AccentDefault, AccentHover, AccentPressed] {
+                assert_contrast(p, TextOnAccent, bg, 4.5);
+            }
+            let rail = luminance(p.rail_tint(Some(raw)));
+            let fg = luminance(p.color(TextMuted));
+            assert!((rail.max(fg) + 0.05) / (rail.min(fg) + 0.05) >= 4.5);
+        }
+    }
+}

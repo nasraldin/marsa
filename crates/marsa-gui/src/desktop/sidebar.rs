@@ -212,7 +212,33 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
                     .h(px(1.))
                     .bg(color(palette, ColorToken::WorkspaceRule)),
             )
-            .child(navigation.overflow_y_scrollbar());
+            .child(navigation.overflow_y_scrollbar())
+            .child(
+                Button::new("edit-appearance")
+                    .ghost()
+                    .w_full()
+                    .h(px(36.))
+                    .px_2()
+                    .accessibility_label(gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(locale))
+                    .tooltip(gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(locale))
+                    .child(
+                        row(locale)
+                            .w_full()
+                            .items_center()
+                            .gap_2()
+                            .when(collapsed, |r| r.justify_center())
+                            .child(Icon::default().path("icons/palette.svg").size(px(18.)))
+                            .when(!collapsed, |r| {
+                                r.child(
+                                    align(div().flex_1().text_size(ui_size(13.)), locale)
+                                        .child(gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(locale)),
+                                )
+                            }),
+                    )
+                    .on_click(
+                        cx.listener(|desktop, _, window, cx| desktop.edit_appearance(window, cx)),
+                    ),
+            );
     }
     div()
         .flex()

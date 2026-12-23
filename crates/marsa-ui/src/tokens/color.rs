@@ -164,10 +164,45 @@ const fn blend_channel(base: u32, tint: u32, percent: u32) -> u32 {
 }
 
 impl Palette {
+    /// Preserve hue while bounding light-theme and dark-theme extremes.
+    /// Constraining all channels keeps the results valid even at zero saturation.
+    pub fn with_custom_accent(self, [r, g, b]: [u8; 3]) -> Self {
+        let raw = Rgb::from_channels(r, g, b);
+        let stops = [
+            mix_rgb(raw.0, 0, 65),
+            mix_rgb(raw.0, 0xffffff, 77),
+            mix_rgb(raw.0, 0xffffff, 93),
+        ];
+        Self::Personal(
+            if self.is_dark() {
+                super::Appearance::Dark
+            } else {
+                super::Appearance::Light
+            },
+            stops,
+        )
+    }
+
+    /// Keep the sidebar text on a predictable surface under any user tint.
+    pub fn rail_tint(self, custom: Option<[u8; 3]>) -> Rgb {
+        match custom {
+            None => self.color(ColorToken::AccentSubtle),
+            Some([r, g, b]) => mix_rgb(
+                self.color(ColorToken::BgSidebar).0,
+                Rgb::from_channels(r, g, b).0,
+                if self.is_dark() { 9 } else { 6 },
+            ),
+        }
+    }
+
     /// Returns the sRGB color for a role in the active palette.
     pub const fn color(self, role: ColorToken) -> Rgb {
-        if let Self::Custom(_, accent) = self {
-            let [deep, bright, tint] = accent_swatch(accent);
+        let stops = match self {
+            Self::Personal(_, stops) => Some(stops),
+            Self::Custom(_, accent) => Some(accent_swatch(accent)),
+            _ => None,
+        };
+        if let Some([deep, bright, tint]) = stops {
             let dark = self.is_dark();
             match role {
                 ColorToken::AccentDefault | ColorToken::AccentFocus => {
@@ -189,7 +224,15 @@ impl Palette {
                 }
                 ColorToken::AccentSubtle => {
                     return if dark {
-                        mix_rgb(0x192337, bright.0, 20)
+                        mix_rgb(
+                            0x192337,
+                            bright.0,
+                            if matches!(self, Self::Personal(..)) {
+                                13
+                            } else {
+                                20
+                            },
+                        )
                     } else {
                         tint
                     };

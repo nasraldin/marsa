@@ -337,7 +337,14 @@ pub(super) fn render(
     let palette = screen.palette;
     let mode = view.mode;
     let density = workspace::density(cx);
-    let mut layout = Columns::for_width(window.viewport_size().width.into(), density);
+    let (options, docked) = workspace::columns(cx);
+    let available = f32::from(window.viewport_size().width) - if docked { 368. } else { 0. };
+    let mut layout = Columns::for_width(available, density);
+    if PREVIEW {
+        layout.age &= options.show_age;
+        layout.ports = options.show_ports;
+        layout.id &= options.show_id;
+    }
     if PREVIEW
         && matches!(
             screen.display.ui_font_size,
@@ -627,10 +634,11 @@ pub(super) fn render(
             if PREVIEW { layout.state.into() } else { 120. },
             message(screen.locale, gui::GUI_DESKTOP_STATE),
         ))
-        .child(fixed_column(
-            112.,
-            message(screen.locale, gui::GUI_DESKTOP_PORTS),
-        ))
+        .children(
+            layout
+                .ports
+                .then(|| fixed_column(112., message(screen.locale, gui::GUI_DESKTOP_PORTS))),
+        )
         .children(
             (!compact).then(|| fixed_column(78., message(screen.locale, gui::GUI_DESKTOP_AGE))),
         )
@@ -1418,12 +1426,14 @@ fn container_row(
                 .flex_shrink_0()
                 .child(pill),
         )
-        .child(
-            div()
-                .w(px(112.))
-                .flex_shrink_0()
-                .overflow_hidden()
-                .child(ports),
+        .children(
+            (presentation.layout.ports || mode != ViewMode::Table).then(|| {
+                div()
+                    .w(px(112.))
+                    .flex_shrink_0()
+                    .overflow_hidden()
+                    .child(ports)
+            }),
         );
     if mode != ViewMode::Tree && !presentation.compact {
         result = result.child(fixed_column(78., age_text(entry.created, locale)));

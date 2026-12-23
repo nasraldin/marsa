@@ -10,6 +10,25 @@ use marsa_ui::{
     tokens::{typography::Role, workspace::Density},
 };
 
+use marsa_ui::preferences::WorkspacePreferences;
+#[derive(Default)]
+struct ViewColumns(WorkspacePreferences, bool);
+impl Global for ViewColumns {}
+pub(crate) fn set_columns(options: WorkspacePreferences, cx: &mut App) {
+    let docked = cx.try_global::<ViewColumns>().is_some_and(|c| c.1);
+    cx.set_global(ViewColumns(options, docked));
+}
+pub(crate) fn set_docked(docked: bool, cx: &mut App) {
+    if cx.try_global::<ViewColumns>().is_some_and(|c| c.1) != docked {
+        cx.default_global::<ViewColumns>().1 = docked;
+    }
+}
+pub(crate) fn columns(cx: &App) -> (WorkspacePreferences, bool) {
+    cx.try_global::<ViewColumns>()
+        .map(|c| (c.0, c.1))
+        .unwrap_or_default()
+}
+
 pub(crate) const PREVIEW: bool = cfg!(feature = "design-preview");
 
 #[derive(Default)]
