@@ -39,6 +39,7 @@ use super::{
 };
 
 const ROW_HEIGHT: f32 = 43.;
+const REMOVE_ICON: &str = "icons/trash.svg";
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum ViewMode {
@@ -1027,7 +1028,7 @@ fn container_row(
                         .text_color(color(palette, ColorToken::StatusError))
                         .child(gui::GUI_DESKTOP_CONTAINERS_REMOVE_MENU.text(locale))
                 })
-                .icon(Icon::empty().path("icons/trash-2.svg"))
+                .icon(Icon::empty().path(REMOVE_ICON))
                 .disabled(busy)
                 .on_click(move |_, window, cx| {
                     let _ = remove_view.update(cx, |view, cx| {
@@ -1451,7 +1452,7 @@ fn bulk_toolbar(
                 .outline()
                 .size(px(36.))
                 .p_0()
-                .icon(Icon::default().path("icons/trash-2.svg"))
+                .icon(Icon::default().path(REMOVE_ICON))
                 .bg(color(screen.palette, ColorToken::StatusErrorBg))
                 .text_color(color(screen.palette, ColorToken::StatusError))
                 .accessibility_label(gui::GUI_DESKTOP_REMOVE.text(screen.locale))
@@ -1477,7 +1478,13 @@ fn bulk_toolbar(
 }
 
 #[cfg(feature = "qualification")]
-pub(super) fn check_projection(view: &mut ContainerView) {
+pub(super) fn check_projection(view: &mut ContainerView, cx: &mut Context<ContainerView>) {
+    assert!(
+        cx.asset_source()
+            .load(REMOVE_ICON)
+            .is_ok_and(|data| data.is_some_and(|bytes| !bytes.is_empty())),
+        "missing container removal icon"
+    );
     let environment = super::Environment::Marsa;
     // An action can publish a refresh directly, outside the system observer.
     // Exercise both shared and sole-owner Arc::make_mut paths.

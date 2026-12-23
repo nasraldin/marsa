@@ -19,6 +19,7 @@ The measured release builds support continued container qualification. They do n
 |---|---|---|
 | A 16-row viewport repeatedly processed 50,000 containers | Each draw grouped and sorted the inventory, copied every visible ID and collected project keys | Cache a single ordering and group list. Invalidate on relevant state, environment, filters, ordering, grouping and navigation. Iterate IDs at selection time. The native fixture checks sort, search, collapse, mode, filter and context changes |
 | Scrolling with all containers selected still revisited the inventory | Each draw copied every selected ID, checked visible membership and tested bulk actions | Share the selection and cache its summary within the current ordering. The native regression counted 120 row visits for 100 containers and 20 groups before the change and requires zero on repeat draws. It checks action eligibility with filters, partial selection and clearing |
+| The container Remove control appeared blank in all four variants | Both toolbar and row menu requested a missing trash-2.svg glyph | Reuse the packaged trash.svg from Images. The native asset check failed before the change. Both controls keep the same confirmation paths |
 | External action replies could leave the new cached ordering stale | Create and lifecycle replies can replace the workspace directly outside the settings observer | Bind external orderings to weak workspace identity. The native regression failed before the fix and checks both shared and sole ownership during a direct update |
 | Update badges could include fresh or pinned consumers of a moved tag, or carry results across engines | The drill-down used tag membership and retained registry output when the environment changed | Compare exact per-engine container IDs, clear results on environment or managed epoch and image changes, keep local tag checks. A red native environment-switch assertion and a shared-tag client regression cover these paths |
 | Managed update checks duplicated both inventories. Remote digest lookup could scan all images per row | Both maps were copied to vectors and matching traversed the inputs multiple times | Borrow summaries. Compute identities and references together. Index full image IDs when remote results exist and preserve prefix fallback. A 1,000-consumer test counts two image visits for one full ID. A shortened ID still matches |
@@ -47,7 +48,7 @@ The 1,000-row container median in English dark went from 2.433 to 2.069 ms, Arab
 
 ### Scrolling with all containers selected
 
-A separate test with all containers selected exposed an additional scan. It used the same datasets and 30 scrolls, with selection set before the first draw. The order was [before](../../tests/bench/results/2026-12-23-m3-max/bulk-before.csv), [after](../../tests/bench/results/2026-12-23-m3-max/bulk-final.csv), after, before, before, after. The baseline was `0c58855`, which already cached container ordering. This isolates the selection change from the earlier optimizations. The main fixture above uses no container selection.
+A separate test with all containers selected exposed an additional scan. It used the same datasets and 30 scrolls, with selection set before the first draw. The order was [before](../../tests/bench/results/2026-12-23-m3-max/bulk-before.csv), [after](../../tests/bench/results/2026-12-23-m3-max/bulk-final.csv), after, before, before, after. The baseline was `0c58855`, which already cached container ordering. The optimized run used `223e3b6`. Both builds predate the missing icon fix. This isolates the selection change from the earlier optimizations. The main fixture above uses no container selection.
 
 | Selected containers | Draw before, ms | Draw after, ms |
 |---:|---:|---:|
@@ -57,7 +58,7 @@ A separate test with all containers selected exposed an additional scan. It used
 | 10,000 | 3.304 / 3.753 / 3.901 | 1.909 / 2.657 / 2.964 |
 | 50,000 | 9.795 / 10.768 / 11.025 | 1.878 / 2.264 / 2.571 |
 
-At 50,000, median initial draw including the membership check fell from 9.96 to 8.41 ms. Repeated draws constructed at most 14 rows. Across these separate, short processes, median sampled CPU time went from 2.39 to 2.10 s, peak footprint from 425.7 to 416.1 MiB and process energy from 8.74 to 7.48 J. Wakeups increased from 468 to 497. The fixture builds the selection from sorted keys. It does not time the checkbox handler or a lifecycle action.
+At 50,000, median initial draw including the membership check fell from 9.96 to 8.41 ms. Repeated draws constructed at most 14 rows. Across these separate, short processes, median sampled CPU time went from 2.39 to 2.10 s, peak footprint from 425.7 to 416.1 MiB and process energy from 8.74 to 7.48 J. Wakeups increased from 468 to 497. The fixture builds the selection from sorted keys. It does not time the checkbox handler or a lifecycle action. The final [four-variant captures](../../tests/bench/results/2026-12-23-m3-max/variants) include a separate post-fix render of the removal icon in the bulk toolbar.
 
 ## Streaming
 

@@ -246,9 +246,7 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
             false,
         )
     })?;
-    fixture
-        .containers
-        .update(cx, |view, _| list::check_projection(view));
+    fixture.containers.update(cx, list::check_projection);
     let environment = fixture.containers.update(cx, |view, cx| {
         let id = view
             .state
