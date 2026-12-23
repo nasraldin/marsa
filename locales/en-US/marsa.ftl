@@ -1598,8 +1598,6 @@ gui-resource-select-all = Select visible
 gui-preview-recovery = Your saved workspace is unavailable. Review the restored preferences in Appearance.
 
 ## Overview
-gui-dashboard-edit = Customize
-gui-dashboard-enable = Show
 gui-dashboard-details = Engine details
 gui-dashboard-hide-details = Hide details
 gui-dashboard-resources = Other resources

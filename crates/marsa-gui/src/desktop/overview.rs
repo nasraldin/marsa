@@ -2,7 +2,7 @@
 
 mod dashboard;
 mod usage_history;
-use crate::screens::workspace::PREVIEW;
+use crate::screens::workspace::{PREVIEW, controls};
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
@@ -755,6 +755,7 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        use marsa_ui::gpui::prelude::FluentBuilder as _;
         let locale = screen.locale;
         let selection = self.environment.read(cx);
         let local = selection.includes_marsa();
@@ -820,6 +821,7 @@ impl Desktop {
                 )
             })
         };
+        let lifecycle = lifecycle.map(|b| if PREVIEW { controls::square(b) } else { b });
         let status_label = if lima_state == Some(EngineState::Stopped) {
             gui::GUI_DESKTOP_STOPPED.text(locale)
         } else {
@@ -893,7 +895,16 @@ impl Desktop {
                             Button::new("overview-inactive-refresh")
                                 .outline()
                                 .icon(IconName::RefreshCw)
-                                .label(gui::GUI_DESKTOP_REFRESH.text(locale))
+                                .map(|b| {
+                                    if PREVIEW {
+                                        controls::icon_action(
+                                            b,
+                                            gui::GUI_DESKTOP_REFRESH.text(locale),
+                                        )
+                                    } else {
+                                        b.label(gui::GUI_DESKTOP_REFRESH.text(locale))
+                                    }
+                                })
                                 .on_click(cx.listener(|desktop, _, window, cx| {
                                     desktop.refresh_overview(cx);
                                     if !desktop.environment.read(cx).includes_marsa() {
@@ -908,7 +919,16 @@ impl Desktop {
                             Button::new("overview-inactive-manage")
                                 .ghost()
                                 .icon(IconName::Settings2)
-                                .label(gui::GUI_ENVIRONMENT_MANAGE.text(locale))
+                                .map(|b| {
+                                    if PREVIEW {
+                                        controls::icon_action(
+                                            b,
+                                            gui::GUI_ENVIRONMENT_MANAGE.text(locale),
+                                        )
+                                    } else {
+                                        b.label(gui::GUI_ENVIRONMENT_MANAGE.text(locale))
+                                    }
+                                })
                                 .on_click(
                                     cx.listener(|desktop, _, _, cx| desktop.open_contexts(cx)),
                                 ),
@@ -922,6 +942,7 @@ impl Desktop {
             .ghost()
             .size(px(36.))
             .p_0()
+            .when(PREVIEW, controls::square)
             .child(IconName::RefreshCw)
             .accessibility_label(gui::GUI_DESKTOP_REFRESH.text(locale))
             .tooltip(gui::GUI_DESKTOP_REFRESH.text(locale))
@@ -952,6 +973,7 @@ impl Desktop {
                     .ghost()
                     .size(px(36.))
                     .p_0()
+                    .when(PREVIEW, controls::square)
                     .child(IconName::Settings2)
                     .accessibility_label(gui::GUI_ENVIRONMENT_MANAGE.text(locale))
                     .tooltip(gui::GUI_ENVIRONMENT_MANAGE.text(locale))

@@ -158,10 +158,12 @@ pub struct OverviewPreferences {
 impl Default for OverviewPreferences {
     fn default() -> Self {
         Self {
-            order: [0, 1, 2, 3, 4, 5],
+            // Keep the two workload lists together beside the usage charts.
+            order: [0, 2, 3, 1, 4, 5],
             // Keep activity and storage available on demand.
             hidden: 0b110000,
-            wide: 1,
+            // A set bit represents a deliberate full-width override.
+            wide: 0,
             monitoring: true,
             compact: false,
             seconds: 60,
@@ -482,6 +484,16 @@ mod tests {
             .unwrap()
             .overview;
         assert_eq!(p.hidden, 0b110000);
+        assert_eq!(p.order, [0, 2, 3, 1, 4, 5]);
+        assert_eq!(p.wide, 0, "the workspace should choose the initial widths");
+        let reordered = br#"{"version":3,"overview":{"order":[5,4,3,2,1,0]}}"#;
+        assert_eq!(
+            WorkspacePreferences::decode(reordered)
+                .unwrap()
+                .overview
+                .order,
+            [5, 4, 3, 2, 1, 0]
+        );
         p.hidden |= 1 << 3;
         p.toggle_pin(42);
         assert_eq!(p.hidden, 0b110000);

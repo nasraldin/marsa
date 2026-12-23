@@ -15,9 +15,14 @@ impl Desktop {
         self.overview.sample.as_ref()?.utilization.as_ref()
     }
 
-    pub(super) fn workload(&self, s: &ScreenContext<'_>, cx: &Context<Self>) -> Div {
+    pub(super) fn workload(&self, s: &ScreenContext<'_>, group: Group, cx: &Context<Self>) -> Div {
         let l = s.locale;
         let o = self.options.overview;
+        let lanes = group == Group::ThreeColumns;
+        let stacked = matches!(
+            group,
+            Group::InventoryRail | Group::ListsAndCharts | Group::ThreeColumns
+        );
         let data = self.dash_sample();
         let usage = data.map(|v| v.usage.as_slice()).unwrap_or_default();
         let range = match o.seconds {
@@ -25,19 +30,24 @@ impl Desktop {
             30 => gui::GUI_DASHBOARD_MEDIUM,
             _ => gui::GUI_DASHBOARD_LONG,
         };
-        let mut panel = column().gap_3().child(
+        let mut panel = column().gap(px(if lanes { 6. } else { 12. })).child(
             row(l)
                 .justify_between()
                 .gap_1()
                 .child(title(s, gui::GUI_DASHBOARD_WORKLOADS, "icons/activity.svg"))
                 .child(
-                    Button::new("dash-range")
-                        .ghost()
-                        .h(px(28.))
-                        .rounded(px(8.))
-                        .label(range.text(l))
-                        .tooltip(gui::GUI_DASHBOARD_RANGE.text(l))
-                        .on_click(cx.listener(|d, _, w, cx| d.edit_overview(w, cx))),
+                    row(l)
+                        .gap_1()
+                        .child(quiet(s).text_sm().child(range.text(l)))
+                        .child(
+                            tool(
+                                "dash-range",
+                                gui::GUI_DASHBOARD_RANGE.text(l),
+                                "icons/clock-3.svg",
+                                color(s.palette, C::TextMuted),
+                            )
+                            .on_click(cx.listener(|d, _, w, cx| d.edit_overview(w, cx))),
+                        ),
                 ),
         );
         if !o.monitoring {
@@ -58,7 +68,24 @@ impl Desktop {
         let ram = h.latest_engine(Metric::Memory);
         let cpu_label = cpu.map(|v| format!("{v:.1}%"));
         let ram_label = ram.map(|n| disk_bytes(l, n as u64));
-        let mut charts = row(l).gap_4();
+        let mut charts = if stacked {
+            column().gap(px(if lanes { 8. } else { 16. }))
+        } else {
+            row(l).gap_4()
+        };
+        let height = match (stacked, o.compact) {
+            _ if lanes => {
+                if o.compact {
+                    36.
+                } else {
+                    48.
+                }
+            }
+            (true, false) => 86.,
+            (true, true) => 68.,
+            (false, false) => 68.,
+            (false, true) => 44.,
+        };
         for (k, value, metric) in [
             (gui::GUI_OVERVIEW_CPU, cpu_label, Metric::Cpu),
             (gui::GUI_SYSTEM_MACHINE_MEMORY, ram_label, Metric::Memory),
@@ -66,35 +93,41 @@ impl Desktop {
             let tint = metric.color();
             charts = charts.child(
                 column()
-                    .flex_1()
-                    .gap_1()
+                    .when(!stacked, |v| v.flex_1())
+                    .gap_2()
                     .child(
-                        quiet(s)
-                            .text_sm()
-                            .child(k.text(l))
-                            .id((
-                                "dashboard-usage-help",
-                                usize::from(metric == Metric::Memory),
-                            ))
-                            .tooltip(move |w, cx| {
-                                marsa_ui::gpui_component::tooltip::Tooltip::new(
-                                    if metric == Metric::Memory {
-                                        gui::GUI_DASHBOARD_USAGE_NOTE
-                                    } else {
-                                        gui::GUI_DASHBOARD_PER_CORE
-                                    }
-                                    .text(l),
-                                )
-                                .build(w, cx)
-                            }),
+                        row(l)
+                            .justify_between()
+                            .gap_1()
+                            .child(
+                                quiet(s)
+                                    .text_sm()
+                                    .child(k.text(l))
+                                    .id((
+                                        "dashboard-usage-help",
+                                        usize::from(metric == Metric::Memory),
+                                    ))
+                                    .tooltip(move |w, cx| {
+                                        marsa_ui::gpui_component::tooltip::Tooltip::new(
+                                            if metric == Metric::Memory {
+                                                gui::GUI_DASHBOARD_USAGE_NOTE
+                                            } else {
+                                                gui::GUI_DASHBOARD_PER_CORE
+                                            }
+                                            .text(l),
+                                        )
+                                        .build(w, cx)
+                                    }),
+                            )
+                            .child(
+                                strong(s)
+                                    .text_size(ui_size(if o.compact || lanes { 19. } else { 23. }))
+                                    .text_color(color(s.palette, tint))
+                                    .child(technical(value.as_deref().unwrap_or("—"))),
+                            )
+                            .when(!stacked, |v| v.flex_col().items_start()),
                     )
-                    .child(
-                        strong(s)
-                            .text_size(ui_size(if o.compact { 19. } else { 23. }))
-                            .text_color(color(s.palette, tint))
-                            .child(technical(value.as_deref().unwrap_or("—"))),
-                    )
-                    .child(h.engine_line(s, metric, None, if o.compact { 44. } else { 68. })),
+                    .child(h.engine_line(s, metric, None, height)),
             );
         }
         let partial = data.is_some_and(|v| v.running > usage.len())
@@ -107,6 +140,7 @@ impl Desktop {
                 .flex_wrap()
                 .child(icon(s, "icons/network.svg", C::TextMuted))
                 .child(quiet(s).text_sm().child(gui::GUI_DASHBOARD_TRAFFIC.text(l)))
+                .when(stacked, |v| v.child(div().flex_1()))
                 .children(h.network.map(|(rx, tx)| {
                     strong(s).text_sm().child(technical(&format!(
                         "↓ {}/s   ↑ {}/s",
@@ -168,8 +202,8 @@ impl Desktop {
     fn open_item(&self, id: ContainerId, name: &str, slot: usize, cx: &Context<Self>) -> Button {
         Button::new(("dashboard-item", slot))
             .ghost()
-            .rounded(px(8.))
-            .h(px(32.))
+            .rounded(px(controls::CORNER))
+            .h(px(controls::ACTION))
             .px_1()
             .min_w_0()
             .flex_1()
@@ -186,42 +220,6 @@ impl Desktop {
         let l = s.locale;
         let by_memory = self.overview.rank_memory;
         let scope = self.environment.read(cx).settings_key();
-        let mut list = column().gap_2().child(
-            row(l)
-                .justify_between()
-                .flex_wrap()
-                .child(title(s, gui::GUI_DASHBOARD_CONSUMERS, "icons/boxes.svg"))
-                .child(
-                    row(l).gap_1().children(
-                        [
-                            (gui::GUI_OVERVIEW_CPU, gui::GUI_DASHBOARD_SORT_CPU, false),
-                            (
-                                gui::GUI_SYSTEM_MACHINE_MEMORY,
-                                gui::GUI_DASHBOARD_SORT_RAM,
-                                true,
-                            ),
-                        ]
-                        .map(|(k, tip, mem)| {
-                            Button::new(tip.text(l))
-                                .ghost()
-                                .h(px(28.))
-                                .rounded(px(9.))
-                                .px_2()
-                                .label(k.text(l))
-                                .tooltip(tip.text(l))
-                                .text_sm()
-                                .when(by_memory == mem, |v| {
-                                    v.bg(color(s.palette, C::AccentSubtle))
-                                        .text_color(color(s.palette, C::AccentDefault))
-                                })
-                                .on_click(cx.listener(move |d, _, _, cx| {
-                                    d.overview.rank_memory = mem;
-                                    cx.notify();
-                                }))
-                        }),
-                    ),
-                ),
-        );
         let mut entries = self
             .dash_sample()
             .into_iter()
@@ -236,6 +234,58 @@ impl Desktop {
             })
             .collect::<Vec<_>>();
         entries.sort_by(|(a, x), (b, y)| b.total_cmp(a).then_with(|| x.id.cmp(&y.id)));
+        let expanded = self.overview.ranking_open;
+        let mut actions = row(l).gap_1();
+        for (icon, tip, mem) in [
+            ("icons/cpu.svg", gui::GUI_DASHBOARD_SORT_CPU, false),
+            ("icons/memory-stick.svg", gui::GUI_DASHBOARD_SORT_RAM, true),
+        ] {
+            let active = by_memory == mem;
+            let ink = if active {
+                C::AccentDefault
+            } else {
+                C::TextMuted
+            };
+            actions = actions.child(
+                tool(tip.text(l), tip.text(l), icon, color(s.palette, ink))
+                    .when(active, |v| v.bg(color(s.palette, C::AccentSubtle)))
+                    .on_click(cx.listener(move |d, _, _, cx| {
+                        d.overview.rank_memory = mem;
+                        cx.notify();
+                    })),
+            );
+        }
+        if entries.len() > 3 {
+            actions = actions.child(
+                disclosure(
+                    s,
+                    "overview-ranking",
+                    expanded,
+                    gui::GUI_DASHBOARD_MORE,
+                    gui::GUI_DASHBOARD_LESS,
+                )
+                .on_click(cx.listener(|d, _, _, cx| {
+                    d.overview.ranking_open = !d.overview.ranking_open;
+                    cx.notify();
+                })),
+            );
+        }
+        let mut list = column()
+            .gap(px(
+                if workspace::policy(cx).raised_cards && !self.options.overview.compact {
+                    12.
+                } else {
+                    4.
+                },
+            ))
+            .child(
+                row(l)
+                    .justify_between()
+                    .flex_wrap()
+                    .gap_1()
+                    .child(title(s, gui::GUI_DASHBOARD_CONSUMERS, "icons/boxes.svg"))
+                    .child(actions),
+            );
         if entries.is_empty() {
             return list.child(
                 quiet(s).child(
@@ -250,8 +300,6 @@ impl Desktop {
                 ),
             );
         }
-        let expanded = self.overview.ranking_open;
-        let additional = entries.len() > 3;
         for (i, (value, v)) in entries
             .into_iter()
             .take(if expanded { 5 } else { 3 })
@@ -287,11 +335,7 @@ impl Desktop {
             list = list.child(
                 row(l)
                     .w_full()
-                    .h(px(if self.options.overview.compact {
-                        32.
-                    } else {
-                        40.
-                    }))
+                    .h(px(controls::ACTION))
                     .gap_1()
                     .child(self.pin_button(pin_key(&scope, false, v.id.as_str()), i, cx))
                     .child(self.open_item(v.id.clone(), &v.name, i, cx))
@@ -308,23 +352,7 @@ impl Desktop {
                     .child(terminal),
             );
         }
-        list.when(additional, |v| {
-            v.child(
-                row(l).child(
-                    disclosure(
-                        s,
-                        "overview-ranking",
-                        expanded,
-                        gui::GUI_DASHBOARD_MORE,
-                        gui::GUI_DASHBOARD_LESS,
-                    )
-                    .on_click(cx.listener(|d, _, _, cx| {
-                        d.overview.ranking_open = !d.overview.ranking_open;
-                        cx.notify();
-                    })),
-                ),
-            )
-        })
+        list
     }
 
     pub(in crate::desktop) fn dashboard_pins(&self, cx: &Context<Self>) -> Div {
@@ -354,9 +382,13 @@ impl Desktop {
         column()
             .when(self.options.overview.pins[0] != 0, |v| {
                 v.child(
-                    controls::tool(Button::new("clear-pins"))
-                        .label(gui::GUI_DASHBOARD_CLEAR_PINS.text(self.locale))
-                        .on_click(cx.listener(move |d, _, w, cx| d.apply_options(reset, w, cx))),
+                    tool(
+                        "clear-pins",
+                        gui::GUI_DASHBOARD_CLEAR_PINS.text(self.locale),
+                        "icons/star-off.svg",
+                        color(self.palette, C::TextMuted),
+                    )
+                    .on_click(cx.listener(move |d, _, w, cx| d.apply_options(reset, w, cx))),
                 )
             })
             .children(
@@ -380,7 +412,7 @@ impl Desktop {
             )
     }
 
-    pub(super) fn favorites(&self, s: &ScreenContext<'_>, cx: &Context<Self>) -> Div {
+    pub(super) fn favorites(&self, s: &ScreenContext<'_>, shelf: bool, cx: &Context<Self>) -> Div {
         let l = s.locale;
         let scope = self.environment.read(cx).settings_key();
         let policy = workspace::policy(cx);
@@ -408,6 +440,11 @@ impl Desktop {
             .map(|(name, p)| (pin_key(&scope, true, name), name, p))
             .collect::<Vec<_>>();
         projects.sort_by_key(|(key, _, p)| (!pins.contains(key), p.issues == 0, p.running == 0));
+        let mut project_rows = if shelf {
+            row(l).w_full().flex_wrap().gap_4()
+        } else {
+            column().gap(px(if policy.tint_projects { 10. } else { 4. }))
+        };
         for (i, (key, name, p)) in projects
             .into_iter()
             .enumerate()
@@ -421,29 +458,39 @@ impl Desktop {
             } else {
                 C::TextMuted
             };
-            let body = row(l)
-                .w_full()
+            let [tile, ink, wash] = s.palette.project_mark(Some(&name));
+            let mut symbol = icon(
+                s,
+                if p.issues > 0 {
+                    "icons/triangle-alert.svg"
+                } else {
+                    "icons/layers.svg"
+                },
+                token,
+            )
+            .size(px(16.));
+            let mark = if shelf {
+                let background = if p.issues > 0 {
+                    color(s.palette, C::StatusWarningBg)
+                } else {
+                    symbol = symbol.text_color(Hsla::from(ink));
+                    Hsla::from(tile)
+                };
+                div().rounded(px(9.)).bg(background).p_2().child(symbol)
+            } else {
+                div().child(symbol)
+            };
+            let count = row(l)
                 .gap_2()
-                .child(
-                    icon(
-                        s,
-                        if p.issues > 0 {
-                            "icons/triangle-alert.svg"
-                        } else {
-                            "icons/layers.svg"
-                        },
-                        if policy.tint_projects && p.issues == 0 {
-                            C::ChartMemory
-                        } else {
-                            token
-                        },
-                    )
-                    .size(px(16.)),
+                .when(
+                    policy.tint_projects && !self.options.overview.compact,
+                    |v| {
+                        v.child(crate::screens::containers::project_meter(
+                            p.total, p.running, s.palette, cx,
+                        ))
+                    },
                 )
-                .child(
-                    align(div().flex_1().min_w_0().truncate().text_sm(), l).child(technical(&name)),
-                )
-                .when(policy.project_meter, |v| {
+                .when(policy.project_meter && !policy.tint_projects, |v| {
                     v.child(div().w(px(62.)).child(capacity_bar(
                         s,
                         Some(p.running as f64 / p.total as f64),
@@ -454,31 +501,70 @@ impl Desktop {
                 .child(
                     strong(s)
                         .text_sm()
+                        .when(shelf, |v| {
+                            let surface = match token {
+                                C::StatusWarning => C::StatusWarningBg,
+                                C::StatusRunning => C::StatusRunningBg,
+                                _ => C::StatusStoppedBg,
+                            };
+                            v.rounded(px(8.))
+                                .px_2()
+                                .py_1()
+                                .bg(color(s.palette, surface))
+                                .text_color(color(s.palette, token))
+                        })
                         .child(technical(&format!("{}/{}", p.running, p.total))),
                 );
-            list = list.child(
-                row(l)
-                    .gap_1()
-                    .child(self.pin_button(key, i + 10, cx))
-                    .child(
-                        Button::new(("dash-project", i))
-                            .ghost()
-                            .h(px(32.))
-                            .px_1()
-                            .rounded(px(9.))
-                            .flex_1()
-                            .min_w_0()
-                            .tooltip(name.clone())
-                            .accessibility_label(name.clone())
-                            .child(body)
-                            .on_click(cx.listener(move |d, _, w, cx| {
-                                d.navigate(Route::Containers, cx);
-                                d.containers.update(cx, |v, cx| {
-                                    v.project_from_overview(name.clone(), w, cx)
-                                });
-                            })),
-                    ),
+            let mut body = row(l).w_full().gap_2().child(mark).child(
+                align(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .when(shelf, |v| v.font_weight(FontWeight::SEMIBOLD)),
+                    l,
+                )
+                .child(technical(&name)),
             );
+            let footer = if shelf {
+                Some(count.px_1())
+            } else {
+                body = body.child(count);
+                None
+            };
+            let pin = self.pin_button(key, i + 10, cx);
+            let open = Button::new(("dash-project", i))
+                .ghost()
+                .h(px(controls::ACTION))
+                .px_1()
+                .rounded(px(controls::CORNER))
+                .flex_1()
+                .min_w_0()
+                .tooltip(name.clone())
+                .accessibility_label(name.clone())
+                .child(body)
+                .on_click(cx.listener(move |d, _, w, cx| {
+                    d.navigate(Route::Containers, cx);
+                    d.containers
+                        .update(cx, |v, cx| v.project_from_overview(name.clone(), w, cx));
+                }));
+            let line = row(l).gap_1().w_full();
+            let item = if shelf {
+                card(column().min_w(px(260.)).flex_1().p_3().gap_1(), s)
+                    .child(line.child(open).child(pin))
+                    .children(footer)
+            } else {
+                line.when(policy.tint_projects, |v| {
+                    v.rounded(px(controls::CORNER)).bg(Hsla::from(wash)).p_1()
+                })
+                .child(pin)
+                .child(open)
+            };
+            project_rows = project_rows.child(item);
+        }
+        if !index.projects.is_empty() {
+            list = list.child(project_rows);
         }
         let endpoint = self.active_workspace(cx).map(|w| &w.endpoint);
         let recent = self.containers.read(cx).recent_for(endpoint);
@@ -561,7 +647,7 @@ impl Desktop {
             list = list.child(
                 row(l)
                     .gap_2()
-                    .h(px(32.))
+                    .h(px(controls::ACTION))
                     .child(
                         icon(
                             s,

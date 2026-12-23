@@ -17,13 +17,26 @@ These native captures use the same labeled fixture in every workspace. The local
 | Tide | [![Tide · en-light](captures/tide-overview-en-light.jpg)](captures/tide-overview-en-light.jpg) | [![Tide · en-dark](captures/tide-overview-en-dark.jpg)](captures/tide-overview-en-dark.jpg) | [![Tide · ar-light](captures/tide-overview-ar-light.jpg)](captures/tide-overview-ar-light.jpg) | [![Tide · ar-dark](captures/tide-overview-ar-dark.jpg)](captures/tide-overview-ar-dark.jpg) |
 | Lagoon | [![Lagoon · en-light](captures/lagoon-overview-en-light.jpg)](captures/lagoon-overview-en-light.jpg) | [![Lagoon · en-dark](captures/lagoon-overview-en-dark.jpg)](captures/lagoon-overview-en-dark.jpg) | [![Lagoon · ar-light](captures/lagoon-overview-ar-light.jpg)](captures/lagoon-overview-ar-light.jpg) | [![Lagoon · ar-dark](captures/lagoon-overview-ar-dark.jpg)](captures/lagoon-overview-ar-dark.jpg) |
 
-The default view keeps container status, usage, the three busiest workloads, and a short list of projects and pins. Warnings stay actionable above the inventory. **Engine details** reveals capacity, connection information and engine controls. **Other resources** reveals the remaining inventory and filters. **Show more** expands the ranking to five with individual trends.
+The default view follows the same conventions as the container page in each workspace.
 
-Use **Customize** or Settings → Appearance → Overview settings. [The inspector](captures/harbor-overview-settings-en-dark.jpg) opens with section controls. Choose **Show** beside Recent activity or Disk usage to include either section. Existing saved visibility choices still apply. Cancel rolls back the preview. Reset preserves pins, and pinning a new item reveals Projects & pins.
+- **Harbor** groups the busiest containers and project meters beside the two stacked charts.
+- **Studio** puts two graphs side by side in the usage panel. A row of project cards follows the ranking and usage panels. Counts use status colours.
+- **Tide** uses the space under the top navigation for three columns. Project tints and service segments match the container groups.
+- **Lagoon** gives the lifecycle ring and filters their own column when the summary is enabled. The ring counts each container once. Health checks remain independent.
 
-تبدأ الصفحة بحالة الحاويات والاستهلاك وأهم المشاريع. من **تخصيص**، اختار **إظهار** بجوار النشاط الأخير أو استخدام القرص. تقدر تفتح **تفاصيل المحرك** لمعرفة السعة وإدارة الاتصال، أو **موارد أخرى** للوصول للصور والشبكات ووحدات التخزين والمكدسات.
+English places usage on the right and Arabic mirrors the columns. Both keep the newest reading at the chronological end of the graph. A short warning fits beside the engine when space permits. Narrow windows reduce the number of columns.
 
-Compare the [earlier default](https://github.com/nasraldin/marsa/blob/b9589f7779e6bc8813a5f158a2a8857ecb6f1f31/docs/design/v3/README.md) with the [expanded view](captures/studio-overview-expanded-en-dark.jpg). The native scrollbar occupies the existing page inset in both directions. Compare a [narrow window](captures/harbor-overview-min-ar-light.jpg) with [all details open](captures/harbor-overview-expanded-min-ar-light.jpg).
+The first row keeps the total and nonempty lifecycle filters together. Health checks appear separately because a healthy container can also be running. Open the chevron for images, volumes, networks and stacks. Only those shortcuts expand. Each number stays beside its resource. See [Studio](captures/studio-overview-inventory-en-dark.jpg), [Tide](captures/tide-overview-inventory-ar-light.jpg), [Harbor](captures/harbor-overview-inventory-en-light.jpg) and [Lagoon](captures/lagoon-overview-inventory-ar-dark.jpg).
+
+بيظهر إجمالي الحاويات مع الحالات اللي فيها حاويات فعلًا. نتيجة فحص الصحة منفصلة لأن الحاوية ممكن تكون شغالة وسليمة في نفس الوقت. السهم بيظهر الصور ووحدات التخزين والشبكات والمكدسات من غير ما يغيّر صف الحالات.
+
+The three header commands use equal 40 × 40 targets. Hover for their localized names. Sliders open [Overview settings](captures/harbor-overview-settings-en-dark.jpg), the download icon opens Pull image, and the plus opens Create container. The engine and inventory chevrons reveal details in place. Use the chip and memory icons to change the ranking. The chevron beside them increases the list from three to five when more readings are available.
+
+في هاربور، تظهر الحاويات والمشاريع جنب الرسوم. في الاستوديو، تظهر المشاريع في بطاقات تحت القراءات. في تايد، تتوزع البيانات على ثلاثة أعمدة وتظهر المشاريع بألوانها. في لاجون، لحالات الحاويات عمود فيه حلقة وفلاتر. أحدث قراءة بتظهر عند الطرف اليمين للرسم في اللغتين. أيقونة التخصيص بتفتح إعدادات الصفحة، وسهم التنزيل بيفتح سحب صورة، وعلامة الجمع بتفتح إنشاء حاوية. استخدم السهم بجانب المحرك أو الموارد لعرض التفاصيل.
+
+Settings → Appearance → Overview settings also opens the section controls. The eye changes visibility. Recent activity and disk usage are optional. Explicit saved order and visibility choices still apply. Reset restores the recommended layout and preserves pins. Cancel rolls back changes. Pinning a new item reveals Projects & pins.
+
+Compare the [earlier layout](https://github.com/nasraldin/marsa/blob/9494bcff75d3a90337e4ee812948bd375b0d19ea/docs/design/v3/README.md) with the [expanded view](captures/studio-overview-expanded-en-dark.jpg). The native scrollbar occupies the existing page inset in both directions. Compare a [narrow window](captures/harbor-overview-min-ar-light.jpg) with [all details open](captures/harbor-overview-expanded-min-ar-light.jpg).
 
 [Monitoring off](captures/studio-overview-paused-en-light.jpg) keeps inventory and project shortcuts available for a manual refresh. [An inactive engine](captures/tide-overview-stopped-ar-dark.jpg) gives access to environment management and supported lifecycle actions. Opening Overview does not start Docker.
 

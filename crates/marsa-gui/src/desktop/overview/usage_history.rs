@@ -7,8 +7,9 @@ use marsa_ui::{
     ColorToken,
     direction::{LogicalStyle as _, technical_row},
     gpui::{
-        App, Div, InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder, Pixels,
-        StatefulInteractiveElement as _, Styled as _, canvas, div, point, px,
+        App, Bounds, Div, InteractiveElement as _, IntoElement, ParentElement as _, PathBuilder,
+        Pixels, StatefulInteractiveElement as _, Styled as _, canvas, div, fill as quad_fill,
+        point, px, relative, size,
     },
     gpui_component::tooltip::Tooltip,
 };
@@ -173,6 +174,27 @@ impl UsageHistory {
         sparkline(screen, self.values(id, metric), metric.color())
     }
 
+    // Time is technical data in both languages. Anchor the latest sample at
+    // the end of the selected interval, even when only one reading has arrived.
+    fn positions(&self) -> Vec<f32> {
+        let Some(last) = self.times.back() else {
+            return Vec::new();
+        };
+        self.times
+            .iter()
+            .skip(self.skip())
+            .enumerate()
+            .map(|(i, at)| {
+                if self.seconds == 0 {
+                    // The original desktop has a sample-count window.
+                    return (i as f32 / self.times.len().saturating_sub(1).max(1) as f32).min(1.);
+                }
+                let age = last.saturating_duration_since(*at).as_secs_f32();
+                (1. - age / f32::from(self.seconds)).clamp(0., 1.)
+            })
+            .collect()
+    }
+
     /// Thin line chart scaled to host capacity, with per-sample hover tooltips.
     ///
     /// `ceiling` is the absolute Y maximum (host CPUs × 100 for CPU, memory limit
@@ -185,6 +207,16 @@ impl UsageHistory {
         height: f32,
     ) -> impl IntoElement {
         let samples: Vec<_> = self.engine_values(metric).collect();
+        let positions = self.positions();
+        let first = positions.first().copied().unwrap_or(0.);
+        // Split hit regions at the midpoints of real readings. The leading
+        // empty part of an incomplete time window has no fabricated tooltip.
+        let outset = if self.seconds == 0 {
+            0.
+        } else {
+            (first - 1. / f32::from(self.seconds)).max(0.)
+        };
+        let mut from = outset;
         let tips: Vec<_> = samples
             .iter()
             .enumerate()
@@ -194,7 +226,12 @@ impl UsageHistory {
                     (Metric::Memory, Some(value)) => disk_bytes(screen.locale, *value as u64),
                     _ => "—".into(),
                 };
-                (index, label)
+                let to = positions
+                    .get(index + 1)
+                    .map_or(1., |next| (next + positions[index]) * 0.5);
+                let span = (to - from).max(0.);
+                from = to;
+                (index, label, span)
             })
             .collect();
         let peak = samples.iter().copied().flatten().fold(0., f64::max);
@@ -210,7 +247,7 @@ impl UsageHistory {
             Metric::Cpu => 0_u8,
             Metric::Memory => 1,
         };
-        let painted = samples.clone();
+        let painted = samples;
         div()
             .relative()
             .w_full()
@@ -230,44 +267,51 @@ impl UsageHistory {
                         let height = f32::from(bounds.size.height);
                         let mut fill = PathBuilder::fill();
                         let mut stroke = PathBuilder::stroke(px(2.));
-                        let mut started = false;
-                        let mut first = None;
+                        let mut start = None;
                         let mut last = None;
-                        for (index, sample) in painted.iter().enumerate() {
+                        let mut marker = None;
+                        let bottom = bounds.origin.y + bounds.size.height;
+                        for (index, sample) in painted.iter().chain([&None]).enumerate() {
                             let Some(value) = sample.filter(|value| value.is_finite()) else {
-                                started = false;
+                                // Close each observed segment at its own baseline.
+                                if let (Some(a), Some(b)) = (start.take(), last.take()) {
+                                    fill.line_to(point(b, bottom));
+                                    fill.line_to(point(a, bottom));
+                                    fill.close();
+                                }
                                 continue;
                             };
-                            let x = if count == 1 {
-                                bounds.origin.x + bounds.size.width / 2.
-                            } else {
-                                bounds.origin.x + px(width * index as f32 / (count - 1) as f32)
-                            };
+                            let x =
+                                bounds.origin.x + px(4. + (width - 8.).max(0.) * positions[index]);
                             let y = bounds.origin.y
                                 + px(height
                                     * (1. - (value / maximum).clamp(0., 1.) as f32 * 0.82 - 0.08));
-                            if started {
-                                fill.line_to(point(x, y));
-                                stroke.line_to(point(x, y));
+                            let sample = point(x, y);
+                            if start.is_some() {
+                                fill.line_to(sample);
+                                stroke.line_to(sample);
                             } else {
-                                fill.move_to(point(x, y));
-                                stroke.move_to(point(x, y));
-                                started = true;
-                                first = Some(point(x, y));
+                                fill.move_to(sample);
+                                stroke.move_to(sample);
+                                start = Some(x);
                             }
-                            last = Some(point(x, y));
+                            last = Some(x);
+                            if index + 1 == count {
+                                marker = Some(sample);
+                            }
                         }
-                        if let (Some(start), Some(end)) = (first, last) {
-                            let bottom = bounds.origin.y + bounds.size.height;
-                            fill.line_to(point(end.x, bottom));
-                            fill.line_to(point(start.x, bottom));
-                            fill.close();
-                            if let Ok(path) = fill.build() {
-                                window.paint_path(path, color(palette, token).opacity(0.22));
-                            }
+                        if let Ok(path) = fill.build() {
+                            window.paint_path(path, color(palette, token).opacity(0.18));
                         }
                         if let Ok(path) = stroke.build() {
                             window.paint_path(path, color(palette, token));
+                        }
+                        if let Some(p) = marker {
+                            let bounds =
+                                Bounds::new(p - point(px(3.), px(3.)), size(px(6.), px(6.)));
+                            window.paint_quad(
+                                quad_fill(bounds, color(palette, token)).corner_radii(px(3.)),
+                            );
                         }
                     },
                 )
@@ -277,10 +321,13 @@ impl UsageHistory {
                 technical_row()
                     .absolute()
                     .inset_0()
-                    .children(tips.into_iter().map(|(index, tip)| {
+                    .px(px(4.))
+                    .child(div().w(relative(outset)).flex_shrink_0())
+                    .children(tips.into_iter().map(|(index, tip, span)| {
                         div()
                             .id(("overview-history-hover", chart_id as usize * 64 + index))
-                            .flex_1()
+                            .flex_shrink_0()
+                            .w(relative(span))
                             .h_full()
                             .hover(|style| {
                                 style.bg(color(palette, ColorToken::AccentSubtle).opacity(0.55))
@@ -329,6 +376,25 @@ fn sparkline(
 mod tests {
     use super::*;
     use marsa_client::docker::ContainerUtilization;
+
+    #[test]
+    fn history_tracks_elapsed_time_without_stretching_partial_windows() {
+        let mut h = UsageHistory {
+            seconds: 60,
+            ..Default::default()
+        };
+        let start = std::time::Instant::now();
+        h.record_at(None, start);
+        assert_eq!(h.positions(), [1.]);
+        h.record_at(None, start + std::time::Duration::from_secs(3));
+        assert_eq!(h.positions(), [0.95, 1.]);
+        h.record_at(None, start + std::time::Duration::from_secs(15));
+        assert_eq!(h.positions(), [0.75, 0.8, 1.]);
+        h.seconds = 15;
+        assert_eq!(h.positions()[0], 0.);
+        h.record_at(None, start + std::time::Duration::from_secs(31));
+        assert_eq!(h.positions(), [1.]);
+    }
 
     #[test]
     fn sparkline_fits_each_history_length() {

@@ -166,6 +166,10 @@ pub(crate) async fn capture(
                 "studio-overview-min",
                 "tide-overview-min",
                 "lagoon-overview-min",
+                "harbor-overview-inventory",
+                "studio-overview-inventory",
+                "tide-overview-inventory",
+                "lagoon-overview-inventory",
                 "harbor-overview-settings",
                 "studio-overview-paused",
                 "studio-overview-expanded",
@@ -586,9 +590,10 @@ pub(crate) async fn capture(
                             shell.apply_options(o, window, cx);
                             if case.contains("-overview") {
                                 shell.review_overview(cx);
+                                shell.overview.resources_open =
+                                    case.ends_with("-inventory") || case.contains("-expanded");
                                 if case.contains("-expanded") {
                                     shell.overview.details_open = true;
-                                    shell.overview.resources_open = true;
                                     shell.overview.ranking_open = true;
                                 }
                                 if case.ends_with("-settings") {
@@ -814,6 +819,38 @@ pub(crate) async fn capture(
                         assert_eq!(shell.locale, locale);
                     }
                     let pixels = window.render_snapshot().map_err(|e| e.to_string())?;
+                    // Sample the four edges of each command face. A compact
+                    // icon or translated name must not change the hit region.
+                    let center_y = match case.as_str() {
+                        "studio-overview" => Some(96.),
+                        "harbor-overview" => Some(98.),
+                        "lagoon-overview" => Some(122.),
+                        "tide-overview" => Some(146.),
+                        _ => None,
+                    };
+                    if let Some(y) = center_y.filter(|_| PREVIEW) {
+                        let scale = pixels.width() as f32 / width;
+                        let at = |end: f32, y: f32| {
+                            let x = (end * scale) as u32;
+                            let x = if locale == Locale::Arabic {
+                                x
+                            } else {
+                                pixels.width() - 1 - x
+                            };
+                            pixels.get_pixel(x, (y * scale) as u32)
+                        };
+                        let surface = at(24., y);
+                        for center in [52_f32, 100., 148.] {
+                            for (dx, dy) in [(1_f32, 0_f32), (-1., 0.), (0., 1.), (0., -1.)] {
+                                let edge = |r: f32| at(center + dx * r, y + dy * r);
+                                if edge(19.) == surface || edge(21.) != surface {
+                                    return Err(format!(
+                                        "{case}-{name}: inconsistent command size at {center}"
+                                    ));
+                                }
+                            }
+                        }
+                    }
                     // The native thumb must occupy the 16 px track inside the
                     // logical page inset at both regular and minimum widths.
                     if PREVIEW && case.contains("-overview-expanded") {
@@ -1248,9 +1285,9 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
     let y = if style.horizontal { 86. } else { 36. };
     let end = f32::from(window.viewport_size().width) - 24.;
     let position = match case {
-        "overview-ranking" => logical(898., 544.),
-        "overview-resources" => logical(end - 58., 294.),
-        "overview-details" => logical(end - 58., 164.),
+        "overview-ranking" => logical(805., 312.),
+        "overview-resources" => logical(end - 28., 238.),
+        "overview-details" => logical(end - 44., 168.),
         "route-hover" => logical(274., 33.),
         "first-route" => logical(249., 33.),
         "inventory-route" => logical(365., 33.),

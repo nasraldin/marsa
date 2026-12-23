@@ -4,6 +4,7 @@ use super::*;
 use crate::screens::workspace::{
     self,
     controls::{self, ActionIcon},
+    layouts::OverviewFlow,
 };
 use ColorToken as C;
 use marsa_ui::{
@@ -17,6 +18,7 @@ use marsa_ui::{
 use std::hash::{Hash, Hasher};
 
 mod activity;
+mod inventory;
 mod resources;
 pub(super) use activity::Activity;
 
@@ -112,6 +114,15 @@ fn title(s: &ScreenContext<'_>, key: TextKey, path: &'static str) -> Div {
 fn column() -> Div {
     div().flex().flex_col().min_w_0().gap_2()
 }
+fn card(v: Div, s: &ScreenContext<'_>) -> Div {
+    let card = v.bg(color(s.palette, C::Workspace)).rounded(px(16.));
+    if s.palette.is_dark() {
+        card.border_1()
+            .border_color(color(s.palette, C::WorkspaceRule))
+    } else {
+        card.shadow_sm()
+    }
+}
 fn strong(s: &ScreenContext<'_>) -> Div {
     div()
         .font_weight(FontWeight::SEMIBOLD)
@@ -123,15 +134,10 @@ fn tool(
     path: &'static str,
     ink: Hsla,
 ) -> Button {
-    Button::new(id)
-        .ghost()
-        .rounded(px(10.))
-        .size(px(32.))
-        .p_0()
-        .tooltip(label)
-        .accessibility_label(label)
-        .child(svg().path(path).size(px(17.)).text_color(ink))
+    controls::icon_action(Button::new(id).ghost(), label)
+        .child(svg().path(path).size(px(18.)).text_color(ink))
 }
+
 fn disclosure(
     s: &ScreenContext<'_>,
     id: &'static str,
@@ -139,21 +145,16 @@ fn disclosure(
     show: TextKey,
     hide: TextKey,
 ) -> Button {
-    let label = if open { hide } else { show }.text(s.locale);
-    Button::new(id)
-        .ghost()
-        .rounded(px(10.))
-        .h(px(32.))
-        .px_2()
-        .text_sm()
-        .text_color(color(s.palette, C::TextMuted))
-        .accessibility_label(label)
-        .label(label)
-        .child(if open {
-            IconName::ChevronUp
+    tool(
+        id,
+        if open { hide } else { show }.text(s.locale),
+        if open {
+            "icons/chevron-up.svg"
         } else {
-            IconName::ChevronDown
-        })
+            "icons/chevron-down.svg"
+        },
+        color(s.palette, C::TextMuted),
+    )
 }
 
 fn link(
@@ -163,16 +164,73 @@ fn link(
     key: TextKey,
     cx: &Context<Desktop>,
 ) -> Button {
-    let label = key.text(s.locale);
-    Button::new(id)
-        .ghost()
-        .rounded(px(9.))
-        .h(px(30.))
-        .px_2()
-        .label(label)
-        .text_sm()
-        .text_color(color(s.palette, C::AccentDefault))
+    let (icon, label) = if route == Route::Disk {
+        (ActionIcon::Clean, key.text(s.locale).to_owned())
+    } else {
+        (
+            ActionIcon::Next,
+            format!("{} · {}", key.text(s.locale), route.name(s.locale)),
+        )
+    };
+    controls::icon_action(icon.button(id).ghost(), label)
         .on_click(cx.listener(move |d, _, _, cx| d.navigate(route, cx)))
+}
+
+/// Only group adjacent flexible sections. Keep the user's explicit order and
+/// widths authoritative, including a full-width chart or hidden list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Group {
+    Single(u8),
+    Pair(u8, u8),
+    ListsAndCharts,
+    InventoryRail,
+    ProjectShelf,
+    ThreeColumns,
+}
+
+fn groups(
+    o: marsa_ui::preferences::OverviewPreferences,
+    flow: OverviewFlow,
+    width: f32,
+    large: bool,
+) -> impl Iterator<Item = Group> {
+    let split = width >= if large { 940. } else { 760. };
+    let triple = !large && width >= 1120.;
+    let mut order = o.order;
+    let mut count = 0;
+    for id in o.order {
+        if o.hidden & (1 << id) == 0 && (o.monitoring || matches!(id, 0 | 3)) {
+            order[count] = id;
+            count += 1;
+        }
+    }
+    let mut i = 0;
+    std::iter::from_fn(move || {
+        let remaining = &order[i..count];
+        let flex = |n: u8| split && o.wide & (1 << n) == 0;
+        let (group, step) = match remaining {
+            [0, 2, 3, 1, ..]
+                if triple && flow == OverviewFlow::InventoryRail && (0..4).all(flex) =>
+            {
+                (Group::InventoryRail, 4)
+            }
+            // Keep the inventory together above a complete workload group.
+            [0, 2, 3, 1, ..] | [0, 2, 1, ..] => (Group::Single(0), 1),
+            [2, 3, 1, ..] if flex(2) && flex(3) && flex(1) => {
+                let group = match flow {
+                    OverviewFlow::ProjectShelf if !large => Group::ProjectShelf,
+                    OverviewFlow::ThreeColumns if triple => Group::ThreeColumns,
+                    _ => Group::ListsAndCharts,
+                };
+                (group, 3)
+            }
+            [a, b, ..] if flex(*a) && flex(*b) => (Group::Pair(*a, *b), 2),
+            [a, ..] => (Group::Single(*a), 1),
+            [] => return None,
+        };
+        i += step;
+        Some(group)
+    })
 }
 
 impl Desktop {
@@ -192,7 +250,6 @@ impl Desktop {
     pub(in crate::desktop) fn overview_actions(
         &self,
         s: &ScreenContext<'_>,
-        window: &Window,
         cx: &Context<Self>,
     ) -> Div {
         let l = s.locale;
@@ -200,32 +257,24 @@ impl Desktop {
             self.context_engine(cx),
             Some(EngineState::Ready | EngineState::Idle)
         );
-        let wide = self.dashboard_width(window, cx) > 730.
-            && self.display.ui_font_size == marsa_ui::preferences::UiFontSize::Default;
-        let labels = |b: Button, k: TextKey| {
-            b.accessibility_label(k.text(l))
-                .tooltip(k.text(l))
-                .when(wide, |b| b.label(k.text(l)))
-                .when(!wide, |b| b.size(px(38.)).p_0())
-        };
         row(l)
             .gap_2()
             .child(
-                controls::tool(controls::with_icon(
-                    Button::new("customize-dashboard"),
-                    "icons/sliders-horizontal.svg",
-                ))
-                .accessibility_label(gui::GUI_DASHBOARD_CUSTOMIZE.text(l))
-                .tooltip(gui::GUI_DASHBOARD_CUSTOMIZE.text(l))
-                .when(wide, |b| b.label(gui::GUI_DASHBOARD_EDIT.text(l)))
-                .when(!wide, |b| b.size(px(38.)).p_0())
+                controls::icon_action(
+                    controls::with_icon(
+                        Button::new("customize-dashboard"),
+                        "icons/sliders-horizontal.svg",
+                    )
+                    .secondary(),
+                    gui::GUI_DASHBOARD_CUSTOMIZE.text(l),
+                )
                 .on_click(cx.listener(|d, _, w, cx| d.edit_overview(w, cx))),
             )
             .when(ready, |bar| {
                 bar.child(
-                    labels(
-                        controls::secondary(ActionIcon::Download.button("dashboard-pull")),
-                        gui::GUI_DESKTOP_PULL_IMAGE,
+                    controls::icon_action(
+                        ActionIcon::Download.button("dashboard-pull").secondary(),
+                        gui::GUI_DESKTOP_PULL_IMAGE.text(l),
                     )
                     .on_click(cx.listener(|d, _, w, cx| {
                         let Some(service) = d.services.clone() else {
@@ -244,9 +293,9 @@ impl Desktop {
                     })),
                 )
                 .child(
-                    labels(
-                        controls::primary(ActionIcon::Add.button("dashboard-create")),
-                        gui::GUI_DESKTOP_CREATE_CONTAINER,
+                    controls::icon_action(
+                        ActionIcon::Add.button("dashboard-create").primary(),
+                        gui::GUI_DESKTOP_CREATE_CONTAINER.text(l),
                     )
                     .on_click(cx.listener(|d, _, w, cx| {
                         d.navigate(Route::Containers, cx);
@@ -269,7 +318,6 @@ impl Desktop {
         let policy = workspace::policy(cx);
         let width = self.dashboard_width(window, cx);
         let large = self.display.ui_font_size != marsa_ui::preferences::UiFontSize::Default;
-        let split = width >= if large { 940. } else { 760. };
         let pad = if o.compact {
             10.
         } else if policy.dense_header {
@@ -277,13 +325,20 @@ impl Desktop {
         } else {
             16.
         };
+        // A short warning belongs with its engine. Keep a full row for
+        // multiple problems, larger type or a narrow body.
+        let (inline, below) = match self.attention(s, cx) {
+            Some((n, issues)) if !large && n <= 2 && width >= 1_000. => (Some(issues), None),
+            Some((_, issues)) => (None, Some(issues)),
+            None => (None, None),
+        };
         let mut body = column()
             .w_full()
             .flex_shrink_0()
             .gap(px(if o.compact { 12. } else { 20. }))
             .pb_4()
-            .child(self.environment_strip(s, identity, cx))
-            .children(self.attention(s, cx));
+            .child(self.environment_strip(s, identity, inline, cx))
+            .children(below);
         if self.overview.stale {
             body = body.child(
                 quiet(s)
@@ -291,57 +346,59 @@ impl Desktop {
                     .child(gui::GUI_DASHBOARD_STALE.text(l)),
             );
         }
-        let mut visible = o
-            .order
-            .into_iter()
-            .filter(|n| o.hidden & (1 << n) == 0 && (o.monitoring || matches!(n, 0 | 3)))
-            .peekable();
-        while let Some(n) = visible.next() {
-            let pair = split
-                && o.wide & (1 << n) == 0
-                && visible.peek().is_some_and(|m| o.wide & (1 << m) == 0);
-            let pane = |id: u8, cx: &Context<Self>| {
+        let gap = px(if o.compact { 16. } else { 24. });
+        for group in groups(o, policy.overview, width, large) {
+            let shelf = group == Group::ProjectShelf;
+            let pane = |id: u8| {
                 let inner = match id {
-                    0 => self.inventory(s, cx),
-                    1 => self.workload(s, cx),
+                    0 => self.inventory(s, group, large, cx),
+                    1 => self.workload(s, group, cx),
                     2 => self.consumers(s, cx),
-                    3 => self.favorites(s, cx),
+                    3 => self.favorites(s, shelf, cx),
                     4 => self.activity(s, cx),
                     _ => self.storage(s, cx),
                 };
-                let tinted = if policy.status_chip {
-                    id == 1 || (pair && id == 3)
-                } else if policy.tint_projects {
-                    id == 1 || id == 5
-                } else if policy.summary {
-                    id == 1 || id == 2
-                } else {
-                    id == 1
-                };
+                let raised = policy.raised_cards && matches!(id, 1 | 2);
+                let tinted = !raised && (id == 1 || (policy.tint_projects && id == 5));
                 column()
-                    .flex_1()
+                    .flex_shrink_0()
+                    .when(raised, |v| card(v, s).p(px(pad)))
                     .when(tinted, |v| {
                         v.bg(color(s.palette, C::WorkspaceRail))
                             .rounded(px(16.))
                             .p(px(pad))
                     })
-                    .when(!tinted && id != 0, |v| {
+                    .when(!raised && !tinted && id != 0 && !shelf, |v| {
                         v.border_t_1()
                             .border_color(color(s.palette, C::WorkspaceRule))
                             .pt(px(pad))
                     })
                     .child(inner)
             };
-            let mut line = row(l)
-                .items_stretch()
-                .gap(px(if o.compact { 16. } else { 24. }))
-                .w_full()
-                .flex_shrink_0()
-                .child(pane(n, cx));
-            if pair && let Some(m) = visible.next() {
-                line = line.child(pane(m, cx));
-            }
-            body = body.child(line);
+            let pair = || row(l).items_start().gap(gap).w_full().flex_shrink_0();
+            let lists = || column().flex_1().gap(gap).child(pane(2)).child(pane(3));
+            body = body.child(match group {
+                Group::Single(id) => pane(id).w_full(),
+                Group::Pair(a, b) => pair().child(pane(a).flex_1()).child(pane(b).flex_1()),
+                Group::ListsAndCharts => pair().child(lists()).child(pane(1).flex_1()),
+                Group::InventoryRail => pair()
+                    .child(pane(0).w(px(230.)))
+                    .child(lists())
+                    .child(pane(1).flex_1()),
+                Group::ProjectShelf => column()
+                    .gap(gap)
+                    .child(
+                        pair()
+                            .items_stretch()
+                            .child(pane(2).flex_1())
+                            .child(pane(1).flex_1()),
+                    )
+                    .child(pane(3)),
+                Group::ThreeColumns => pair()
+                    .child(pane(2).flex_1())
+                    .child(pane(3).flex_1())
+                    .child(pane(1).flex_1()),
+            });
         }
         body
     }
@@ -350,6 +407,7 @@ impl Desktop {
         &self,
         s: &ScreenContext<'_>,
         identity: Identity<'_>,
+        inline: Option<Div>,
         cx: &Context<Self>,
     ) -> Div {
         let l = s.locale;
@@ -482,6 +540,7 @@ impl Desktop {
                     .child(icon(s, environment_icon_path(glyph), C::AccentDefault).size(px(24.))),
             )
             .child(info)
+            .children(inline)
             .child(toggle);
         column()
             .when(policy.status_chip || policy.tint_projects, |v| {
@@ -519,7 +578,7 @@ impl Desktop {
             .children(lima_feedback)
     }
 
-    fn attention(&self, s: &ScreenContext<'_>, cx: &Context<Self>) -> Option<Div> {
+    fn attention(&self, s: &ScreenContext<'_>, cx: &Context<Self>) -> Option<(usize, Div)> {
         let l = s.locale;
         let mut items = Vec::new();
         let overview = &self.overview;
@@ -591,152 +650,92 @@ impl Desktop {
             ),
         ] {
             if show {
-                items.push(link(s, key.text(l), route, key, cx));
+                items.push(
+                    Button::new(key.text(l))
+                        .label(key.text(l))
+                        .on_click(cx.listener(move |d, _, _, cx| d.navigate(route, cx))),
+                );
             }
         }
         if items.is_empty() {
             return None;
         }
-        Some(
+        Some((
+            items.len(),
             row(l)
                 .flex_wrap()
                 .gap_2()
-                .rounded(px(13.))
+                .rounded(px(controls::CORNER))
                 .bg(color(s.palette, C::StatusWarningBg))
                 .px_3()
                 .py_1()
                 .child(icon(s, "icons/triangle-alert.svg", C::StatusWarning))
                 .child(heading(s, gui::GUI_DASHBOARD_ATTENTION.text(l)))
                 .children(items.into_iter().map(|b| {
-                    b.ghost()
-                        .rounded(px(9.))
+                    controls::tool(b)
+                        .h(px(controls::ACTION))
                         .text_sm()
                         .text_color(color(s.palette, C::StatusWarning))
                 })),
-        )
+        ))
     }
+}
 
-    fn inventory(&self, s: &ScreenContext<'_>, cx: &Context<Self>) -> Div {
-        let l = s.locale;
-        let Some(data) = self.overview.sample.as_ref() else {
-            return column().child(quiet(s).child(gui::GUI_OVERVIEW_MEASURING.text(l)));
-        };
-        let expanded = self.overview.resources_open;
-        let mut states = row(l).flex_wrap().gap_x_2().gap_y_1().child(
-            Button::new("dashboard-containers")
-                .ghost()
-                .rounded(px(10.))
-                .h(px(36.))
-                .px_2()
-                .child(
-                    row(l)
-                        .gap_2()
-                        .child(icon(s, Route::Containers.icon(), C::AccentDefault))
-                        .child(heading(s, Route::Containers.name(l)))
-                        .child(strong(s).child(number(data.containers.as_ref().map(|c| c.total)))),
-                )
-                .accessibility_label(Route::Containers.name(l))
-                .on_click(
-                    cx.listener(|d, _, w, cx| d.open_container_filter(StatusFilter::All, w, cx)),
-                ),
-        );
-        if let Some(c) = &data.containers {
-            for (i, (f, n)) in [
-                (StatusFilter::Running, c.running),
-                (StatusFilter::Stopped, c.stopped),
-                (StatusFilter::Paused, c.paused),
-                (StatusFilter::Restarting, c.restarting),
-                (StatusFilter::Healthy, c.healthy),
-                (StatusFilter::Unhealthy, c.unhealthy),
-                (StatusFilter::HealthStarting, c.health_starting),
-                (StatusFilter::Other, c.other),
-                (StatusFilter::Updates, c.updates),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                // Warnings already have a dedicated action above the inventory.
-                if (!expanded
-                    && (n == 0 || matches!(f, StatusFilter::Restarting | StatusFilter::Unhealthy)))
-                    || (expanded && i >= 6 && n == 0 && !(i == 8 && data.updates_checked))
-                {
-                    continue;
-                }
-                let (path, token) = f.icon();
-                let ink = if n == 0 { C::TextMuted } else { token };
-                states = states.child(
-                    Button::new(("dash-filter", i))
-                        .ghost()
-                        .rounded(px(9.))
-                        .h(px(32.))
-                        .px_2()
-                        .accessibility_label(format!("{} {n}", f.label(l)))
-                        .child(
-                            row(l)
-                                .gap_2()
-                                .child(icon(s, path, ink).size(px(15.)))
-                                .child(quiet(s).text_sm().child(f.label(l)))
-                                .child(strong(s).text_sm().child(n.to_string())),
-                        )
-                        .on_click(
-                            cx.listener(move |d, _, w, cx| d.open_container_filter(f, w, cx)),
-                        ),
-                );
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn workspaces_choose_distinct_groups_without_duplicating_sections() {
+        use marsa_ui::preferences::{WorkspaceDesign as Id, WorkspacePreferences};
+        let mut prefs = WorkspacePreferences::default();
+        for (design, group) in [
+            (Id::Lagoon, Group::InventoryRail),
+            (Id::Studio, Group::ProjectShelf),
+            (Id::Harbor, Group::ListsAndCharts),
+            (Id::Tide, Group::ThreeColumns),
+        ] {
+            prefs.select(design);
+            let flow = workspace::layouts::layout(design).resolve(&prefs).overview;
+            let o = prefs.overview;
+            let plan = |o, width, large| groups(o, flow, width, large).collect::<Vec<_>>();
+            if group == Group::InventoryRail {
+                assert_eq!(plan(o, 1200., false), [group]);
+            } else {
+                assert_eq!(plan(o, 1200., false), [Group::Single(0), group]);
             }
-        }
-        let toggle = disclosure(
-            s,
-            "overview-resources",
-            expanded,
-            gui::GUI_DASHBOARD_RESOURCES,
-            gui::GUI_DASHBOARD_HIDE_RESOURCES,
-        )
-        .on_click(cx.listener(|d, _, _, cx| {
-            d.overview.resources_open = !d.overview.resources_open;
-            cx.notify();
-        }));
-        let inventory = column().gap_2().child(
-            row(l)
-                .w_full()
-                .justify_between()
-                .flex_wrap()
-                .gap_2()
-                .child(states.min_w_0())
-                .child(toggle),
-        );
-        if !expanded {
-            return inventory;
-        }
-        let mut stats = row(l).w_full().flex_wrap().gap_2();
-        for (i, (route, count)) in [
-            (Route::Images, data.images),
-            (Route::Volumes, data.volumes),
-            (Route::Networks, data.networks),
-            (Route::Compose, data.stacks),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            stats = stats.child(
-                Button::new(("dashboard-inventory", i))
-                    .ghost()
-                    .flex_1()
-                    .min_w(px(140.))
-                    .rounded(px(10.))
-                    .h(px(36.))
-                    .px_2()
-                    .accessibility_label(route.name(l))
-                    .child(
-                        row(l)
-                            .w_full()
-                            .gap_2()
-                            .child(icon(s, route.icon(), C::TextMuted))
-                            .child(div().flex_1().text_sm().child(route.name(l)))
-                            .child(strong(s).child(number(count))),
-                    )
-                    .on_click(cx.listener(move |d, _, _, cx| d.navigate(route, cx))),
+            let narrow = if group == Group::ProjectShelf {
+                Group::ProjectShelf
+            } else {
+                Group::ListsAndCharts
+            };
+            assert_eq!(plan(o, 800., false), [Group::Single(0), narrow]);
+            assert_eq!(plan(o, 800., true), [0, 2, 3, 1].map(Group::Single));
+            let mut wide = o;
+            wide.wide = 1 << 1;
+            assert_eq!(
+                plan(wide, 1200., false),
+                [Group::Single(0), Group::Pair(2, 3), Group::Single(1)]
             );
         }
-        inventory.child(stats)
+    }
+
+    #[test]
+    fn dashboard_groups_follow_visibility_width_and_user_order() {
+        let mut o = marsa_ui::preferences::OverviewPreferences::default();
+        let rows = |o| groups(o, OverviewFlow::ListsBesideUsage, 1200., false).collect::<Vec<_>>();
+        assert_eq!(rows(o), [Group::Single(0), Group::ListsAndCharts]);
+        assert_eq!(
+            groups(o, OverviewFlow::ListsBesideUsage, 640., false).collect::<Vec<_>>(),
+            [0, 2, 3, 1].map(Group::Single)
+        );
+        o.hidden |= 1 << 3;
+        assert_eq!(rows(o), [Group::Single(0), Group::Pair(2, 1)]);
+        o.wide |= 1;
+        o.order.swap(1, 3);
+        assert_eq!(rows(o), [Group::Single(0), Group::Pair(1, 2)]);
+        o.wide |= 1 << 1;
+        assert_eq!(rows(o), [0, 1, 2].map(Group::Single));
+        o.monitoring = false;
+        assert_eq!(rows(o), [Group::Single(0)]);
     }
 }

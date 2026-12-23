@@ -782,7 +782,7 @@ impl Render for Desktop {
                 route.name(self.locale)
             };
             let actions = if route == Route::Overview {
-                self.overview_actions(&screen, window, cx)
+                self.overview_actions(&screen, cx)
             } else {
                 div()
             };

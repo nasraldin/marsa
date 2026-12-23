@@ -27,8 +27,20 @@ pub(crate) enum Navigation {
     Integrated,
 }
 
+/// The preferred relationship between shared Overview sections. Narrow
+/// windows, hidden sections and user-defined widths can change the fit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum OverviewFlow {
+    #[default]
+    ListsBesideUsage,
+    InventoryRail,
+    ProjectShelf,
+    ThreeColumns,
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct PagePolicy {
+    pub overview: OverviewFlow,
     pub summary: bool,
     pub tabs: bool,
     pub dense_header: bool,
@@ -77,6 +89,7 @@ impl Layout {
             gradient_angle: 164.,
             navigation: Navigation::Header,
             page: PagePolicy {
+                overview: OverviewFlow::ListsBesideUsage,
                 summary: false,
                 tabs: false,
                 dense_header: false,
@@ -89,8 +102,13 @@ impl Layout {
     }
 
     pub fn resolve(&self, options: &WorkspacePreferences) -> PagePolicy {
+        let summary = self.summary && options.summary();
         PagePolicy {
-            summary: self.summary && options.summary(),
+            summary,
+            overview: match self.page.overview {
+                OverviewFlow::InventoryRail if !summary => OverviewFlow::ListsBesideUsage,
+                flow => flow,
+            },
             tabs: self.tabs,
             ..self.page
         }
@@ -105,13 +123,15 @@ impl Layout {
     }
 }
 
-const LAGOON: Layout = Layout {
-    summary: true,
-    ..Layout::new(
+const LAGOON: Layout = {
+    let mut style = Layout::new(
         Id::Lagoon,
         gui::GUI_WORKSPACE_LAGOON,
         gui::GUI_STYLE_LAGOON_DESCRIPTION,
-    )
+    );
+    style.summary = true;
+    style.page.overview = OverviewFlow::InventoryRail;
+    style
 };
 
 const STUDIO: Layout = {
@@ -125,6 +145,7 @@ const STUDIO: Layout = {
     // Keep all ten sample services visible at 1440 × 900 with the inset sheet.
     style.page.dense_header = true;
     style.page.raised_cards = true;
+    style.page.overview = OverviewFlow::ProjectShelf;
     style.page.status_chip = true;
     style
 };
@@ -140,6 +161,7 @@ const TIDE: Layout = {
     style.wave = true;
     style.page.dense_header = true;
     style.page.tint_projects = true;
+    style.page.overview = OverviewFlow::ThreeColumns;
     style.page.project_meter = true;
     style
 };
@@ -262,6 +284,10 @@ mod tests {
         options.set_collapsed(true);
         options.select(Id::Lagoon);
         options.set_summary(false);
+        assert_eq!(
+            LAGOON.resolve(&options).overview,
+            OverviewFlow::ListsBesideUsage
+        );
         options.select(sample.id);
         assert!(options.collapsed);
         let stored = options.encode().unwrap();

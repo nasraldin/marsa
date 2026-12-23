@@ -460,8 +460,19 @@ impl Desktop {
                     ),
             )
             .child(
-                self.option_button(gui::GUI_STYLE_RESET_ALL, reset, cx)
-                    .text_color(color(p, ColorToken::TextMuted)),
+                if edit.show_overview {
+                    controls::icon_action(
+                        controls::with_icon(
+                            self.option_control(gui::GUI_STYLE_RESET_ALL, None, reset, cx)
+                                .ghost(),
+                            "icons/rotate-ccw.svg",
+                        ),
+                        gui::GUI_STYLE_RESET_ALL.text(l),
+                    )
+                } else {
+                    self.option_button(gui::GUI_STYLE_RESET_ALL, reset, cx)
+                }
+                .text_color(color(p, ColorToken::TextMuted)),
             );
         let tabs = row(l).w_full().flex_shrink_0().children(
             [
@@ -618,7 +629,7 @@ impl Desktop {
                         gui::GUI_DASHBOARD_HIDE
                     },
                     if hidden {
-                        "icons/plus.svg"
+                        "icons/eye-off.svg"
                     } else {
                         "icons/eye.svg"
                     },
@@ -648,6 +659,8 @@ impl Desktop {
             .enumerate()
             {
                 if hidden && j != 0 {
+                    // Keep the visibility toggle in the same column as its peers.
+                    line = line.child(div().w(px(controls::ACTION)).flex_shrink_0());
                     continue;
                 }
                 let mut next = o;
@@ -659,20 +672,13 @@ impl Desktop {
                     _ => {}
                 }
                 let tip = key.text(l);
-                line = line.child(
-                    Button::new(("widget", usize::from(n) * 4 + j))
-                        .ghost()
-                        .rounded(px(10.))
-                        .when(!hidden, |b| b.size(px(32.)).p_0())
-                        .when(hidden, |b| {
-                            b.h(px(32.))
-                                .px_2()
-                                .label(gui::GUI_DASHBOARD_ENABLE.text(l))
-                                .text_sm()
-                        })
+                line =
+                    line.child(
+                        controls::icon_action(
+                            Button::new(("widget", usize::from(n) * 4 + j)).ghost(),
+                            format!("{tip} · {name}"),
+                        )
                         .disabled(disabled || self.editor_saving())
-                        .accessibility_label(format!("{tip} · {name}"))
-                        .tooltip(tip)
                         .child(svg().path(path).size(px(16.)).text_color(color(
                             p,
                             if j == 1 && wide || j == 0 && !hidden {
@@ -681,10 +687,10 @@ impl Desktop {
                                 ColorToken::TextMuted
                             },
                         )))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.apply_options(next, window, cx)
-                        })),
-                );
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| this.apply_options(next, window, cx),
+                        )),
+                    );
             }
             list = list.child(line);
         }

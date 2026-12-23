@@ -98,6 +98,26 @@ pub(crate) fn with_icon(button: Button, path: &'static str) -> Button {
     }
 }
 
+/// A single hit region for commands, independent of the glyph, direction,
+/// density and button variant. Keep the name available on hover and to AX.
+pub(crate) fn icon_action(
+    button: Button,
+    label: impl Into<marsa_ui::gpui::SharedString>,
+) -> Button {
+    let label = label.into();
+    square(button)
+        .accessibility_label(label.clone())
+        .tooltip(label)
+}
+
+pub(crate) fn square(button: Button) -> Button {
+    button
+        .size(px(ACTION))
+        .flex_shrink_0()
+        .p_0()
+        .rounded(px(CORNER))
+}
+
 pub(crate) fn action(button: Button) -> Button {
     button
         .h(px(ACTION))
