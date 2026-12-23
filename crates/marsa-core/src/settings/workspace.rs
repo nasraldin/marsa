@@ -233,6 +233,24 @@ impl WorkspacePreferences {
             .unwrap_or(design.recommends_icons());
     }
 
+    /// Transfer explicit choices on a registered rename. A customization already
+    /// stored for the destination takes precedence. Keep the old ID for rollback.
+    pub fn replace_design(&mut self, replacement: WorkspaceDesign) {
+        let old = self.active().copied();
+        let icons = old.and_then(|e| e.icons).or_else(|| {
+            (self.collapsed != self.design.recommends_icons()).then_some(self.collapsed)
+        });
+        self.select(replacement);
+        if self.active().is_none() {
+            if let Some(value) = icons {
+                self.set_collapsed(value);
+            }
+            if let Some(value) = old.and_then(|e| e.summary) {
+                self.set_summary(value);
+            }
+        }
+    }
+
     /// Record a deliberate change to labels. Temporary fitting never calls this.
     pub fn set_collapsed(&mut self, icons: bool) {
         self.collapsed = icons;
@@ -344,6 +362,30 @@ impl WorkspacePreferences {
         Some(result)
     }
 
+    /// Best-effort import after strict decoding failed. Only accept known
+    /// versions. Validate each top-level value independently with the same
+    /// decoder and discard malformed sections without applying unknown keys.
+    pub fn recover(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() > Self::MAX_BYTES {
+            return None;
+        }
+        let mut fields: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_slice(bytes).ok()?;
+        let version = fields.remove("version").unwrap_or(0.into());
+        if !matches!(version.as_u64(), Some(0 | 1 | 3)) {
+            return None;
+        }
+        fields.retain(|key, value| {
+            let single = serde_json::json!({"version":version, (key): value});
+            Self::decode(single.to_string().as_bytes()).is_some()
+        });
+        if !fields.contains_key("design") {
+            fields.remove("collapsed");
+        }
+        fields.insert("version".into(), version);
+        Self::decode(&serde_json::to_vec(&fields).ok()?)
+    }
+
     /// Serialize only validated settings.
     pub fn encode(&self) -> Result<Vec<u8>, serde_json::Error> {
         serde_json::to_vec(self)
@@ -439,6 +481,39 @@ mod tests {
             assert_eq!(migrated.containers.cards, cards);
             assert!(!migrated.containers.flat);
         }
+    }
+
+    #[test]
+    fn salvage_only_independent_known_fields_and_bound_every_slot() {
+        let mut options = WorkspacePreferences::recover(
+            br#"{"version":3,"design":"../","theme":"dark","accent":"ocean","containers":{"cards":true},"custom_accent":[255,999,0],"collapsed":true}"#,
+        ).unwrap();
+        assert_eq!(options.design, WorkspaceDesign::Harbor);
+        assert!(options.containers.cards && !options.collapsed);
+        assert_eq!(
+            (options.theme, options.accent),
+            (Theme::Dark, AccentColor::Ocean)
+        );
+        assert_eq!(options.custom_accent, None);
+        for invalid in [
+            br#"{"version":4,"compact":true}"#.as_slice(),
+            b"{",
+            &[0; 4097],
+        ] {
+            assert!(WorkspacePreferences::recover(invalid).is_none());
+        }
+        for i in 0..8 {
+            options.select(WorkspaceDesign::Named(
+                format!("name-{i:019}").try_into().unwrap(),
+            ));
+            options.set_summary(false);
+            options.set_collapsed(false);
+        }
+        options.custom_accent = Some([255; 3]);
+        options.background = Some([255; 3]);
+        let encoded = options.encode().unwrap();
+        assert!(encoded.len() < WorkspacePreferences::MAX_BYTES);
+        assert_eq!(WorkspacePreferences::decode(&encoded), Some(options));
     }
 
     #[test]
