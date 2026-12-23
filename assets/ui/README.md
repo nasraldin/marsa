@@ -5,6 +5,11 @@
 its own clear space. See the [brand guide](../../docs/reference/brand.md)
 for generating the optimized small mark from the vector source.
 
+For an outlined product name or an engine status indicator use the
+[Manta desktop assets](../brand/status/README.md#desktop). The guide covers
+embedding, logical dimensions, locale order and reduced motion. Keep the
+name in its original theme colour when swapping the ray.
+
 External providers keep their own artwork and colours. Load `docker.svg`,
 `docker-stack.svg`, `podman.svg`, `argocd.svg`, `incus.svg`, `k8s.svg`,
 `watchtower.svg` and `mcp.png` with `img`. Tinting through `Icon` or

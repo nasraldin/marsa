@@ -3,12 +3,16 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { exportStatus } from "./status/export.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const write = process.argv[2] === "--write";
 assert(write || process.argv[2] === "--check", "Use --write or --check");
+// Resolve the export tool before writing any files. Checks use only Node.
+const sharp = write ? createRequire(import.meta.url)("sharp") : null;
 const sums = new Map();
 const read = (file) => readFileSync(join(root, file));
 function output(file, data) {
@@ -109,6 +113,7 @@ for (const [name, fill] of [["ink", ink], ["white", "#FFFFFF"]]) {
   output(`brand/manta-${name}.svg`, svg(1069, 547, "Marsa", mark(534.5, 273.5, 1069, singleInk(fill, 16, 30))));
 }
 
+const layouts = [];
 for (const mode of ["light", "dark"]) {
   const color = mode === "light" ? ink : "#FFFFFF";
   const bilingual = svg(1100, 780, "Marsa · مرسى", `${mark(550, 300, 1069)}
@@ -119,9 +124,14 @@ for (const mode of ["light", "dark"]) {
 
   for (const lang of ["en", "ar"]) {
     const en = lang === "en";
-    const horizontal = svg(848, 210, en ? "Marsa" : "مرسى",
-      `${mark(en ? 163 : 685, 105, 294)}
-  <g transform="translate(${en ? "221 -836" : "-633 -865"})">${word(lang, color)}</g>`);
+    const title = en ? "Marsa" : "مرسى";
+    const symbol = art => mark(en ? 163 : 685, 105, 294, art);
+    const name = `<g transform="translate(${en ? "221 -836" : "-633 -865"})">${word(lang, color)}</g>`;
+    const horizontal = svg(848, 210, title, `${symbol()}\n  ${name}`);
+    layouts.push({
+      key: `${lang}-${mode}`, en, dark: mode === "dark", title, symbol, name,
+      wordmark: words[lang].replaceAll(ink, color),
+    });
     output(`brand/logo/${lang}-${mode}.svg`, horizontal);
     png(`brand/logo/${lang}-${mode}.png`, horizontal, 848, 210);
     const tile = svg(960, 340, en ? "Marsa" : "مرسى",
@@ -204,6 +214,8 @@ function ico(dimensions) {
 }
 output("icons/Marsa.ico", ico([16, 20, 24, 32, 40, 48, 64, 96, 128, 256]));
 output("icons/web/favicon.ico", ico([16, 32, 48]));
+
+await exportStatus({ sharp, output, read, layouts, palette });
 
 for (const dir of ["icons", "brand"]) {
   const inventory = [...sums.keys()].sort()

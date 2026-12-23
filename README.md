@@ -39,6 +39,8 @@ Start with [docs/README.md](docs/README.md). It indexes the architecture, every 
 
 Read [AGENTS.md](AGENTS.md) before picking up a task. The [Manta identity guide](docs/reference/brand.md) covers the official artwork, accessible coral controls and reusable exports.
 
+For a product logo, use the outlined [Marsa and مرسى wordmarks](assets/brand/status/wordmarks). The [engine status guide](assets/brand/status/README.md) shows how to keep the name fixed while the ray swims, rests or turns grey. [Preview all four language and theme combinations](assets/brand/proofs/status.gif).
+
 See the [contribution guide](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md), and [security policy](SECURITY.md).
 
 ## Naming

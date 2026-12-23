@@ -11,9 +11,11 @@ Marsa is a fast, open-source, Docker-compatible container desktop for macOS on A
 The owner approved **Manta** as the primary Marsa (مرسى) mark in [D-041](docs/15-decisions.md#d-041-adopt-the-manta-identity). This applies to the app, its local environment, documentation and distribution. Read the [brand guide](docs/reference/brand.md) before changing any of them.
 
 - Use [the vector source](assets/brand/manta.svg) and [supplied logos](assets/brand/logo). Older screenshots and Figma exports can show Harbor or blue. Follow the current guide for artwork and default accent.
-- In GPUI use `img(marsa_ui::MARSA_MARK)`. Never flip, tint, stretch or retype a logo. Keep other providers’ marks intact.
+- Use the supplied [outlined wordmarks](assets/brand/status/wordmarks) whenever the name forms part of the logo. Never recreate **Marsa** or **مرسى** with a UI font. Choose the language and background, keep both drawings upright, and preserve the spacing. Keep ordinary copy, accessible names and editable environment names as text.
+- For local engine status follow the [desktop and web integration guide](assets/brand/status/README.md). Only the ray changes. Use animated WebP when running and motion is allowed, static colour for reduced motion and static grey when stopped. Keep the name fixed and the localized state visible. Never apply greyscale to the whole logo.
+- Use `img(marsa_ui::MARSA_MARK)` for static square GPUI slots. Keep other providers’ marks intact. Never flip, tint or stretch a logo.
 - Use the [semantic tokens](crates/marsa-ui/src/tokens/color.rs). Coral, Apricot and Ink are fixed artwork colours. Resolve controls through the saved accent, defaulting to Marsa Coral. Keep status, destructive actions, ANSI colours and charts independent.
-- Edit the source vectors or [palette](assets/brand/colors.json) first. Keep the Rust tokens in sync. Run `node assets/brand/export.mjs --write` after source changes, then `node assets/brand/export.mjs --check` and `cargo test --locked -p marsa-ui -p marsa-core`. Review both languages and appearances and include regenerated files and inventories together.
+- Edit the source vectors, [motion](assets/brand/status/motion.mjs) or [palette](assets/brand/colors.json) first. Keep the Rust tokens in sync. Follow the [export instructions](docs/reference/brand.md#source-and-regeneration) after source changes. Run `node --test xtask/docs-check/brand.test.mjs` and `cargo test --locked -p marsa-ui -p marsa-core`. Review both languages and appearances and include regenerated files and inventories together.
 
 ## Before you start any task
 
