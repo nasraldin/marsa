@@ -22,7 +22,7 @@ pub fn probe() -> Result<()> {
         current_headless_renderer,
     );
     cx.update(gpui_kit::init);
-    let (window, view) = cx.update(|cx| {
+    let opening = cx.update(|cx| {
         LayoutDirection::Rtl.set_global(cx);
         gpui_kit::open_window(
             WindowOptions {
@@ -37,7 +37,8 @@ pub fn probe() -> Result<()> {
             cx,
             |window, cx| cx.new(|cx| EditingProbe(cx.new(|cx| InputState::new(window, cx)))),
         )
-    })?;
+    });
+    let (window, view) = cx.foreground_executor().block_test(opening)?;
     cx.update_window(window, |_, window, cx| {
         let input = view.read(cx).0.clone();
         input.read(cx).focus_handle(cx).focus(window, cx);
@@ -88,10 +89,12 @@ fn keyboard_and_click(input: &Entity<InputState>, window: &mut Window, cx: &mut 
     let native = Geometry::new("عرب")?;
     let native_right = native.carets[0].primary;
     let target = native.hit(native_right - 0.1);
-    let corrected_x = apply_selection(input, target, window, cx)?;
-    let alternate_x = apply_selection(input, 1, window, cx)?;
+    require(
+        upstream_offset == 0 && target == 0,
+        "GPUI and CoreText must both hit the inline start of the Arabic text",
+    )?;
     println!(
-        "Click at Arabic inline start: GPUI byte {upstream_offset}, CoreText UTF-16 {target}.          Public GPUI setter corrected the index; x for UTF-16 [0,1] remains [{corrected_x:.3}, {alternate_x:.3}]."
+        "Click at Arabic inline start: GPUI byte {upstream_offset}, CoreText UTF-16 {target}."
     );
 
     let text = "مرسى api-2 /work/app بيت";

@@ -3,14 +3,14 @@ accesskit_consumer	0.39.3	d3c24cf7f7bebc256ccf27aa3a1e41a3bac8c3ceb8f6a6a61ec987
 accesskit_macos	0.27.3	1b39619ee890fc2143aea1eb3463c27a7bbf345c8d26d3e95ccb7493f1fa70e8	https://github.com/AccessKit/accesskit
 exr	1.74.3	cb29d0be702adf92c645d9b2f93472906ba83d400e59f98adb3770ce5c18c2f6	https://github.com/johannesvollmer/exrs
 flume	0.12.0	5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be	https://github.com/zesterer/flume
-gpui-base	0.10.0	4f4e5aff50636223b268a687ad5788ec54fa77c8e57ca9e53d158f19e0425d95	https://github.com/longbridge/gpui-kit
-gpui-component	0.10.0	607c90f6985ac2b96e54102338994eaea143aff521375c6f9e7fc7ecb3ba3646	https://github.com/longbridge/gpui-kit
-gpui-component-macros	0.10.0	510a438db463e4fcaec876a0cf76c3bfd900bc407207b0bc8c6076f91c09591b	
-gpui-kit-assets	0.10.0	655474e0a0069db561d7d4029f84de59e41c0f1afff2301b23e00329968d3148	https://github.com/longbridge/gpui-kit
-gpui-pre	0.3.13	e17ece47c15edeca5889096947ddc73a86fb29318f811a8c7a64a8ddd6364247	https://github.com/zed-industries/zed
-gpui-pre-apple	0.3.13	7b3a742d990b38f1b3c2d3a117df8cddf7e9b2e0757017cdb2dc9897a6fd3f07	https://github.com/zed-industries/zed
-gpui-pre-macos	0.3.13	5e48bf4ea6371e1c735c46163e57fc950f1c23999cb16191ead567cc82517da4	https://github.com/zed-industries/zed
-gpui-pre-scheduler	0.3.13	8cfb580e4fb7d02f4ad860adb12df5ef09bc7e92fcd0a59f1fae1a0c57a00dce	https://github.com/zed-industries/zed
+gpui-base	1.1.0	3de2f30a2c48143ede7656e7aab45684e39734f2f9eb087f4df2c71ac520c594	https://github.com/longbridge/gpui-kit
+gpui-component	1.1.0	fc086c257e6fe82d2b71bcd895ed95fe45439878b3bc4978ed1f5498188c7920	https://github.com/longbridge/gpui-kit
+gpui-component-macros	1.1.0	5cd9c46f9899409634509fe98af0d66f458fb0943fbf1224f5fdf08211b3056c	https://github.com/longbridge/gpui-kit
+gpui-kit-assets	1.1.0	55fdd445b22974572102383c9d6ece249fb9344f78f90094412903b1aa06f984	https://github.com/longbridge/gpui-kit
+gpui-pre	0.3.16	1187be100b89c72fde97a3cff45523ea097e8bce74e798d9395f96fdda0ff01c	https://github.com/zed-industries/zed
+gpui-pre-apple	0.3.16	6e1d3d68f8d9ce1558d054012c8585c586a210e27d8b2049fccdcc821cf9db5a	https://github.com/zed-industries/zed
+gpui-pre-macos	0.3.16	c4dc5323d8d8a3285a457b6122c035341df2130a720f91dfaa808f94777eee78	https://github.com/zed-industries/zed
+gpui-pre-scheduler	0.3.16	f498a92ae38850ca20d343229558c0a2b6755f4124d7e01b1eba307378617412	https://github.com/zed-industries/zed
 hashbrown	0.15.5	9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1	https://github.com/rust-lang/hashbrown
 lsp-types	0.97.0	53353550a17c04ac46c585feb189c2db82154fc84b79c7a66c96c2c644f66071	https://github.com/gluon-lang/lsp-types
 png	0.18.1	60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61	https://github.com/image-rs/image-png

@@ -63,18 +63,17 @@ pub(super) fn attach(
             let Some(destination) = notification_destination(&response) else {
                 return;
             };
-            if marsa_ui::show_workspace(cx).is_err() {
-                return;
-            }
-            let Some(workspace) = cx.try_global::<Workspace>().cloned() else {
-                return;
-            };
-            let _ = cx.update_window(workspace.window, |_, _, cx| {
-                let _ = workspace.desktop.update(cx, |this, cx| {
-                    let route = this.system.update(cx, |view, _| {
-                        view.prepare_notification_destination(destination)
+            marsa_ui::show_workspace(cx, move |cx| {
+                let Some(workspace) = cx.try_global::<Workspace>().cloned() else {
+                    return;
+                };
+                let _ = cx.update_window(workspace.window, |_, _, cx| {
+                    let _ = workspace.desktop.update(cx, |this, cx| {
+                        let route = this.system.update(cx, |view, _| {
+                            view.prepare_notification_destination(destination)
+                        });
+                        this.navigate(route, cx);
                     });
-                    this.navigate(route, cx);
                 });
             });
         });

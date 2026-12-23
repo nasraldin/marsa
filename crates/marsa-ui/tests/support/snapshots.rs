@@ -61,7 +61,7 @@ pub(super) fn open<V: Render + 'static>(
 ) -> AnyWindowHandle {
     let bounds = Bounds::centered(None, viewport, cx);
     let handle = cx
-        .open_window(
+        .open_snapshot_window(
             WindowOptions {
                 show: false,
                 focus: false,

@@ -50,13 +50,20 @@ fn main() -> gpui_kit::Result<()> {
             Ok(receiver) => receiver,
             Err(error) => fail(&error.to_string()),
         };
-        if let Err(error) = gpui_kit::open_window(options, cx, move |_, cx| {
+        let opening = gpui_kit::open_window(options, cx, move |_, cx| {
             cx.new(|_| view::LoadView::new(seconds, receiver))
-        }) {
-            fail(&error.to_string());
-        } else {
-            cx.activate(true);
-        }
+        });
+        cx.spawn(async move |cx| {
+            let opened = opening.await;
+            cx.update(|cx| {
+                if let Err(error) = opened {
+                    fail(&error.to_string());
+                } else {
+                    cx.activate(true);
+                }
+            });
+        })
+        .detach();
     });
 
     Ok(())

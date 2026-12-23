@@ -86,7 +86,7 @@ mod native {
             direction::init(Locale::EnglishUs, cx);
             let centers = Rc::new(Cell::new([px(0.); 2]));
             let window = cx
-                .open_window(
+                .open_snapshot_window(
                     WindowOptions {
                         focus: false,
                         show: false,
@@ -200,7 +200,7 @@ mod native {
             ..WindowOptions::default()
         };
         let handle = cx
-            .open_window(options, |window, cx| {
+            .open_snapshot_window(options, |window, cx| {
                 let yaml = "    image: alpine\n".repeat(50);
                 let editor = cx.new(|cx| EditorState::new(window, cx).default_value(yaml));
                 cx.new(|_| CodePanel(editor))
@@ -260,7 +260,7 @@ mod native {
         );
         assert_eq!(gui_keys::GUI_DESKTOP_CANCEL.text(locale), expected.1);
         assert_eq!(
-            gpui_component::_rust_i18n_translate(&tag, "Combobox.placeholder"),
+            gpui_component::_rust_i18n_translate(&tag, "ComboBox.placeholder"),
             expected.2
         );
         assert_eq!(

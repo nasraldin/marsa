@@ -22,7 +22,7 @@ proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
 proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
-gpui-macos.workspace = true
+gpui-macos = { workspace = true, features = ["snapshot-support"] }
 
 [[test]]
 name = "image_details_keyboard"

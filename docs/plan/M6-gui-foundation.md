@@ -33,7 +33,7 @@ Both Apple silicon graphs include the unmaintained `chrono`, `rustybuzz` and `tt
 M6-14 reproduced a passing native GPUI core graph with source-level patches and the unmodified policy. AccessKit's binding migration is still open upstream and the current component release pins a different GPUI revision. That experiment covered the native core before the compatible Component port. See the [remediation evidence](../spikes/M6-14-gpui-dependency-remediation.md).
 
 
-The native graph now pairs GPUI 0.3.13 with the ported gpui-component 0.10.0.
+M6-01 paired GPUI 0.3.13 with the ported gpui-component 0.10.0. M6-15 updates both pins.
 The source pin includes the macOS AccessKit update, Jiff civil dates,
 the current html5ever and URI parsers, and the dependency version alignment
 recorded in the [GPUI upgrade procedure](../reference/gpui-upgrade.md).
@@ -113,16 +113,15 @@ in both languages.
   - gpui-component's built-in strings appear in the selected language.
   - Dates, times and sizes follow the selected locale and use Western digits.
 
-GPUI Component 0.10.0 calls rust-i18n and exports a runtime locale setter.
-Its upstream catalog contains English but no Arabic. rust-i18n 4.2.4 exposes
-a crate-scoped catalog extension, which can add translations without
-replacing Marsa's Fluent catalog.
-[Pinned GPUI Component setup](https://github.com/longbridge/gpui-kit/blob/f697c3133d55c64fa8a5b67926147fb3dadd276d/crates/component/src/lib.rs#L122-L160)
-· [Pinned upstream catalog](https://github.com/longbridge/gpui-kit/blob/f697c3133d55c64fa8a5b67926147fb3dadd276d/crates/component/locales/ui.yml)
+GPUI Component 1.1.0 supplies English and Arabic through rust-i18n 4.2.4.
+Marsa applies its project terminology through a crate-scoped catalog extension
+and uses Fluent for application strings.
+[Pinned GPUI Component setup](https://github.com/longbridge/gpui-kit/blob/69b14e8f8481e4e675b179c38dfff33e29b304f5/crates/component/src/lib.rs#L173-L180)
+· [Pinned upstream catalog](https://github.com/longbridge/gpui-kit/blob/69b14e8f8481e4e675b179c38dfff33e29b304f5/crates/component/locales/ui.yml)
 · [rust-i18n 4.2.4 release](https://crates.io/crates/rust-i18n/4.2.4).
 
-**Qualification.** The build checks Arabic against 122 pinned English
-messages and two literal component lookups. Removing a key and renaming an
+**Qualification.** The build checks the Arabic extension against all 148
+English messages in Component 1.1.0. Removing a key and renaming an
 interpolation placeholder each failed the check. Native GPUI tests switched
 English to Arabic and back in one application, updating Fluent and component
 labels and reversing logical row order. Unit tests cover Gregorian date
@@ -335,9 +334,10 @@ context. CLI link management and four-variant acceptance remain open.
 
 ### M6-15 Upgrade the native GPUI and Component releases together
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** M0-11, M6-01, M6-04
 - **Docs:** [Framework version policy](../08-gui.md#framework-version-policy), [Upgrade procedure](../reference/gpui-upgrade.md)
 - **Do:** Refresh the paired engine and component pins, port the window lifecycle and native rendering tests, and retire patches superseded by upstream. Update the isolated framework probe.
 - **Deliver:** Verified source checksums, matching native packages, localized components and reviewed snapshots.
 - **Accept when:** The macOS workspace and patched package audits pass. The native tests cover keyboard dismissal, typography and direction, the component references pass in all four variants, and the standalone probe builds with its new window API.
+- **Evidence:** The [upgrade notes](../reference/gpui-upgrade.md) record the paired releases, native test results, remaining interactive checks and isolated probe findings.

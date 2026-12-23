@@ -1,9 +1,10 @@
-# Arabic extension for GPUI Component 0.10.0. See ../GLOSSARY.md.
+# Arabic extension for GPUI Component 1.1.0. See ../GLOSSARY.md.
 gpui_component:
   Attachment:
     Remove: إزالة
     Retry: إعادة المحاولة
   Calendar:
+    year_first: "false"
     week.0: ح
     week.1: ن
     week.2: ث
@@ -60,6 +61,11 @@ gpui_component:
   List:
     search_placeholder: ابحث…
   Input:
+    Fold: طي
+    Unfold: توسيع
+    Learn Spelling: تعلّم التهجئة
+    No Guesses Found: لا توجد اقتراحات
+    Whole Word: كلمة كاملة
     Decrement: إنقاص
     Increment: زيادة
     Replace: استبدال
@@ -79,6 +85,7 @@ gpui_component:
     no_results_description: جرّب كلمة بحث أخرى.
     Reset All: إعادة ضبط الكل
   Pagination:
+    more_pages: المزيد من الصفحات
     previous: السابق
     next: التالي
   Carousel:
@@ -88,7 +95,27 @@ gpui_component:
     slide: "الشريحة %{current} من %{total}"
     pagination: التنقل بين الشرائح
     go_to_slide: "انتقل إلى الشريحة %{current}"
+  Inspector:
+    accessibility: تسهيلات الاستخدام
+    focusable: يقبل التركيز
+    focused: موضع التركيز
+    inactive: غير نشط
+    name: الاسم
+    "no": لا
+    role: الدور
+    styles: الأنماط
+    unlabeled: بلا تسمية
+    unmatched: لا توجد عقدة مطابقة لهذا العنصر في شجرة تسهيلات الاستخدام.
+    "yes": نعم
+  TitleBar:
+    close: إغلاق
+    maximize: تكبير
+    minimize: تصغير
+    restore: استعادة
+  Rating:
+    Star: "تقييم %{value} من %{max}"
   Table:
+    SortPriority: "الفرز حسب %{column}، الأولوية %{priority}"
     SortBy: "الفرز حسب %{column}"
   Chart:
     open: الافتتاح
@@ -145,6 +172,3 @@ gpui_component:
     Viewer: "فروق %{name}"
     ViewerFiles: "فروق الملفات (%{count})"
   Copy: نسخ
-  # The pinned component renders this spelling, while its catalog has ComboBox.
-  Combobox:
-    placeholder: اختر خيارًا

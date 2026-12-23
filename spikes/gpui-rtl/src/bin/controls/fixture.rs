@@ -3,7 +3,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, Styled as _, Window, actions,
     base::LogicalStyledExt as _,
     component::{
@@ -74,7 +74,6 @@ pub(super) struct Commands {
 pub(super) struct Controls {
     pub(super) labels: Labels,
     pub(super) commands: Rc<Commands>,
-    pub(super) initial: FocusHandle,
 }
 
 impl Render for Controls {
@@ -101,13 +100,9 @@ impl Render for Controls {
             .on_action(move |_: &DisabledMenuCommand, _, _| {
                 blocked_menu.disabled.set(blocked_menu.disabled.get() + 1);
             })
-            .child(
-                button("start", labels.start)
-                    .track_focus(&self.initial)
-                    .on_click(move |_, _, _| {
-                        start.started.set(start.started.get() + 1);
-                    }),
-            )
+            .child(button("start", labels.start).on_click(move |_, _, _| {
+                start.started.set(start.started.get() + 1);
+            }))
             .child(
                 button("disabled", labels.disabled)
                     .disabled(true)

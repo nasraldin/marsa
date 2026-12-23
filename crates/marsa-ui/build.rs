@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-const UPSTREAM: &str = "../../third-party/gpui/gpui-component-0.10.0/locales";
+const UPSTREAM: &str = "../../third-party/gpui/gpui-component-1.1.0/locales";
 const EXTENSION: &str = "../../locales/components";
 const NAMESPACE: &str = "gpui_component.";
 
@@ -10,26 +10,11 @@ fn main() {
     println!("cargo:rerun-if-changed={UPSTREAM}");
     println!("cargo:rerun-if-changed={EXTENSION}");
     let upstream = load_locale(UPSTREAM, "en");
-    let english_overrides = load_locale(EXTENSION, "en");
     let arabic = load_locale(EXTENSION, "ar");
-    let english_overrides = component_messages(&english_overrides);
-    // The pinned source spells the combobox key differently from the catalog
-    // and derives the clipboard's English text from a literal instead.
-    assert_eq!(
-        english_overrides.keys().copied().collect::<Vec<_>>(),
-        ["Combobox.placeholder", "Copy"],
-        "unexpected English component override",
-    );
-    let mut english = upstream
+    let english = upstream
         .iter()
         .map(|(key, text)| (key.as_str(), text.as_str()))
         .collect::<BTreeMap<_, _>>();
-    for (key, text) in english_overrides {
-        assert!(
-            english.insert(key, text).is_none(),
-            "component override for existing key {key}"
-        );
-    }
     let arabic = component_messages(&arabic);
     let missing = english
         .keys()

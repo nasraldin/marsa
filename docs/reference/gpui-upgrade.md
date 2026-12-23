@@ -1,6 +1,6 @@
 # Upgrade GPUI and gpui-component together
 
-Marsa's native macOS GUI uses GPUI 0.3.13 and gpui-component 0.10.0. Both
+Marsa's native macOS GUI uses gpui-pre 0.3.16 and gpui-component 1.1.0. Both
 application pins are in the workspace manifest. The
 [vendored source tree](https://github.com/nasraldin/marsa/tree/main/third-party/gpui)
 contains the checksum-verified crate releases followed by the compatibility
@@ -63,3 +63,39 @@ in one window. The native `component_render` test verifies both properties.
 
 In-app toast dismissal stays visible and keyboard reachable. Its accessible
 name is localized, and toast placement follows the interface direction.
+
+## M6-15 evidence
+
+The production graph uses [Zed revision 344bcda](https://github.com/zed-industries/zed/tree/344bcda06a42124147911e689684d48a8853ef6b)
+and [Kit revision 69b14e8](https://github.com/longbridge/gpui-kit/tree/69b14e8f8481e4e675b179c38dfff33e29b304f5).
+The Component port uses Marsa’s patched engine and retains the limited HTML
+tree, AccessKit, CoreText, Metal and keyboard-accessible toast controls.
+The generated Metal header matched the new Apple crate byte for byte.
+Upstream Jiff support replaces the calendar patch. The new placement API
+handles track geometry. Marsa selects the inline end for ordinary controls
+and preserves the technical flow for the code editor.
+
+Window creation is asynchronous. Dock and notification requests share an
+in-flight workspace open. Notification routing waits for the desktop, and
+a detached terminal whose owner disappears closes its new window. Only
+the snapshot feature exposes synchronous creation of hidden test windows.
+
+Component now supplies the Copy message. Correcting the ComboBox lookup
+removes the last English override. The builder compares every Arabic key and
+placeholder against the upstream English catalog. All 100 native component
+snapshots passed on Apple silicon after review of checkbox alignment and
+contrast, dialog keyboard focus, toast spacing and Arabic menu alignment.
+The keyboard, direction and native typography tests passed.
+
+The separate `spikes/gpui-rtl` project measures stock Kit 1.1.0 with its
+published GPUI 0.3.0 engine. The four-variant controls, locale and text
+probes passed, as did Arabic caret movement, pointer placement, composition,
+grapheme deletion, and the hidden native window close and process exit check.
+The stock probe does not ship. Applying the workspace advisory policy to its
+full cross-platform graph still flags five unmaintained packages, namely
+`paste`, `ttf-parser`, `zvariant`, `zvariant_derive` and `zbus_names`.
+Its separate licence file records the Windows font backend and the file
+watcher’s hash dependency. Neither is in the application graph.
+
+Before release, repeat interactive keyboard, live IME and VoiceOver checks
+in the desktop app. The hidden-window probes cover only automated cases.

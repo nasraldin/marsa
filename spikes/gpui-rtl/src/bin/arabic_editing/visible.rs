@@ -4,8 +4,8 @@ use std::{io, time::Duration};
 
 use gpui_kit::component::button::Button;
 use gpui_kit::{
-    App, AppContext as _, Context, IntoElement, ParentElement as _, Render, Result, Styled as _,
-    Window, WindowOptions, div, px, rgb,
+    AppContext as _, Context, IntoElement, ParentElement as _, Render, Result, Styled as _, Window,
+    WindowOptions, div, px, rgb,
 };
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{
@@ -29,79 +29,80 @@ pub fn run() -> Result<()> {
         .map(str::to_owned);
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
-        if let Err(error) = open(cx, container, check_arrows, source) {
-            eprintln!("Visible AppKit probe: {error:#}");
-            std::process::exit(1);
-        }
-    });
-    Ok(())
-}
-
-fn open(cx: &mut App, container: bool, check_arrows: bool, source: Option<String>) -> Result<()> {
-    cx.on_window_closed(|cx, _| {
-        if cx.windows().is_empty() {
-            cx.quit();
-        }
-    })
-    .detach();
-    let handle = cx.open_window(
-        WindowOptions {
-            window_bounds: Some(gpui_kit::WindowBounds::Windowed(
-                gpui_kit::Bounds::centered(None, gpui_kit::size(px(580.), px(240.)), cx),
-            )),
-            ..WindowOptions::default()
-        },
-        |_, cx| cx.new(|_| Root),
-    )?;
-    let field = handle.update(cx, |_, window, _| attach(window, container))??;
-    cx.activate(true);
-    let executor = cx.background_executor().clone();
-    cx.spawn(async move |_| {
-        let mut previous = String::new();
-        let mut source = source;
-        let mut check_arrows = check_arrows;
-        loop {
-            executor.timer(Duration::from_millis(70)).await;
-            let Some(window) = field.window() else {
-                break;
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        let opening = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(gpui_kit::WindowBounds::Windowed(
+                    gpui_kit::Bounds::centered(None, gpui_kit::size(px(580.), px(240.)), cx),
+                )),
+                ..WindowOptions::default()
+            },
+            |_, cx| cx.new(|_| Root),
+        );
+        cx.spawn(async move |cx| {
+            let result = opening
+                .await
+                .and_then(|handle| handle.update(cx, |_, window, _| attach(window, container))?);
+            let field = match result {
+                Ok(field) => field,
+                Err(error) => {
+                    eprintln!("Visible AppKit probe: {error:#}");
+                    std::process::exit(1);
+                }
             };
-            if window.isKeyWindow() {
-                if check_arrows {
-                    check_arrows = false;
-                    if let Err(error) = native_arrows::verify(&window, &field) {
-                        eprintln!("Native arrow probe: {error:#}");
-                        std::process::exit(1);
+            cx.update(|cx| cx.activate(true));
+            let executor = cx.background_executor().clone();
+            let mut previous = String::new();
+            let mut source = source;
+            let mut check_arrows = check_arrows;
+            loop {
+                executor.timer(Duration::from_millis(70)).await;
+                let Some(window) = field.window() else {
+                    break;
+                };
+                if window.isKeyWindow() {
+                    if check_arrows {
+                        check_arrows = false;
+                        if let Err(error) = native_arrows::verify(&window, &field) {
+                            eprintln!("Native arrow probe: {error:#}");
+                            std::process::exit(1);
+                        }
+                    }
+                    if let Some(source) = source.take()
+                        && let Some(context) = field.inputContext()
+                    {
+                        context.setSelectedKeyboardInputSource(Some(&NSString::from_str(&source)));
                     }
                 }
-                if let Some(source) = source.take()
-                    && let Some(context) = field.inputContext()
-                {
-                    context.setSelectedKeyboardInputSource(Some(&NSString::from_str(&source)));
+                let selection = field.selectedRange();
+                let caret = platform::caret_rect(&field, selection.location);
+                let input_source = field
+                    .inputContext()
+                    .and_then(|context| context.selectedKeyboardInputSource());
+                let sample = format!(
+                    "key={} text={:?} selection={}:{} caret=({:.1},{:.1}) marked={} source={:?}",
+                    window.isKeyWindow(),
+                    field.string().to_string(),
+                    selection.location,
+                    selection.length,
+                    caret.origin.x,
+                    caret.origin.y,
+                    field.hasMarkedText(),
+                    input_source.map(|source| source.to_string())
+                );
+                if sample != previous {
+                    println!("{sample}");
+                    previous = sample;
                 }
             }
-            let selection = field.selectedRange();
-            let caret = platform::caret_rect(&field, selection.location);
-            let input_source = field
-                .inputContext()
-                .and_then(|context| context.selectedKeyboardInputSource());
-            let sample = format!(
-                "key={} text={:?} selection={}:{} caret=({:.1},{:.1}) marked={} source={:?}",
-                window.isKeyWindow(),
-                field.string().to_string(),
-                selection.location,
-                selection.length,
-                caret.origin.x,
-                caret.origin.y,
-                field.hasMarkedText(),
-                input_source.map(|source| source.to_string())
-            );
-            if sample != previous {
-                println!("{sample}");
-                previous = sample;
-            }
-        }
-    })
-    .detach();
+        })
+        .detach();
+    });
     Ok(())
 }
 

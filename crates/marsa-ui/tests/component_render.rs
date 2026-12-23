@@ -112,7 +112,7 @@ mod native {
     fn verify_tables(locale: Locale, cx: &mut App) {
         let options = window_options(cx);
         let handle = cx
-            .open_window(options, |window, cx| {
+            .open_snapshot_window(options, |window, cx| {
                 cx.new(|cx| SiblingTables {
                     tables: [3, 2_000]
                         .map(|count| cx.new(|cx| TableState::new(Rows(count), window, cx))),
@@ -178,7 +178,7 @@ mod native {
         let options = window_options(cx);
         let pane_widths = std::array::from_fn(|_| Rc::new(Cell::new(px(0.))));
         let handle = cx
-            .open_window(options, |_, cx| {
+            .open_snapshot_window(options, |_, cx| {
                 cx.new(|cx| MeasuredSplit {
                     split: SplitView::new(cx),
                     locale,
@@ -219,7 +219,7 @@ mod native {
     fn verify_toast(cx: &mut App) {
         let options = window_options(cx);
         let handle = cx
-            .open_window(options, |window, cx| {
+            .open_snapshot_window(options, |window, cx| {
                 let view = cx.new(|_| EmptyView);
                 cx.new(|cx| Root::new(view, window, cx))
             })

@@ -82,7 +82,7 @@ mod native {
                     ..WindowOptions::default()
                 };
                 let window = cx
-                    .open_window(options, |window, cx| {
+                    .open_snapshot_window(options, |window, cx| {
                         let view = cx.new(|_| Fixture {
                             locale,
                             before: before.clone(),
