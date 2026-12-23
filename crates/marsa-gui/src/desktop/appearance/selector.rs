@@ -75,7 +75,12 @@ impl Desktop {
         cx.notify();
     }
 
-    fn choose_style(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn choose_style(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(style) = ALL.get(index) else {
             return;
         };

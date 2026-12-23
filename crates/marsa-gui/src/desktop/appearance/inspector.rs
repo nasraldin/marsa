@@ -4,8 +4,15 @@ use super::*;
 use marsa_ui::{
     TextKey,
     gpui::svg,
-    gpui_component::{Icon, switch::Switch},
+    gpui_component::{
+        Icon,
+        menu::{DropdownMenu as _, PopupMenuItem},
+        switch::Switch,
+    },
 };
+
+const PANEL_WIDTH: f32 = 360.;
+const PANEL_INSET: f32 = 16.;
 
 fn label(l: Locale, text: &'static str) -> Div {
     align(
@@ -40,6 +47,96 @@ fn section(p: Palette) -> Div {
 }
 
 impl Desktop {
+    fn style_dropdown(
+        &self,
+        edit: &Editor,
+        o: Options,
+        disabled: bool,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let (l, p) = (self.locale, self.palette);
+        let selected = layout(o.design);
+        let trigger = Button::new("choose-workspace")
+            .ghost()
+            .w_full()
+            .h(px(78.))
+            .px_3()
+            .rounded(px(16.))
+            .bg(color(p, ColorToken::WorkspaceRail))
+            .track_focus(&edit.style_entry)
+            .tooltip(gui::GUI_STYLE_CHANGE.text(l))
+            .disabled(disabled)
+            .accessibility_label(format!(
+                "{}. {}",
+                gui::GUI_STYLE_CHANGE.text(l),
+                selected.name.text(l)
+            ))
+            .child(
+                row(l)
+                    .w_full()
+                    .gap_3()
+                    .child(selector::thumbnail(o, l, p))
+                    .child(
+                        align(group().flex_1().min_w_0().gap_0(), l)
+                            .child(label(l, selected.name.text(l)).text_size(ui_size(17.)))
+                            .child(note(l, p, gui::GUI_STYLE_TITLE)),
+                    )
+                    .child(
+                        Icon::new(IconName::ChevronDown)
+                            .size(px(18.))
+                            .text_color(color(p, ColorToken::AccentDefault)),
+                    ),
+            );
+        // Popover handles pointer input outside its button, including when disabled.
+        if disabled {
+            return trigger.into_any_element();
+        }
+        let desktop = cx.entity().downgrade();
+        marsa_ui::components::menu_trigger(trigger, &edit.style_entry)
+            .dropdown_menu(move |menu, window, _| {
+                // Keep the last row clear of Apply in a 600 px Tide window.
+                let padding = if window.viewport_size().height < px(640.) {
+                    px(2.)
+                } else {
+                    px(4.)
+                };
+                let menu = menu
+                    .accessibility_label(gui::GUI_STYLE_TITLE.text(l))
+                    .check_side(direction::MENU_CHECK_END)
+                    .min_w(px(PANEL_WIDTH - 2. * PANEL_INSET - 2.));
+                workspace::layouts::ALL
+                    .iter()
+                    .enumerate()
+                    .fold(menu, |menu, (index, style)| {
+                        let desktop = desktop.clone();
+                        let name = style.name.text(l);
+                        let current = o.design == style.id;
+                        let mut preview = o;
+                        preview.select(style.id);
+                        menu.item(
+                            PopupMenuItem::element(move |_, _| {
+                                row(l)
+                                    .flex_1()
+                                    .gap_3()
+                                    .py(padding)
+                                    .child(selector::thumbnail(preview, l, p))
+                                    .child(label(l, name).when(current, |el| {
+                                        el.text_color(color(p, ColorToken::AccentDefault))
+                                    }))
+                            })
+                            .accessibility_label(name)
+                            .checked(current)
+                            .on_click(move |_, window, cx| {
+                                let _ = desktop.update(cx, |this, cx| {
+                                    this.choose_style(index, window, cx);
+                                });
+                            }),
+                        )
+                    })
+            })
+            .into_any_element()
+    }
+
     fn reset_heading(
         &self,
         key: TextKey,
@@ -313,7 +410,6 @@ impl Desktop {
         }
         let (l, p, o) = (self.locale, self.palette, self.current_options(cx));
         let invalid = edit.invalid(cx);
-        let selected = layout(o.design);
         let accent = color(p, ColorToken::AccentDefault);
         let rule = color(p, ColorToken::WorkspaceRule);
         let mut reset = Options::default();
@@ -339,37 +435,6 @@ impl Desktop {
             .child(
                 self.option_button(gui::GUI_STYLE_RESET_ALL, reset, cx)
                     .text_color(color(p, ColorToken::TextMuted)),
-            );
-        let style = Button::new("choose-workspace")
-            .ghost()
-            .w_full()
-            .h(px(78.))
-            .px_3()
-            .rounded(px(16.))
-            .bg(color(p, ColorToken::WorkspaceRail))
-            .track_focus(&edit.style_entry)
-            .tooltip(gui::GUI_STYLE_CHANGE.text(l))
-            .disabled(edit.saving || invalid)
-            .accessibility_label(format!(
-                "{}. {}",
-                gui::GUI_STYLE_CHANGE.text(l),
-                selected.name.text(l)
-            ))
-            .child(
-                row(l)
-                    .w_full()
-                    .gap_3()
-                    .child(selector::thumbnail(o, l, p))
-                    .child(
-                        align(group().flex_1().min_w_0().gap_0(), l)
-                            .child(label(l, selected.name.text(l)).text_size(ui_size(17.)))
-                            .child(note(l, p, gui::GUI_STYLE_TITLE)),
-                    )
-                    .child(
-                        Icon::new(IconName::ChevronDown)
-                            .size(px(18.))
-                            .text_color(accent),
-                    ),
             );
         let tabs = row(l).w_full().flex_shrink_0().children(
             [
@@ -451,8 +516,8 @@ impl Desktop {
                 .flex()
                 .flex_col()
                 .gap_3()
-                .p_4()
-                .w(px(360.))
+                .p(px(PANEL_INSET))
+                .w(px(PANEL_WIDTH))
                 .h_full()
                 .flex_shrink_0()
                 .bg(color(p, ColorToken::Workspace))
@@ -471,7 +536,7 @@ impl Desktop {
                     }
                 }))
                 .child(header)
-                .child(style)
+                .child(self.style_dropdown(edit, o, edit.saving || invalid, cx))
                 .child(tabs)
                 .child(
                     div()

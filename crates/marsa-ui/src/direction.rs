@@ -76,6 +76,9 @@ pub const POPOVER_TOP_START: Anchor = Anchor::TopLeft;
 /// Bottom-start anchor for a component popover. GPUI Kit resolves it for the current direction.
 pub const POPOVER_BOTTOM_START: Anchor = Anchor::BottomLeft;
 
+/// The menu lays out the check after the item in both reading directions.
+pub const MENU_CHECK_END: gpui_component::Side = gpui_component::Side::Right;
+
 /// Align element text to the inline start for the specified language.
 pub fn align_to_start(element: Div, locale: Locale) -> Div {
     match locale {

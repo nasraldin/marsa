@@ -164,6 +164,10 @@ pub(crate) async fn capture(
                 "studio-engine",
                 "tide-engine",
                 "harbor-engine",
+                "lagoon-style-menu",
+                "studio-style-menu",
+                "tide-style-menu",
+                "harbor-style-menu",
                 "tide-fit",
                 "tide-large-text",
                 "tide-collapsed",
@@ -327,6 +331,7 @@ pub(crate) async fn capture(
         };
         let (width, height) = match case.as_str() {
             "tide-appearance-min"
+            | "tide-style-menu"
             | "minimum"
             | "harbor-min"
             | "lagoon-min"
@@ -525,6 +530,10 @@ pub(crate) async fn capture(
                             if matches!(
                                 case.as_str(),
                                 "appearance"
+                                    | "lagoon-style-menu"
+                                    | "studio-style-menu"
+                                    | "tide-style-menu"
+                                    | "harbor-style-menu"
                                     | "harbor-appearance"
                                     | "harbor-cards-appearance"
                                     | "studio-appearance"
@@ -635,6 +644,8 @@ pub(crate) async fn capture(
                         pointer(&case, locale, window, cx);
                     } else if PREVIEW && case.ends_with("-engine") {
                         pointer("navigation-engine", locale, window, cx);
+                    } else if PREVIEW && case.ends_with("-style-menu") {
+                        pointer("style-trigger", locale, window, cx);
                     } else if PREVIEW
                         && matches!(
                             case.as_str(),
@@ -689,15 +700,13 @@ pub(crate) async fn capture(
                         return Err(format!("{case}-{name}: brand opened an environment menu"));
                     }
                     if PREVIEW
-                        && case.ends_with("-engine")
+                        && (case.ends_with("-engine") || case.ends_with("-style-menu"))
                         && !window
                             .context_stack()
                             .iter()
                             .any(|key| key.contains("PopupMenu"))
                     {
-                        return Err(format!(
-                            "{case}-{name}: engine picker did not open from navigation"
-                        ));
+                        return Err(format!("{case}-{name}: dropdown did not open"));
                     }
                     if case == "reset" {
                         let shell = root.read(cx);
@@ -749,6 +758,22 @@ pub(crate) async fn capture(
                     pixels
                         .save(folder.join(format!("{case}-{name}.png")))
                         .map_err(|e| e.to_string())?;
+                    if PREVIEW && case.ends_with("-style-menu") {
+                        let previous = root.read(cx).options;
+                        let mut expected = previous;
+                        if previous.design == WorkspaceDesign::Lagoon {
+                            press("down", window, cx)?;
+                            press("down", window, cx)?;
+                            press("enter", window, cx)?;
+                            expected.select(WorkspaceDesign::Studio);
+                        } else {
+                            pointer("first-style", locale, window, cx);
+                            expected.select(WorkspaceDesign::Lagoon);
+                        }
+                        assert_eq!(root.read(cx).options, expected, "{case}-{name}");
+                        assert!(root.read(cx).editor.is_some());
+                        assert!(!root.read(cx).selecting_style());
+                    }
                     if PREVIEW && case.ends_with("-layout") {
                         let previous = root.read(cx).options;
                         for (target, corners) in [
@@ -925,6 +950,25 @@ pub(crate) async fn capture(
                 })
             })
             .map_err(|e| e.to_string())??;
+            if PREVIEW && case.ends_with("-style-menu") {
+                // The popup delivers its dismissal after the selection event.
+                app.update(|cx| {
+                    cx.update_window(handle.into(), |_, window, cx| -> Result<(), String> {
+                        window.draw(cx).clear(cx);
+                        assert!(
+                            !window
+                                .context_stack()
+                                .iter()
+                                .any(|key| key.contains("PopupMenu"))
+                        );
+                        press("escape", window, cx)?;
+                        assert!(root.read(cx).editor.is_none());
+                        assert_eq!(root.read(cx).options.design, design(&case));
+                        Ok(())
+                    })
+                })
+                .map_err(|e| e.to_string())??;
+            }
             #[cfg(feature = "design-preview")]
             if case == "view-options" {
                 app.update(|cx| root.read(cx).containers.read(cx).assert_cards(true));
@@ -1059,6 +1103,16 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
         }
         "open-styles" => logical(end - 198., y),
         "open-inspector" => logical(end - 68., y),
+        // Hit the chevron as well as the name and thumbnail within the same row.
+        "style-trigger" => {
+            let inset = match options.design {
+                WorkspaceDesign::Studio | WorkspaceDesign::Harbor => 45.,
+                WorkspaceDesign::Tide => 180.,
+                _ => 295.,
+            };
+            logical(f32::from(window.viewport_size().width) - inset, y + 140.)
+        }
+        "first-style" => logical(f32::from(window.viewport_size().width) - 180., y + 215.),
         "command-start" | "command-end" => {
             let body = if style.horizontal {
                 8.
