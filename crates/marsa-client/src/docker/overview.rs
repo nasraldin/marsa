@@ -690,7 +690,9 @@ pub fn container_needs_update(
 }
 
 /// Map each repo tag to the image id that currently owns it.
-pub fn image_tag_index(images: &[ImageSummary]) -> std::collections::BTreeMap<&str, &str> {
+pub fn image_tag_index<'a>(
+    images: impl IntoIterator<Item = &'a ImageSummary>,
+) -> std::collections::BTreeMap<&'a str, &'a str> {
     let mut tags = std::collections::BTreeMap::new();
     for image in images {
         for tag in &image.repo_tags {

@@ -91,8 +91,12 @@ enum TableRow {
         count: usize,
         source: Option<Arc<RowSource>>,
     },
-    Container(Box<ContainerSummary>),
-    External(Box<ContainerSummary>, Arc<RowSource>),
+    Container(ContainerId, Arc<BTreeMap<ContainerId, ContainerSummary>>),
+    External(
+        ContainerId,
+        Arc<BTreeMap<ContainerId, ContainerSummary>>,
+        Arc<RowSource>,
+    ),
 }
 
 pub(super) fn render(
@@ -143,7 +147,7 @@ pub(super) fn render(
     let visible_ids = rows
         .iter()
         .filter_map(|entry| match entry {
-            TableRow::Container(item) => Some(item.id.clone()),
+            TableRow::Container(id, _) => Some(id.clone()),
             TableRow::Group { .. } | TableRow::External(..) => None,
         })
         .collect::<Vec<_>>();
@@ -172,7 +176,7 @@ pub(super) fn render(
         rows.iter()
             .filter_map(|entry| match entry {
                 TableRow::Group { count, .. } => Some(count),
-                TableRow::Container(_) | TableRow::External(..) => None,
+                TableRow::Container(..) | TableRow::External(..) => None,
             })
             .sum::<usize>()
     } else {
@@ -526,13 +530,15 @@ pub(super) fn render(
 
 fn collect_rows(
     view: &ContainerView,
-    source: &BTreeMap<ContainerId, ContainerSummary>,
+    source: &Arc<BTreeMap<ContainerId, ContainerSummary>>,
     engine: Option<Arc<RowSource>>,
     images: &BTreeMap<String, marsa_client::docker::ImageSummary>,
 ) -> Vec<TableRow> {
     let mut projects: BTreeMap<Option<&str>, Vec<&ContainerSummary>> = BTreeMap::new();
+    let tags = (view.filter == StatusFilter::Updates)
+        .then(|| marsa_client::docker::image_tag_index(images.values()));
     for item in source.values() {
-        if matches_filter(view, item, images) {
+        if matches_filter(view, item, tags.as_ref()) {
             projects
                 .entry(item.compose_project())
                 .or_default()
@@ -568,9 +574,11 @@ fn collect_rows(
                 });
             }
             let engine = engine.clone();
-            let entries = items.into_iter().cloned().map(move |item| match &engine {
-                Some(engine) => TableRow::External(Box::new(item), engine.clone()),
-                None => TableRow::Container(Box::new(item)),
+            let entries = items.into_iter().map(move |item| match &engine {
+                Some(engine) => {
+                    TableRow::External(item.id.clone(), Arc::clone(source), engine.clone())
+                }
+                None => TableRow::Container(item.id.clone(), Arc::clone(source)),
             });
             heading.into_iter().chain(entries)
         })
@@ -580,18 +588,15 @@ fn collect_rows(
 fn matches_filter(
     view: &ContainerView,
     item: &ContainerSummary,
-    images: &BTreeMap<String, marsa_client::docker::ImageSummary>,
+    tags: Option<&BTreeMap<&str, &str>>,
 ) -> bool {
     let status_ok = match view.filter {
         StatusFilter::Updates => {
-            let images: Vec<_> = images.values().cloned().collect();
-            let tags = marsa_client::docker::image_tag_index(&images);
-            let local = marsa_client::docker::container_needs_update(
-                item,
-                &images,
-                &tags,
-                &Default::default(),
-            );
+            // Remote digest comparisons are already in Overview. Local tag
+            // ownership only needs the borrowed index, once per endpoint.
+            let local = tags.is_some_and(|tags| {
+                marsa_client::docker::container_needs_update(item, &[], tags, &Default::default())
+            });
             let from_overview = marsa_client::docker::normalize_image_ref(&item.image)
                 .is_some_and(|reference| view.overview_outdated_images.contains(&reference));
             local || from_overview
@@ -625,19 +630,18 @@ fn render_entry(
     cx: &App,
 ) -> Option<AnyElement> {
     let (entry, source, local, target) = match row {
-        TableRow::Container(entry) => (
-            entry,
+        TableRow::Container(id, snapshot) => (
+            snapshot.get(id)?,
             local_source,
-            Some(selected.contains(&entry.id)),
-            ContainerTarget::Marsa(entry.id.clone()),
+            Some(selected.contains(id)),
+            ContainerTarget::Marsa(id.clone()),
         ),
-        TableRow::External(entry, engine) => (
-            entry,
-            // Same rule as Marsa rows: only when the list mixes environments.
+        TableRow::External(id, snapshot, engine) => (
+            snapshot.get(id)?,
             local_source.is_some().then_some(&engine.badge),
             None,
             ContainerTarget::External {
-                id: entry.id.clone(),
+                id: id.clone(),
                 endpoint: engine.endpoint.clone(),
             },
         ),

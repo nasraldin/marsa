@@ -3,7 +3,6 @@
 use marsa_ui::{
     ColorToken,
     gpui::{Div, ParentElement as _, Styled as _, div, px},
-    gpui_component::scroll::ScrollableElement as _,
     tokens::scale::Radius,
 };
 
@@ -15,7 +14,6 @@ pub(crate) fn table_shell(
     toolbar: Div,
     column_header: Div,
     body: Div,
-    scroll_id: impl Into<marsa_ui::gpui::ElementId>,
 ) -> Div {
     let border = color(screen.palette, ColorToken::BorderSubtle);
     div()
@@ -45,6 +43,6 @@ pub(crate) fn table_shell(
                         .border_color(border)
                         .flex_shrink_0(),
                 )
-                .child(body.overflow_y_scrollbar().id(scroll_id).flex_1().min_h_0()),
+                .child(body),
         )
 }

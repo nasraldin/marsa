@@ -1,17 +1,25 @@
 //! Images table: usage filter, sort, columns, multi-select, and row actions.
 
-use std::{collections::BTreeSet, sync::Arc};
+use marsa_client::docker::{ContainerId, ContainerSummary, ImageSummary};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+    sync::{Arc, Weak},
+    time::{Duration, Instant},
+};
 
 use marsa_ui::{
     ColorToken, Locale,
     components::inputs::search_input,
     gpui::{
         App, Context, Div, Entity, IntoElement, ParentElement as _, SharedString, Styled as _,
-        Window, div, px,
+        UniformListScrollHandle, Window, div, px, uniform_list,
     },
     gpui_component::{
         Disableable, Icon, Placement,
         button::{Button, ButtonVariants as _},
+        scroll::ScrollableElement as _,
     },
     gui_keys as gui,
     tokens::{scale::Space, typography::Role},
@@ -42,6 +50,64 @@ pub(super) struct ImagesTableState {
     pub columns: ColumnsPickerState,
     pub view: TableViewMode,
     pub selected: BTreeSet<String>,
+    scroll: UniformListScrollHandle,
+}
+
+// Keep one local projection per active image view. Weak identities prevent
+// retaining retired Docker snapshots. External workspaces are never mixed in.
+pub(super) struct Projection {
+    containers: Weak<BTreeMap<ContainerId, ContainerSummary>>,
+    images: Weak<BTreeMap<String, ImageSummary>>,
+    locale: Locale,
+    query: String,
+    usage: UsageFilter,
+    sort: SortMenuState,
+    built: Instant,
+    rows: Rc<Vec<ResourceRow>>,
+}
+
+#[derive(Default)]
+pub(super) struct ImageRows(RefCell<Option<Projection>>);
+
+impl ImageRows {
+    pub(super) fn clear(&self) {
+        self.0.take();
+    }
+
+    pub(super) fn local(
+        &self,
+        screen: &ScreenContext<'_>,
+        query: &str,
+        controls: &ImagesTableState,
+    ) -> Rc<Vec<ResourceRow>> {
+        let containers = Arc::downgrade(&screen.state.containers());
+        let images = Arc::downgrade(&screen.state.images());
+        if let Some(old) = self.0.borrow().as_ref()
+            && old.containers.ptr_eq(&containers)
+            && old.images.ptr_eq(&images)
+            && old.locale == screen.locale
+            && old.query == query
+            && old.usage == controls.usage
+            && old.sort == controls.sort
+            && old.built.elapsed() < Duration::from_secs(60)
+        {
+            return old.rows.clone();
+        }
+        let mut rows = super::rows::snapshot_rows(screen, ResourceKind::Images, &BTreeMap::new());
+        filter_and_sort(&mut rows, query, controls.usage, controls.sort);
+        let rows = Rc::new(rows);
+        self.0.replace(Some(Projection {
+            containers,
+            images,
+            locale: screen.locale,
+            query: query.to_owned(),
+            usage: controls.usage,
+            sort: controls.sort,
+            built: Instant::now(),
+            rows: rows.clone(),
+        }));
+        rows
+    }
 }
 
 impl ResourcesView {
@@ -93,17 +159,19 @@ impl ResourcesView {
         cx.notify();
     }
 
-    pub(super) fn select_visible_images(
+    fn select_visible_images(
         &mut self,
-        keys: &[String],
+        rows: &[ResourceRow],
         checked: bool,
         cx: &mut Context<Self>,
     ) {
         if checked {
-            self.images.selected.extend(keys.iter().cloned());
+            self.images
+                .selected
+                .extend(rows.iter().map(|r| r.key().to_owned()));
         } else {
-            for key in keys {
-                self.images.selected.remove(key);
+            for row in rows {
+                self.images.selected.remove(row.key());
             }
         }
         cx.notify();
@@ -258,21 +326,19 @@ fn cleanup_button(screen: &ScreenContext<'_>, available: bool) -> impl IntoEleme
         })
 }
 
-pub(super) fn filter_and_sort<'a>(
-    rows: &'a [ResourceRow],
+pub(super) fn filter_and_sort(
+    rows: &mut Vec<ResourceRow>,
     query: &str,
     usage: UsageFilter,
     sort: SortMenuState,
-) -> Vec<&'a ResourceRow> {
-    let mut rows = rows
-        .iter()
-        .filter(|row| row.matches(query))
-        .filter(|row| {
-            row.image
+) {
+    rows.retain(|row| {
+        row.matches(query)
+            && row
+                .image
                 .as_ref()
                 .is_none_or(|meta| usage.matches(meta.usage))
-        })
-        .collect::<Vec<_>>();
+    });
     rows.sort_by(|left, right| {
         let ordering = compare_rows(left, right, sort.field);
         match sort.order {
@@ -280,7 +346,6 @@ pub(super) fn filter_and_sort<'a>(
             SortOrder::Descending => ordering.reverse(),
         }
     });
-    rows
 }
 
 fn compare_rows(left: &ResourceRow, right: &ResourceRow, field: SortField) -> std::cmp::Ordering {
@@ -307,25 +372,21 @@ pub(super) fn render_table(
     screen: &ScreenContext<'_>,
     view: &Entity<ResourcesView>,
     data: &ResourcesView,
-    rows: &[&ResourceRow],
+    rows: Rc<Vec<ResourceRow>>,
     trailing: Div,
     show_sources: bool,
 ) -> Div {
     let selected = &data.images.selected;
-    let visible_keys = rows
-        .iter()
-        .map(|row| row.key().to_owned())
-        .collect::<Vec<_>>();
-    let selected_visible = visible_keys
-        .iter()
-        .filter(|key| selected.contains(key.as_str()))
-        .count();
+    let selected_visible = if selected.is_empty() {
+        0
+    } else {
+        rows.iter().filter(|r| selected.contains(r.key())).count()
+    };
     let selection = SelectionToolbar {
         selected: selected_visible,
-        total: visible_keys.len(),
-        select_all_checked: !visible_keys.is_empty()
-            && visible_keys.iter().all(|key| selected.contains(key)),
-        select_all_indeterminate: selected_visible > 0 && selected_visible < visible_keys.len(),
+        total: rows.len(),
+        select_all_checked: !rows.is_empty() && selected_visible == rows.len(),
+        select_all_indeterminate: selected_visible > 0 && selected_visible < rows.len(),
     };
     let search = div().w(px(224.)).child(search_input(
         &data.filter,
@@ -334,7 +395,7 @@ pub(super) fn render_table(
 
     let toolbar = if selected_visible > 0 {
         let clear = view.downgrade();
-        let bulk = bulk_remove_button(screen, view, rows, selected, data.busy.is_some());
+        let bulk = bulk_remove_button(screen, view, &rows, selected, data.busy.is_some());
         selection_toolbar(
             screen,
             selection,
@@ -379,7 +440,7 @@ pub(super) fn render_table(
     let sort = data.images.sort;
     let sort_view = view.downgrade();
     let select_view = view.downgrade();
-    let select_keys = visible_keys.clone();
+    let select_rows = rows.clone();
     let header = row(screen.locale)
         .items_center()
         .w_full()
@@ -393,7 +454,7 @@ pub(super) fn render_table(
                 .accessibility_label(message(screen.locale, gui::GUI_DESKTOP_SELECT_ALL_IMAGES))
                 .on_click(move |checked, _, cx| {
                     let _ = select_view.update(cx, |view, cx| {
-                        view.select_visible_images(&select_keys, *checked, cx);
+                        view.select_visible_images(&select_rows, *checked, cx);
                     });
                 }),
         )
@@ -405,22 +466,68 @@ pub(super) fn render_table(
             })
         }));
 
-    let body = match data.images.view {
-        TableViewMode::Table => div().flex().flex_col().children(rows.iter().map(|entry| {
-            image_table_row(screen, view, entry, selected, &columns, show_sources, data)
-        })),
-        TableViewMode::List => div().flex().flex_col().children(rows.iter().map(|entry| {
-            image_list_row(screen, view, entry, selected, &columns, show_sources, data)
-        })),
-    };
-
-    table_shell(screen, toolbar, header, body, "images-table-rows")
+    // Capture one immutable projection. GPUI requests only the viewport
+    // (plus its measurement row), even with a large selection.
+    let (locale, palette, display) = (screen.locale, screen.palette, screen.display);
+    let state = screen.state.clone();
+    let services = screen.services.cloned();
+    let view = view.clone();
+    let mode = data.images.view;
+    let list = uniform_list("images-table-rows", rows.len(), move |range, _, cx| {
+        let data = view.read(cx);
+        let screen = ScreenContext {
+            locale,
+            palette,
+            display,
+            state: &state,
+            services: services.as_ref(),
+        };
+        range
+            .map(|index| {
+                let entry = &rows[index];
+                match mode {
+                    TableViewMode::Table => image_table_row(
+                        &screen,
+                        &view,
+                        entry,
+                        &data.images.selected,
+                        &columns,
+                        show_sources,
+                        data,
+                    )
+                    .into_any_element(),
+                    TableViewMode::List => image_list_row(
+                        &screen,
+                        &view,
+                        entry,
+                        &data.images.selected,
+                        &columns,
+                        show_sources,
+                        data,
+                    )
+                    .into_any_element(),
+                }
+            })
+            .collect()
+    })
+    .track_scroll(&data.images.scroll)
+    .flex_1()
+    .min_h_0();
+    let body = div()
+        .relative()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .child(list)
+        .vertical_scrollbar(&data.images.scroll);
+    table_shell(screen, toolbar, header, body)
 }
 
 fn bulk_remove_button(
     screen: &ScreenContext<'_>,
     view: &Entity<ResourcesView>,
-    rows: &[&ResourceRow],
+    rows: &[ResourceRow],
     selected: &BTreeSet<String>,
     busy: bool,
 ) -> Div {

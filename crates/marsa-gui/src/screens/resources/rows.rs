@@ -414,17 +414,23 @@ pub(super) fn snapshot_rows(
 ) -> Vec<ResourceRow> {
     let containers = screen.state.containers();
     let missing = gui::GUI_DESKTOP_UNAVAILABLE.text(screen.locale);
+    let mut usage_index = crate::projection::ImageUsers::default();
+    if kind == ResourceKind::Images {
+        for container in containers.values() {
+            usage_index.insert(
+                &container.image_id,
+                &container.image,
+                container_name(container),
+            );
+        }
+    }
     match kind {
         ResourceKind::Images => screen
             .state
             .images()
             .values()
             .map(|image| {
-                let users = containers
-                    .values()
-                    .filter(|container| image_ids_match(&container.image_id, &image.id))
-                    .map(container_name)
-                    .collect::<Vec<_>>();
+                let users = usage_index.names(&image.id);
                 let tags = image
                     .repo_tags
                     .iter()
@@ -433,12 +439,7 @@ pub(super) fn snapshot_rows(
                     .collect::<Vec<_>>();
                 let tag_used = tags
                     .iter()
-                    .map(|tag| {
-                        containers.values().any(|container| {
-                            image_ids_match(&container.image_id, &image.id)
-                                && references_tag(&container.image, tag)
-                        })
-                    })
+                    .map(|tag| usage_index.uses(&image.id, tag))
                     .collect::<Vec<_>>();
                 let usage = UsageBucket::classify(!users.is_empty(), &tag_used);
                 let in_use_tag = preferred_in_use_tag(&tags, &tag_used).map(str::to_owned);
@@ -700,22 +701,6 @@ pub(super) fn snapshot_rows(
     }
 }
 
-fn image_ids_match(left: &str, right: &str) -> bool {
-    fn strip(value: &str) -> &str {
-        value.strip_prefix("sha256:").unwrap_or(value)
-    }
-    strip(left) == strip(right)
-}
-
-fn references_tag(container_image: &str, tag: &str) -> bool {
-    container_image == tag
-        || container_image
-            .strip_prefix("docker.io/")
-            .unwrap_or(container_image)
-            == tag
-        || tag.strip_prefix("docker.io/").unwrap_or(tag) == container_image
-}
-
 fn container_name(container: &marsa_client::docker::ContainerSummary) -> String {
     container
         .names
@@ -778,8 +763,9 @@ mod tests {
             preferred_in_use_tag(&["nginx:latest".into(), "nginx:1".into()], &[true, false]),
             Some("nginx:latest")
         );
-        assert!(image_ids_match("sha256:abc", "abc"));
-        assert!(references_tag("nginx:latest", "nginx:latest"));
+        let mut users = crate::projection::ImageUsers::default();
+        users.insert("sha256:abc", "nginx:latest", "server".into());
+        assert!(users.uses("abc", "nginx:latest"));
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 use crate::screens::common::message;
 use marsa_ui::gui_keys as gui;
-use std::collections::VecDeque;
+use std::{collections::VecDeque, time::Duration};
 
 use marsa_client::docker::{ContainerId, ExternalEndpoint, LogLine};
 use marsa_ui::{
@@ -27,6 +27,7 @@ pub(super) struct ProjectLogs {
     endpoint: Option<ExternalEndpoint>,
     lines: VecDeque<(String, LogLine)>,
     failed: bool,
+    redraw: Option<Task<()>>,
     _streams: Vec<Task<()>>,
 }
 
@@ -82,7 +83,21 @@ impl ProjectLogs {
                                 }
                                 Err(_) => logs.failed = true,
                             }
-                            cx.refresh_windows();
+                            // All member streams share one pending repaint. Dropping
+                            // the project also drops the pending notification.
+                            if logs.redraw.is_none() {
+                                let timer =
+                                    cx.background_executor().timer(Duration::from_millis(33));
+                                logs.redraw = Some(cx.spawn(async move |view, cx| {
+                                    timer.await;
+                                    let _ = view.update(cx, |view, cx| {
+                                        if let Some(logs) = view.logs.as_mut() {
+                                            logs.redraw = None;
+                                            cx.notify();
+                                        }
+                                    });
+                                }));
+                            }
                         });
                         if updated.is_err() || failed {
                             break;
@@ -96,6 +111,7 @@ impl ProjectLogs {
             endpoint,
             lines: VecDeque::new(),
             failed: false,
+            redraw: None,
             _streams: streams,
         }
     }
@@ -236,6 +252,7 @@ mod tests {
             endpoint: None,
             lines: VecDeque::new(),
             failed: false,
+            redraw: None,
             _streams: Vec::new(),
         };
         let limit = LogBufferSize::Compact.stack_lines();

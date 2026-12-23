@@ -36,14 +36,15 @@ const MAX_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Default)]
 pub(super) struct LogsState {
-    rows: Arc<VecDeque<Line>>,
+    rows: Arc<VecDeque<Arc<Line>>>,
     settings: LogSettings,
     hide_timestamps: bool,
     bytes: usize,
-    paused: Option<Arc<VecDeque<Line>>>,
+    next_sequence: u64,
+    paused: Option<Arc<VecDeque<Arc<Line>>>>,
     query: String,
     matching: Arc<Vec<usize>>,
-    indexed_rows: Arc<VecDeque<Line>>,
+    indexed_rows: Arc<VecDeque<Arc<Line>>>,
     search_dirty: bool,
     match_cursor: usize,
     source: Option<LogSource>,
@@ -59,8 +60,8 @@ pub(super) struct LogsState {
     search_task: Option<Task<()>>,
 }
 
-#[derive(Clone)]
 struct Line {
+    sequence: u64,
     container: Arc<str>,
     content: LogLine,
 }
@@ -140,6 +141,7 @@ impl LogsState {
 
     fn refilter(&mut self, cx: &mut Context<ContainerView>) {
         self.search_task = None;
+        self.indexed_rows = Arc::default();
         self.matching = Arc::new(Vec::new());
         self.update_matches(cx);
     }
@@ -151,26 +153,28 @@ impl LogsState {
         }
         self.search_dirty = false;
         if self.query.is_empty() && self.source.is_none() {
-            self.matching = Arc::new(Vec::new());
             cx.notify();
             return;
         }
         let rows = self.paused.as_ref().unwrap_or(&self.rows).clone();
         let query = self.query.clone();
         let source = self.source;
+        let previous = self.indexed_rows.clone();
+        let matched = self.matching.clone();
         let scan = cx.background_executor().spawn(async move {
-            let matches = rows
-                .iter()
-                .enumerate()
-                .filter_map(|(index, line)| {
-                    (source.is_none_or(|source| source == line.content.source)
+            let matches = crate::projection::rolling_matches(
+                &rows,
+                &previous,
+                &matched,
+                |line| line.sequence,
+                |line| {
+                    source.is_none_or(|source| source == line.content.source)
                         && (query.is_empty()
                             || ansi::plain(&line.content.text)
                                 .to_lowercase()
-                                .contains(&query)))
-                    .then_some(index)
-                })
-                .collect::<Vec<_>>();
+                                .contains(&query))
+                },
+            );
             (rows, matches)
         });
         self.search_task = Some(cx.spawn(async move |view, cx| {
@@ -194,10 +198,12 @@ impl LogsState {
         let rows = Arc::make_mut(&mut self.rows);
         for line in batch {
             self.bytes = self.bytes.saturating_add(line.retained_bytes());
-            rows.push_back(Line {
+            rows.push_back(Arc::new(Line {
+                sequence: self.next_sequence,
                 container: Arc::clone(container),
                 content: line,
-            });
+            }));
+            self.next_sequence = self.next_sequence.wrapping_add(1);
         }
         self.trim();
     }
@@ -229,12 +235,14 @@ pub(super) fn follow(
                 .update(cx, |view, cx| {
                     match batch {
                         Ok(lines) => view.logs.append(&container, lines),
-                        Err(_) => view.logs.failed = true,
+                        Err(_) => {
+                            view.logs.failed = true;
+                            cx.notify();
+                            return;
+                        }
                     }
                     if view.logs.paused.is_none() {
                         view.logs.update_matches(cx);
-                    } else {
-                        cx.notify();
                     }
                 })
                 .is_err()
@@ -589,9 +597,15 @@ pub(super) fn render(
                 .text_xs()
                 .text_color(color(palette, ColorToken::TextMuted))
                 .child(match screen.locale {
-                    marsa_ui::Locale::EnglishUs => format!("{} lines in buffer", log.rows.len()),
+                    marsa_ui::Locale::EnglishUs => format!(
+                        "{} lines in buffer",
+                        log.paused.as_ref().unwrap_or(&log.rows).len()
+                    ),
                     marsa_ui::Locale::Arabic => {
-                        format!("{} سطر في الذاكرة المؤقتة", log.rows.len())
+                        format!(
+                            "{} سطر في الذاكرة المؤقتة",
+                            log.paused.as_ref().unwrap_or(&log.rows).len()
+                        )
                     }
                 }),
         )
@@ -756,6 +770,23 @@ mod tests {
         assert_eq!(logs.rows.len(), 500);
         assert_eq!(logs.rows.front().unwrap().content.text, "50");
         assert_eq!(logs.rows.back().unwrap().content.text, "549");
+    }
+
+    #[test]
+    fn paused_log_snapshot_shares_line_payloads_and_stays_frozen() {
+        let mut logs = LogsState::default();
+        let source = Arc::from("db");
+        let line = || LogLine {
+            source: LogSource::Stdout,
+            text: "x".repeat(32 * 1024),
+            timestamp: None,
+        };
+        logs.append(&source, vec![line()]);
+        let paused = logs.rows.clone();
+        logs.append(&source, vec![line()]);
+        assert_eq!(paused.len(), 1);
+        assert_eq!(logs.rows.len(), 2);
+        assert!(Arc::ptr_eq(&paused[0], &logs.rows[0]));
     }
 
     #[test]

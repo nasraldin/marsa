@@ -1,5 +1,7 @@
 //! Desktop application state and client orchestration.
 
+#[cfg(any(target_os = "macos", all(unix, test)))]
+mod projection;
 #[cfg(unix)]
 pub mod services;
 #[cfg(unix)]
