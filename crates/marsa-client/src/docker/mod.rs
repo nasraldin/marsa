@@ -70,8 +70,8 @@ pub use images::{
     ContainerMountReview, ImagePull, ImageReference, ImageRun, PullCounters, PullProgress,
 };
 pub use overview::{
-    ContainerCounts, ContainerUtilization, DiskBreakdown, EngineVersion, OverviewClient,
-    OverviewSample, OverviewUtilization, container_needs_update, image_tag_index,
+    ContainerCounts, ContainerUtilization, DiskBreakdown, EngineVersion, ImageUpdates,
+    OverviewClient, OverviewSample, OverviewUtilization, container_needs_update, image_tag_index,
     local_image_updates, normalize_image_ref,
 };
 use resources::ComposeLabels;

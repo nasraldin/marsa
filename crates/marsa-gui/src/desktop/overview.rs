@@ -2,18 +2,14 @@
 
 mod usage_history;
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use marsa_client::{
     api::EngineState,
     docker::{
         ContainerCounts, ContainerId, ContainerSummary, ContainerUtilization, DiskBreakdown,
-        ExternalEndpoint, ImageSummary, OverviewClient, OverviewSample, OverviewUtilization,
-        local_image_updates,
+        ExternalEndpoint, ImageSummary, ImageUpdates, OverviewClient, OverviewSample,
+        OverviewUtilization,
     },
 };
 use marsa_ui::{
@@ -127,14 +123,16 @@ impl Overview {
         self.registry_task = None;
     }
 
-    fn publish_updates(&mut self, count: usize, outdated: BTreeSet<String>) {
+    fn publish_updates(&mut self, updates: ImageUpdates) {
+        let count = updates.containers.len();
         self.managed_updates = count;
         let sample = self.sample.get_or_insert_default();
         if let Some(counts) = &mut sample.containers {
             counts.updates = count;
         }
         sample.updates_checked = true;
-        sample.outdated_images = outdated;
+        sample.outdated_images = updates.references;
+        sample.outdated_containers = updates.containers;
     }
 }
 
@@ -182,6 +180,7 @@ impl Desktop {
             if let Some(sample) = &mut self.overview.sample {
                 sample.updates_checked = false;
                 sample.outdated_images.clear();
+                sample.outdated_containers.clear();
                 if let Some(counts) = &mut sample.containers {
                     counts.updates = 0;
                 }
@@ -395,11 +394,9 @@ impl Desktop {
                 if let Some(inputs) = selection.current().clone() {
                     let (containers, images) = inputs.clone();
                     let mut request = services.pending(async move {
-                        let containers = containers.values().cloned().collect::<Vec<_>>();
-                        let images = images.values().cloned().collect::<Vec<_>>();
-                        Ok(local_image_updates(&containers, &images))
+                        Ok(ImageUpdates::local(containers.values(), images.values()))
                     });
-                    if let Some(Ok((count, outdated))) = request.result().await
+                    if let Some(Ok(updates)) = request.result().await
                         && this
                             .update(cx, |desktop, cx| {
                                 let overview = &mut desktop.overview;
@@ -411,7 +408,7 @@ impl Desktop {
                                 if current_image_observations(&target, &desktop.state, &inputs)
                                     && overview.registry_inventory.as_ref() != Some(&inputs)
                                 {
-                                    overview.publish_updates(count, outdated);
+                                    overview.publish_updates(updates);
                                     cx.notify();
                                 }
                                 true
@@ -449,13 +446,11 @@ impl Desktop {
                 };
                 let (containers, images) = inputs.clone();
                 let mut request = services.request(move |client| async move {
-                    let containers = containers.values().cloned().collect::<Vec<_>>();
-                    let images = images.values().cloned().collect::<Vec<_>>();
                     Ok(OverviewClient::Marsa(client)
-                        .registry_image_updates(&containers, &images)
+                        .registry_updates(containers.values(), images.values())
                         .await)
                 });
-                if let Some(Ok((count, outdated))) = request.result().await
+                if let Some(Ok(updates)) = request.result().await
                     && this
                         .update(cx, |desktop, cx| {
                             let overview = &mut desktop.overview;
@@ -466,7 +461,7 @@ impl Desktop {
                             }
                             if current_image_observations(&target, &desktop.state, &inputs) {
                                 overview.registry_inventory = Some(inputs);
-                                overview.publish_updates(count, outdated);
+                                overview.publish_updates(updates);
                                 cx.notify();
                             }
                             true
@@ -846,7 +841,8 @@ impl Desktop {
             .overview
             .sample
             .as_ref()
-            .map(|sample| sample.outdated_images.clone())
+            .filter(|_| filter == StatusFilter::Updates)
+            .map(|sample| sample.outdated_containers.clone())
             .unwrap_or_default();
         self.navigate(Route::Containers, cx);
         self.containers.update(cx, |view, cx| {

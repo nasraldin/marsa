@@ -49,8 +49,40 @@ pub(super) struct ImagesTableState {
     pub sort: SortMenuState,
     pub columns: ColumnsPickerState,
     pub view: TableViewMode,
-    pub selected: BTreeSet<String>,
+    pub selected: Rc<BTreeSet<String>>,
+    visible_selection: RefCell<VisibleSelection>,
     scroll: UniformListScrollHandle,
+}
+
+// Weak handles keep retired selections and resource rows out of the cache.
+// Rc::make_mut detaches weak handles even with just one strong owner.
+#[derive(Clone, Debug, Default)]
+struct VisibleSelection {
+    rows: std::rc::Weak<Vec<ResourceRow>>,
+    keys: std::rc::Weak<BTreeSet<String>>,
+    count: usize,
+}
+
+impl ImagesTableState {
+    fn selected_visible(&self, rows: &Rc<Vec<ResourceRow>>) -> usize {
+        if self.selected.is_empty() {
+            return 0;
+        }
+        let mut cached = self.visible_selection.borrow_mut();
+        let keys = Rc::downgrade(&self.selected);
+        let current = Rc::downgrade(rows);
+        if !cached.keys.ptr_eq(&keys) || !cached.rows.ptr_eq(&current) {
+            *cached = VisibleSelection {
+                count: rows
+                    .iter()
+                    .filter(|row| self.selected.contains(row.key()))
+                    .count(),
+                rows: current,
+                keys,
+            };
+        }
+        cached.count
+    }
 }
 
 // Keep one local projection per active image view. Weak identities prevent
@@ -112,7 +144,7 @@ impl ImageRows {
 
 impl ResourcesView {
     pub(super) fn clear_image_selection(&mut self, cx: &mut Context<Self>) {
-        self.images.selected.clear();
+        self.images.selected = Rc::default();
         cx.notify();
     }
 
@@ -151,10 +183,11 @@ impl ResourcesView {
         checked: bool,
         cx: &mut Context<Self>,
     ) {
+        let selected = Rc::make_mut(&mut self.images.selected);
         if checked {
-            self.images.selected.insert(key);
+            selected.insert(key);
         } else {
-            self.images.selected.remove(&key);
+            selected.remove(&key);
         }
         cx.notify();
     }
@@ -165,13 +198,12 @@ impl ResourcesView {
         checked: bool,
         cx: &mut Context<Self>,
     ) {
+        let selected = Rc::make_mut(&mut self.images.selected);
         if checked {
-            self.images
-                .selected
-                .extend(rows.iter().map(|r| r.key().to_owned()));
+            selected.extend(rows.iter().map(|r| r.key().to_owned()));
         } else {
             for row in rows {
-                self.images.selected.remove(row.key());
+                selected.remove(row.key());
             }
         }
         cx.notify();
@@ -376,12 +408,7 @@ pub(super) fn render_table(
     trailing: Div,
     show_sources: bool,
 ) -> Div {
-    let selected = &data.images.selected;
-    let selected_visible = if selected.is_empty() {
-        0
-    } else {
-        rows.iter().filter(|r| selected.contains(r.key())).count()
-    };
+    let selected_visible = data.images.selected_visible(&rows);
     let selection = SelectionToolbar {
         selected: selected_visible,
         total: rows.len(),
@@ -395,7 +422,13 @@ pub(super) fn render_table(
 
     let toolbar = if selected_visible > 0 {
         let clear = view.downgrade();
-        let bulk = bulk_remove_button(screen, view, &rows, selected, data.busy.is_some());
+        let bulk = bulk_remove_button(
+            screen,
+            view,
+            rows.clone(),
+            data.images.selected.clone(),
+            data.busy.is_some(),
+        );
         selection_toolbar(
             screen,
             selection,
@@ -529,55 +562,53 @@ pub(super) fn render_table(
 fn bulk_remove_button(
     screen: &ScreenContext<'_>,
     view: &Entity<ResourcesView>,
-    rows: &[ResourceRow],
-    selected: &BTreeSet<String>,
+    rows: Rc<Vec<ResourceRow>>,
+    selected: Rc<BTreeSet<String>>,
     busy: bool,
 ) -> Div {
-    let items = rows
-        .iter()
-        .filter(|row| selected.contains(row.key()))
-        .map(|row| (row.id.clone(), row.action_target.clone(), row.users.clone()))
-        .collect::<Vec<_>>();
-    let source = rows
-        .iter()
-        .find(|row| selected.contains(row.key()))
-        .and_then(|row| row.source().cloned());
     let state = view.clone();
     let appearance = (screen.locale, screen.palette, screen.display);
     let service = screen.services.cloned();
-    let empty = items.is_empty();
     row(screen.locale).child(
         Button::new("bulk-remove-images")
             .danger()
             .h(px(Space::S36.pixels()))
             .icon(Icon::default().path("icons/trash.svg"))
             .label(message(screen.locale, gui::GUI_DESKTOP_REMOVE))
-            .disabled(service.is_none() || busy || empty)
+            .disabled(service.is_none() || busy)
             .on_click(move |_, window, cx| {
                 let Some(service) = &service else {
                     return;
                 };
+                // Materialize confirmation data once, from the same rows and
+                // selection the user saw. Ignore clicks on a retired selection.
+                if !Rc::ptr_eq(&selected, &state.read(cx).images.selected) {
+                    return;
+                }
+                let mut visible = rows
+                    .iter()
+                    .filter(|row| selected.contains(row.key()))
+                    .peekable();
+                let Some(first) = visible.peek() else { return };
+                let source = first.source().cloned();
+                let mut items = visible
+                    .map(|row| (row.id.clone(), row.action_target.clone(), row.users.clone()))
+                    .collect::<Vec<_>>();
                 let kind = if items.len() == 1 {
-                    let (id, reference, users) = items[0].clone();
+                    let Some((id, reference, users)) = items.pop() else {
+                        return;
+                    };
                     FormKind::RemoveImage {
                         id,
                         reference,
                         users,
                     }
                 } else {
-                    FormKind::RemoveImages {
-                        items: items.clone(),
-                    }
+                    FormKind::RemoveImages { items }
                 };
                 state.update(cx, |state, cx| {
-                    state.images.selected.clear();
-                    state.open_form(
-                        (kind, source.clone()),
-                        appearance,
-                        Arc::clone(service),
-                        window,
-                        cx,
-                    );
+                    state.images.selected = Rc::default();
+                    state.open_form((kind, source), appearance, Arc::clone(service), window, cx);
                 });
             }),
     )
@@ -1027,6 +1058,15 @@ mod tests {
                 };
                 let rows = cache.local(&screen, "", &controls);
                 assert_eq!(rows.len(), 1_000);
+                let mut selection = ImagesTableState::default();
+                Rc::make_mut(&mut selection.selected).insert(rows[0].key().to_owned());
+                assert_eq!(selection.selected_visible(&rows), 1);
+                Rc::make_mut(&mut selection.selected).insert(rows[1].key().to_owned());
+                assert_eq!(selection.selected_visible(&rows), 2);
+                let subset = Rc::new(vec![rows[1].clone()]);
+                assert_eq!(selection.selected_visible(&subset), 1);
+                assert_eq!(selection.selected_visible(&rows), 2);
+                assert_eq!(Rc::strong_count(&subset), 1);
                 assert!(Rc::ptr_eq(&rows, &cache.local(&screen, "", &controls)));
                 assert!(cache.local(&screen, "absent-image", &controls).is_empty());
                 let empty = AppState::default();

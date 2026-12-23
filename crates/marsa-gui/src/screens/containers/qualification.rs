@@ -135,7 +135,16 @@ impl Fixture {
             let read = Instant::now();
             let pixels = window.render_snapshot().map_err(|e| e.to_string())?;
             let readback = read.elapsed().as_micros();
-            if step == 0
+            if step == 12 && case.starts_with("logs-100000-") {
+                assert!(
+                    (1..120).contains(&ROWS.get()),
+                    "wrapped rows must be viewport bounded"
+                );
+            }
+            if (step == 0
+                || (step == 12
+                    && case.starts_with("logs-")
+                    && std::env::var_os("MARSA_BENCH_LOG_CAPTURE").is_some()))
                 && let Some(dir) = std::env::var_os("MARSA_CAPTURE_DIR")
             {
                 pixels
@@ -182,6 +191,88 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
         ("ar-light", Locale::Arabic, Palette::Light),
         ("ar-dark", Locale::Arabic, Palette::Dark),
     ];
+    if std::env::var_os("MARSA_BENCH_VARIANTS").is_some() {
+        let state = ready(generate(1_000));
+        for (name, locale, palette) in variants {
+            for images in [false, true] {
+                cx.update(|cx| {
+                    let fixture = Fixture::open(cx, state.clone(), locale, palette, images)?;
+                    let page = if images {
+                        fixture.frame(cx, "prepare", 1, Instant::now())?;
+                        fixture
+                            .resources
+                            .update(cx, |view, cx| view.select_fixture(1_000, cx));
+                        "selection"
+                    } else {
+                        fixture.containers.update(cx, |view, cx| {
+                            view.focused = view
+                                .state
+                                .containers()
+                                .keys()
+                                .next()
+                                .cloned()
+                                .map(ContainerTarget::Marsa);
+                            view.set_tab(Tab::Logs, cx);
+                            view.logs.fill_wrapped();
+                            cx.notify();
+                        });
+                        "wrapped"
+                    };
+                    fixture.frame(cx, &format!("{page}-{name}"), 0, Instant::now())?;
+                    if !images {
+                        assert!((1..120).contains(&ROWS.get()));
+                    }
+                    fixture.close(cx)
+                })?;
+                timer.timer(Duration::from_millis(5)).await;
+            }
+        }
+        return Ok(());
+    }
+    // Switching engines must invalidate registry-derived filter results, even
+    // when the next endpoint reports an identical container ID and tag.
+    let fixture = cx.update(|cx| {
+        Fixture::open(
+            cx,
+            ready(generate(100)),
+            Locale::EnglishUs,
+            Palette::Light,
+            false,
+        )
+    })?;
+    fixture
+        .containers
+        .update(cx, |view, _| list::check_projection(view));
+    let environment = fixture.containers.update(cx, |view, cx| {
+        let id = view
+            .state
+            .containers()
+            .keys()
+            .next()
+            .cloned()
+            .ok_or("missing row")?;
+        view.overview_outdated_containers.insert(id);
+        view.set_status_filter(StatusFilter::Updates, cx);
+        Ok::<_, String>(view.environment.clone())
+    })?;
+    environment.update(cx, |value, cx| {
+        *value = Environment::External {
+            name: "Other".into(),
+            address: "unix:///fixture".into(),
+        };
+        cx.notify();
+    });
+    timer.timer(Duration::from_millis(5)).await;
+    cx.update(|cx| {
+        assert!(
+            fixture
+                .containers
+                .read(cx)
+                .overview_outdated_containers
+                .is_empty()
+        )
+    });
+    cx.update(|cx| fixture.close(cx))?;
     for count in [100, 1_000, 5_000, 10_000, 50_000] {
         let data = generate(count);
         let start = Instant::now();
@@ -189,9 +280,12 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
         println!("index,{count},{}", start.elapsed().as_micros());
         for i in 0..5 {
             let start = Instant::now();
-            let containers = state.containers().values().cloned().collect::<Vec<_>>();
-            let images = state.images().values().cloned().collect::<Vec<_>>();
-            let (outdated, _) = marsa_client::docker::local_image_updates(&containers, &images);
+            let outdated = marsa_client::docker::ImageUpdates::local(
+                state.containers().values(),
+                state.images().values(),
+            )
+            .containers
+            .len();
             assert_eq!(outdated, 0);
             println!("updates,{count},{i},{}", start.elapsed().as_micros());
         }
@@ -282,6 +376,11 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
                 timer.timer(Duration::from_millis(12)).await;
             }
             println!("delivery,{case},{}", start.elapsed().as_micros());
+            fixture.containers.update(cx, |view, cx| {
+                assert_eq!(view.stream_tasks.len(), sources);
+                view.close_detail(cx);
+                assert!(view.stream_tasks.is_empty());
+            });
             cx.update(|cx| fixture.close(cx))?;
         }
     }
@@ -328,7 +427,16 @@ async fn visible(cx: &mut AsyncApp, state: AppState) -> Result<(), String> {
         (handle, view)
     });
     let handle = AnyWindowHandle::from(handle.await.map_err(|e| e.to_string())?);
+    cx.update(|cx| cx.activate(true));
     timer.timer(Duration::from_millis(600)).await;
+    cx.update_window(handle, |_, window, cx| {
+        println!(
+            "display,{},{}",
+            window.refresh_interval(cx).unwrap_or_default().as_micros(),
+            window.is_visible()
+        );
+    })
+    .map_err(|e| e.to_string())?;
     for (phase, width) in [
         ("resize", 940.),
         ("expand", 1120.),
@@ -353,7 +461,12 @@ async fn visible(cx: &mut AsyncApp, state: AppState) -> Result<(), String> {
                 break;
             }
             if start.elapsed() > Duration::from_secs(4) {
-                return Err(format!("window did not {phase}"));
+                let actual = cx
+                    .update_window(handle, |_, window, _| {
+                        (window.viewport_size(), window.visibility())
+                    })
+                    .map_err(|e| e.to_string())?;
+                return Err(format!("window did not {phase} {actual:?}"));
             }
             timer.timer(Duration::from_millis(2)).await;
         }
@@ -362,7 +475,15 @@ async fn visible(cx: &mut AsyncApp, state: AppState) -> Result<(), String> {
     }
     let done = std::rc::Rc::new(Cell::new(false));
     let start = Instant::now();
-    cx.update_window(handle, |_, window, _| {
+    cx.update_window(handle, |_, window, cx| {
+        // Initiate scrolling as a real input does. Registering a callback alone
+        // can leave an idle macOS display link asleep after a restore.
+        view.update(cx, |view, cx| {
+            view.list_scroll
+                .scroll_to_item_strict(1, ScrollStrategy::Top);
+            cx.notify();
+        });
+        window.refresh();
         scroll_frame(window, view, 0, start, done.clone());
     })
     .map_err(|e| e.to_string())?;

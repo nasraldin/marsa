@@ -7,7 +7,7 @@ use marsa_ui::{
     gui_keys as gui,
     tokens::typography::{Family, ui_size},
 };
-use std::{collections::VecDeque, io::Write as _, path::Path, sync::Arc};
+use std::{cell::OnceCell, collections::VecDeque, io::Write as _, path::Path, sync::Arc};
 
 use marsa_client::docker::{ContainerSummary, LogLine, LogSource};
 use marsa_ui::{
@@ -15,8 +15,8 @@ use marsa_ui::{
     direction::{isolate_technical_text, row},
     gpui::{
         AnyElement, AppContext as _, ClipboardItem, Context, Div, Entity, InteractiveElement as _,
-        IntoElement, ParentElement as _, ScrollStrategy, Styled as _, Subscription, Task,
-        UniformListScrollHandle, Window, div, px, uniform_list,
+        IntoElement, ListAlignment, ListState, ParentElement as _, ScrollStrategy, Styled as _,
+        Subscription, Task, UniformListScrollHandle, Window, div, list, px, uniform_list,
     },
     gpui_component::{
         Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
@@ -50,6 +50,7 @@ pub(super) struct LogsState {
     source: Option<LogSource>,
     scroll: UniformListScrollHandle,
     wrap: bool,
+    wrapped: OnceCell<ListState>,
     failed: bool,
     source_limit: bool,
     open_streams: usize,
@@ -531,30 +532,52 @@ pub(super) fn render(
         };
         output.child(div().p_4().child(label(screen, en, ar)))
     } else if wrap {
-        // Wrapped rows have variable heights, so use a bounded scroll container.
-        let start = row_count.saturating_sub(500);
+        let range = wrapped_range(row_count);
+        let state = log.wrapped.get_or_init(|| {
+            ListState::new(range.len(), ListAlignment::Top, px(46.))
+                .with_uniform_item_height(px(28.))
+        });
+        // Keep the scroll anchor while the filtered tail grows or rolls.
+        // Measurements are estimates until GPUI shapes a visible line.
+        let common = state.item_count().min(range.len());
+        if state.item_count() != range.len() {
+            state.splice(common..state.item_count(), range.len() - common);
+        }
+        state.remeasure_items(0..common);
+        let wrapped = list(state.clone(), move |offset, _, _| {
+            #[cfg(feature = "qualification")]
+            crate::screens::containers::qualification::count_rows(1);
+            let index = range.start + offset;
+            let source = if filtering {
+                indexes.get(index).copied()
+            } else {
+                Some(index)
+            };
+            source
+                .and_then(|source| snapshot.get(source))
+                .map_or_else(div, |line| {
+                    line_element(
+                        line,
+                        palette,
+                        filtering && selected == index,
+                        true,
+                        timestamps,
+                    )
+                })
+                .into_any_element()
+        })
+        .flex_1()
+        .min_h_0();
         output.child(
             div()
                 .id("container-logs-wrapped")
+                .relative()
+                .flex()
+                .flex_col()
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scrollbar()
-                .children((start..row_count).filter_map(|index| {
-                    let source = if filtering {
-                        indexes.get(index).copied()?
-                    } else {
-                        index
-                    };
-                    snapshot.get(source).map(|line| {
-                        line_element(
-                            line,
-                            palette,
-                            filtering && selected == index,
-                            true,
-                            timestamps,
-                        )
-                    })
-                })),
+                .child(wrapped)
+                .vertical_scrollbar(state),
         )
     } else {
         let list = uniform_list("container-log-buffer", row_count, move |range, _, _| {
@@ -642,6 +665,10 @@ fn source_label(source: Option<LogSource>) -> marsa_ui::TextKey {
     }
 }
 
+fn wrapped_range(count: usize) -> std::ops::Range<usize> {
+    count.saturating_sub(500)..count
+}
+
 fn move_match(view: &mut ContainerView, forward: bool, cx: &mut Context<ContainerView>) {
     let count = view.logs.matching.len();
     if count > 0 {
@@ -653,6 +680,16 @@ fn move_match(view: &mut ContainerView, forward: bool, cx: &mut Context<Containe
         view.logs
             .scroll
             .scroll_to_item(view.logs.match_cursor, ScrollStrategy::Center);
+        if view.logs.wrap
+            && let Some(state) = view.logs.wrapped.get()
+            && let Some(offset) = view
+                .logs
+                .match_cursor
+                .checked_sub(wrapped_range(count).start)
+            && offset < state.item_count()
+        {
+            state.scroll_to_reveal_item(offset);
+        }
         cx.notify();
     }
 }
@@ -752,6 +789,21 @@ fn save(view: &mut ContainerView, cx: &mut Context<ContainerView>) {
 
 #[cfg(feature = "qualification")]
 impl LogsState {
+    pub(super) fn fill_wrapped(&mut self) {
+        let lines = (0..1_000)
+            .map(|i| LogLine {
+                source: LogSource::Stderr,
+                text: format!(
+                    "\x1b[31mERROR\x1b[0m {i} {}",
+                    "result مرحبا ".repeat(if i % 3 == 0 { 14 } else { 1 })
+                ),
+                timestamp: None,
+            })
+            .collect();
+        self.append(&Arc::from("worker"), lines);
+        self.wrap = true;
+    }
+
     pub(super) fn exercise(&mut self, step: usize, cx: &mut Context<ContainerView>) {
         match step {
             3 => {
@@ -807,6 +859,14 @@ mod tests {
     use marsa_ui::preferences::LogBufferSize;
 
     use super::*;
+
+    #[test]
+    fn wrapped_tail_keeps_the_same_filtered_indices_at_rollover() {
+        assert!(wrapped_range(0).is_empty());
+        assert_eq!(wrapped_range(499), 0..499);
+        assert_eq!(wrapped_range(501), 1..501);
+        assert_eq!(wrapped_range(8_000), 7_500..8_000);
+    }
 
     #[test]
     fn container_log_prefix_inserts_no_direction_controls_before_ansi_rendering() {

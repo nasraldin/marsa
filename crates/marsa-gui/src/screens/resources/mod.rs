@@ -248,7 +248,7 @@ impl ResourcesView {
         self.close_details();
         self.pull = None;
         self.image_rows.clear();
-        self.images.selected.clear();
+        self.images.selected = Default::default();
         self.volume_scan = None;
         self.volume_scanning = false;
     }

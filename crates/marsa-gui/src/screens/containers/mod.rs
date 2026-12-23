@@ -44,7 +44,8 @@ enum Inspection {
 
 impl PartialEq for Snapshot {
     fn eq(&self, other: &Self) -> bool {
-        self.0.engine() == other.0.engine()
+        self.0.docker_epoch() == other.0.docker_epoch()
+            && self.0.engine() == other.0.engine()
             && Arc::ptr_eq(&self.0.containers(), &other.0.containers())
             && Arc::ptr_eq(&self.0.images(), &other.0.images())
     }
@@ -197,14 +198,15 @@ pub(crate) struct ContainerView {
     input: Option<Entity<InputState>>,
     query: String,
     filter: StatusFilter,
-    /// Image refs Overview marked outdated (includes registry digest checks).
-    overview_outdated_images: BTreeSet<String>,
+    /// Container IDs Overview marked outdated (includes registry digest checks).
+    overview_outdated_containers: BTreeSet<ContainerId>,
     selected: BTreeSet<ContainerId>,
     focused: Option<ContainerTarget>,
     tab: Tab,
     descending: bool,
     mode: list::ViewMode,
     collapsed: BTreeSet<list::GroupKey>,
+    projection: Option<list::Projection>,
     list_scroll: marsa_ui::gpui::UniformListScrollHandle,
     command_pending: bool,
     connection_waited: bool,
@@ -235,6 +237,8 @@ impl ContainerView {
             .detach();
         let _context_subscription = cx.observe(&environment, |view, _, cx| {
             view.selected.clear();
+            view.projection = None;
+            view.overview_outdated_containers.clear();
             view.close_detail(cx);
             cx.notify();
         });
@@ -278,13 +282,14 @@ impl ContainerView {
             environment,
             _context_subscription,
             filter: StatusFilter::All,
-            overview_outdated_images: BTreeSet::new(),
+            overview_outdated_containers: BTreeSet::new(),
             selected: BTreeSet::new(),
             focused: None,
             tab: Tab::Overview,
             descending: false,
             mode: list::ViewMode::default(),
             collapsed: BTreeSet::new(),
+            projection: None,
             list_scroll: marsa_ui::gpui::UniformListScrollHandle::new(),
             command_pending: false,
             connection_waited: false,
@@ -336,7 +341,7 @@ impl ContainerView {
     pub(crate) fn filter_from_overview(
         &mut self,
         filter: StatusFilter,
-        outdated_images: std::collections::BTreeSet<String>,
+        outdated_containers: BTreeSet<ContainerId>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -344,14 +349,15 @@ impl ContainerView {
             input.update(cx, |input, cx| input.set_value("", window, cx));
         }
         self.query.clear();
-        self.overview_outdated_images = outdated_images;
+        self.overview_outdated_containers = outdated_containers;
         self.set_status_filter(filter, cx);
     }
 
     fn set_status_filter(&mut self, filter: StatusFilter, cx: &mut Context<Self>) {
         if filter != StatusFilter::Updates {
-            self.overview_outdated_images.clear();
+            self.overview_outdated_containers.clear();
         }
+        self.projection = None;
         self.filter = filter;
         self.list_scroll
             .scroll_to_item_strict(0, marsa_ui::gpui::ScrollStrategy::Top);
@@ -359,10 +365,20 @@ impl ContainerView {
     }
 
     pub(crate) fn leave(&mut self, cx: &mut Context<Self>) {
+        self.projection = None;
         self.close_detail(cx);
     }
 
     fn replace_snapshot(&mut self, state: AppState, cx: &mut Context<Self>) {
+        if self.environment.read(cx).includes_marsa()
+            && (self.state.docker_epoch() != state.docker_epoch()
+                || !Arc::ptr_eq(&self.state.images(), &state.images()))
+        {
+            self.overview_outdated_containers.clear();
+        }
+        if self.environment.read(cx).includes_marsa() {
+            self.projection = None;
+        }
         self.selected.retain(|id| state.container(id).is_some());
         if self.focused.as_ref().is_some_and(
             |target| matches!(target, ContainerTarget::Marsa(id) if state.container(id).is_none()),
@@ -411,6 +427,7 @@ impl ContainerView {
         {
             return;
         }
+        self.projection = None;
         self.focused = Some(target);
         self.combined_logs = false;
         self.set_tab(Tab::Overview, cx);
@@ -730,6 +747,11 @@ impl ContainerView {
     }
 
     pub(crate) fn set_external_inventory(&mut self, inventory: Workspaces, cx: &mut Context<Self>) {
+        if !self.environment.read(cx).includes_marsa()
+            || self.external_inventory.is_empty() != inventory.is_empty()
+        {
+            self.projection = None;
+        }
         self.external_inventory = inventory;
         if self.focused.as_ref().is_some_and(|target| {
             target.endpoint().is_some()

@@ -38,7 +38,9 @@ pub use marsa_client::docker::ExecOutput as TerminalOutput;
 const RETRY: Duration = Duration::from_secs(1);
 const LOG_RATE: Duration = Duration::from_millis(16);
 const STATS_RATE: Duration = Duration::from_millis(250);
-const LOG_LINES: usize = 512;
+// A 16 ms delivery window at 100k short lines/s needs 1,600 slots.
+// Keep the payload cap independent so long lines backpressure much earlier.
+const LOG_LINES: usize = 2_048;
 const LOG_BYTES: usize = 128 * 1024;
 
 /// Commands the desktop can dispatch without an optimistic store write.
@@ -671,7 +673,7 @@ fn log_batches<F: Feed<LogLine>>(
             budget: LOG_BYTES,
             latest: false,
         },
-        |line| line.text.len(),
+        LogLine::retained_bytes,
     )
 }
 
