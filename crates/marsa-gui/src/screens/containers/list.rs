@@ -165,8 +165,36 @@ impl Projection {
         let selection = Rc::downgrade(&view.selected);
         if !self.selection.ptr_eq(&selection) {
             let mut visible = self.rows.iter().filter_map(local_id);
-            let all = self.has_local && visible.clone().all(|id| view.selected.contains(id));
-            let some = !all && visible.any(|id| view.selected.contains(id));
+            let filtered = PREVIEW
+                && (!self.query.is_empty()
+                    || self.filter != StatusFilter::All
+                    || self.project.is_some()
+                    || !self.collapsed.is_empty());
+            // A single pass supplies both tri-state and hidden counts. Stop
+            // testing membership once all selected IDs have been found.
+            let (all, some, hidden) = if filtered {
+                let mut hits = 0;
+                let mut all = self.has_local;
+                for id in visible {
+                    if hits == view.selected.len() {
+                        all = false;
+                        break;
+                    }
+                    if view.selected.contains(id) {
+                        hits += 1;
+                    } else {
+                        all = false;
+                    }
+                }
+                (
+                    all,
+                    !all && hits != 0,
+                    view.selected.len().saturating_sub(hits),
+                )
+            } else {
+                let all = self.has_local && visible.clone().all(|id| view.selected.contains(id));
+                (all, !all && visible.any(|id| view.selected.contains(id)), 0)
+            };
             // Bulk actions include selected containers hidden by a filter.
             let enabled = BULK_ACTIONS.map(|(action, _)| {
                 view.selected.iter().any(|id| {
@@ -175,22 +203,6 @@ impl Projection {
                         .is_some_and(|entry| eligible(entry, action))
                 })
             });
-            let hidden = if PREVIEW
-                && (!self.query.is_empty()
-                    || self.filter != StatusFilter::All
-                    || self.project.is_some()
-                    || !self.collapsed.is_empty())
-            {
-                let matched = self
-                    .rows
-                    .iter()
-                    .filter_map(local_id)
-                    .filter(|key| view.selected.contains(*key))
-                    .count();
-                view.selected.len().saturating_sub(matched)
-            } else {
-                0
-            };
             self.summary = SelectionSummary {
                 all,
                 some,
@@ -806,8 +818,9 @@ fn collect_rows(
     let mut projects: BTreeMap<Option<&str>, ProjectRows> = BTreeMap::new();
     let tags = (view.filter == StatusFilter::Updates)
         .then(|| marsa_client::docker::image_tag_index(images.values()));
+    let mut scratch = String::new();
     for item in source.values() {
-        let matched = matches_filter(view, item, tags.as_ref());
+        let matched = matches_filter(view, item, tags.as_ref(), &mut scratch);
         if !PREVIEW && !matched {
             continue;
         }
@@ -879,6 +892,7 @@ fn matches_filter(
     view: &ContainerView,
     item: &ContainerSummary,
     tags: Option<&BTreeMap<&str, &str>>,
+    scratch: &mut String,
 ) -> bool {
     if let Some(project) = &view.project
         && item.compose_project() != Some(project.as_str())
@@ -896,14 +910,23 @@ fn matches_filter(
         }
         filter => filter.accepts(item),
     };
+    // Reuse one buffer across ASCII names, images and project labels.
+    // Preserve Unicode lowercasing for mixed-script technical values.
+    let mut contains = |text: &str| {
+        if !PREVIEW || !text.is_ascii() {
+            return text.to_lowercase().contains(&view.query);
+        }
+        scratch.clear();
+        scratch.push_str(text);
+        scratch.make_ascii_lowercase();
+        scratch.contains(&view.query)
+    };
     status_ok
         && (view.query.is_empty()
-            || name(item).to_lowercase().contains(&view.query)
-            || item.image.to_lowercase().contains(&view.query)
+            || contains(name(item))
+            || contains(&item.image)
             || item.id.as_str().contains(&view.query)
-            || item
-                .compose_project()
-                .is_some_and(|project| project.to_lowercase().contains(&view.query)))
+            || item.compose_project().is_some_and(contains))
 }
 
 struct RowPresentation {
