@@ -10,7 +10,7 @@ Marsa is a fast, open-source, Docker-compatible container desktop for macOS on A
 
 The owner approved **Manta** as the primary Marsa (مرسى) mark in [D-041](docs/15-decisions.md#d-041-adopt-the-manta-identity). This applies to the app, its local environment, documentation and distribution. Read the [brand guide](docs/reference/brand.md) before changing any of them.
 
-- Use [the vector source](assets/brand/manta.svg) and [supplied logos](assets/brand/logo). Older screenshots and Figma exports can show Harbor or blue. Follow the current guide for artwork and default accent.
+- Use [the vector source](assets/brand/manta.svg) and [supplied logos](assets/brand/logo). The old Figma designs are rejected. Do not read, import or use them for implementation, comparison or visual acceptance. Use the approved brand, native workflows and current code. Historical screenshots document prior behaviour only.
 - Use the supplied [outlined wordmarks](assets/brand/status/wordmarks) whenever the name forms part of the logo. Never recreate **Marsa** or **مرسى** with a UI font. Choose the language and background, keep both drawings upright, and preserve the spacing. Keep ordinary copy, accessible names and editable environment names as text.
 - For local engine status follow the [desktop and web integration guide](assets/brand/status/README.md). Only the ray changes. Use animated WebP when running and motion is allowed, static colour for reduced motion and static grey when stopped. Keep the name fixed and the localized state visible. Never apply greyscale to the whole logo.
 - Use `img(marsa_ui::MARSA_MARK)` for static square GPUI slots. Keep other providers’ marks intact. Never flip, tint or stretch a logo.

@@ -354,3 +354,12 @@ context. CLI link management and four-variant acceptance remain open.
   - Coral is the default. Explicit accent preferences round-trip and text contrast passes in both themes.
   - The English and Arabic brand proofs in both appearances, export inventory, native icon representations and bundle checksums are checked.
 - **Evidence:** The four [artwork proofs](../reference/brand.md) were reviewed. The ten ICNS frames decoded with the expected sizes and transparency. Settings round trips, token parity, contrast, locale and inventory checks passed on Linux. The [release checks](../../assets/icons/README.md) still require a Mac for Finder, Dock and native window review.
+
+### M6-17 Audit the desktop and prototype the shell and Containers
+
+- **Status:** in progress
+- **Depends on:** M6-16, M4-29
+- **Docs:** [Desktop](../08-gui.md), [Identity](../reference/brand.md), [Desktop qualification](../../tests/bench/README.md)
+- **Do:** Audit existing routes with isolated native fixtures. Compare three original directions. Implement the proposed shell and Containers only behind a development opt-in.
+- **Deliver:** Native review build, bilingual captures, measured comparison, audit, proposed design contract and migration sequence.
+- **Accept when:** Review the four variants, exercise keyboard, responsive, selection and destructive paths, compare bounded draws, and record gaps. Keep the existing default. Owner approval and migration are separate.

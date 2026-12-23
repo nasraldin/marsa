@@ -129,7 +129,7 @@ Everything visual goes through `marsa-ui`. Screens never use raw colours, raw pi
 
 ### Product identity
 
-Use the [Manta guide](reference/brand.md) for source art, exports and four visual references. Render `marsa_ui::MARSA_MARK` through `img` in static square slots. For a full product logo use the supplied English or Arabic outlines, including in setup and About. Keep ordinary screen headings and environment names as localized text. Preserve each external provider’s mark. Historical Figma captures may show the previous Harbor icon or a blue accent. The current brand decision governs these two details.
+Use the [Manta guide](reference/brand.md) for source art, exports and four visual references. Render `marsa_ui::MARSA_MARK` through `img` in static square slots. For a full product logo use the supplied English or Arabic outlines, including in setup and About. Keep ordinary screen headings and environment names as localized text. Preserve each external provider’s mark. The owner rejected the historical Figma designs. Do not consult or adapt them for implementation. Judge proposals against the current identity, native behaviour, accessibility and measured performance.
 
 For a sidebar showing local engine status, follow the [two-image layout](../assets/brand/status/README.md#desktop). Place the ray at logical start, keep the name still and switch only the ray with engine state and motion preferences. Use the compact ray alone when space is limited. Keep the [state label and badge](../crates/marsa-gui/src/desktop/status.rs) available independently of animation or colour.
 
@@ -143,7 +143,7 @@ For a sidebar showing local engine status, follow the [two-image layout](../asse
 | Spacing | 4-point scale | Used for padding, gaps, row heights |
 | Radius, elevation, motion | Small fixed scales | Motion respects the system "reduce motion" setting |
 
-The Figma Foundations use IBM Plex Sans and IBM Plex Mono. Use the script-specific IBM Plex Sans Arabic face for Arabic text and mixed-script fallback. The [pinned font assets](../assets/fonts/README.md) include regular, medium and semibold Sans and Sans Arabic and regular Mono. The native files ship with their shared SIL Open Font License 1.1 notice. See [D-032](15-decisions.md#d-032-use-ibm-plex-for-desktop-typography).
+The shipped desktop bundles IBM Plex Sans and IBM Plex Mono. Use the script-specific IBM Plex Sans Arabic face for Arabic text and mixed-script fallback. The [pinned font assets](../assets/fonts/README.md) include regular, medium and semibold Sans and Sans Arabic and regular Mono. The native files ship with their shared SIL Open Font License 1.1 notice. See [D-032](15-decisions.md#d-032-use-ibm-plex-for-desktop-typography).
 
 Resolve the base appearance and call `with_accent` with the saved value or `AccentColor::default()`. The bare palettes retain the blue source used by the workspace glow and fixed gallery fixtures. The default Coral swatch supplies distinct light and dark control colours. Use `AccentDefault`, `AccentHover`, `AccentPressed`, `TextOnAccent`, `AccentFocus` and `AccentSubtle`. Keep status colours, chart series and ANSI blue independent of the accent.
 
