@@ -7,7 +7,7 @@ use marsa_ui::{
     gpui::StatefulInteractiveElement as _,
     gpui::{
         AnimationExt, AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement,
-        ParentElement, SpringAnimation, SpringConfig, Styled, StyledImage, Window, div, img,
+        ParentElement, SpringAnimation, SpringConfig, Styled, Window, div, img,
         prelude::FluentBuilder, px, svg,
     },
     gpui_component::{
@@ -45,8 +45,8 @@ fn width_transition(id: &'static str, node: Div, width: f32) -> AnyElement {
 }
 
 pub(super) fn render(
-    desktop: &Desktop,
-    window: &Window,
+    desktop: &mut Desktop,
+    window: &mut Window,
     cx: &mut Context<Desktop>,
 ) -> (Option<Div>, Option<AnyElement>) {
     let locale = desktop.locale;
@@ -274,7 +274,7 @@ pub(super) fn render(
         cx,
     );
     if PREVIEW {
-        let brand = workspace_brand(desktop, collapsed);
+        let brand = workspace_brand(desktop, collapsed, window, cx);
         let command = gui::GUI_DESKTOP_SEARCH_COMMANDS.text(locale);
         let search = controls::action(Button::new("workspace-commands").custom(quiet))
             .w(px(320.))
@@ -354,7 +354,7 @@ pub(super) fn render(
                 .child(width_transition(
                     "brand-width",
                     row(locale).overflow_hidden().child(brand),
-                    if collapsed { 44. } else { LOGO_WIDTH },
+                    marsa_ui::components::manta::width(collapsed),
                 ))
                 .child(
                     div()
@@ -672,37 +672,30 @@ fn context_card(
     )
 }
 
-const LOGO_WIDTH: f32 = 136.;
-
-// One static SVG at its original aspect ratio. Rendering the brand needs
-// no timer, input listener or animation frame, even while the engine runs.
-fn workspace_brand(desktop: &Desktop, short: bool) -> impl IntoElement + use<> {
+fn workspace_brand(
+    desktop: &mut Desktop,
+    compact: bool,
+    window: &mut Window,
+    cx: &mut Context<Desktop>,
+) -> impl IntoElement + use<> {
     let locale = desktop.locale;
-    let (image, width, height) = if short {
-        (marsa_ui::MARSA_MARK, 44., 44.)
-    } else {
-        (
-            marsa_ui::workspace_logo(locale, desktop.palette.is_dark()),
-            LOGO_WIDTH,
-            LOGO_WIDTH * 210. / 848.,
-        )
-    };
     let state = desktop.engine();
-    row(locale)
+    let active = window.is_window_active() && window.is_visible();
+    let motion = active
+        && !cx.reduce_motion()
+        && desktop
+            .intro
+            .as_mut()
+            .is_some_and(|intro| intro.allows(std::time::Instant::now(), compact));
+    let mark = status::artwork(state, motion);
+    if active && mark != marsa_ui::components::manta::Manta::Swimming {
+        desktop.intro = None;
+    }
+    mark.row(locale, desktop.palette.is_dark(), compact, window, cx)
         .id("workspace-brand")
         .role(marsa_ui::gpui::accesskit::Role::Image)
         .aria_label(gui::GUI_DESKTOP_MARSA.text(locale))
         .aria_description(status::text(locale, state))
-        .w(px(width))
-        .h(px(44.))
-        .flex_shrink_0()
-        .child(
-            img(image)
-                .w(px(width))
-                .h(px(height))
-                .flex_shrink_0()
-                .grayscale(status::engine_symbol(state).is_some()),
-        )
 }
 
 /// Render a context glyph. Brand SVGs/PNGs use `img` so theme tinting cannot recolor them.

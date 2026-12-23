@@ -26,6 +26,18 @@ pub fn workspace_logo(locale: Locale, dark: bool) -> &'static str {
     }
 }
 
+// Only the desktop preview carries status artwork. Each key and its source
+// share the same suffix, independent of the repository location at runtime.
+#[cfg(feature = "design-preview")]
+macro_rules! status_asset {
+    ($file:literal) => {
+        (
+            concat!("marsa/status/", $file),
+            include_bytes!(concat!("../../../assets/brand/status/desktop/", $file)),
+        )
+    };
+}
+
 const MARSA_ASSETS: &[(&str, &[u8])] = &[
     (
         "marsa/docker.svg",
@@ -79,6 +91,26 @@ const MARSA_ASSETS: &[(&str, &[u8])] = &[
         "marsa/ar-dark.svg",
         include_bytes!("../../../assets/brand/logo/ar-dark.svg"),
     ),
+    #[cfg(feature = "design-preview")]
+    status_asset!("expanded/manta-running.webp"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("expanded/manta-rest.png"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("expanded/manta-stopped.png"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("compact/manta-running.webp"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("compact/manta-rest.png"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("compact/manta-stopped.png"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("name/ar-light.svg"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("name/ar-dark.svg"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("name/en-light.svg"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("name/en-dark.svg"),
     (MARSA_MARK, include_bytes!("../../../assets/ui/manta.png")),
     (
         "marsa/workspace-light.png",
@@ -222,6 +254,26 @@ pub(crate) fn register_fonts(cx: &mut gpui::App) -> gpui::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{brand_mark_for_source, is_brand_mark};
+
+    #[cfg(feature = "design-preview")]
+    #[test]
+    fn status_artwork_is_embedded_for_both_navigation_sizes() {
+        use super::MarsaAssets;
+        use gpui::AssetSource as _;
+
+        for size in ["expanded", "compact"] {
+            for file in ["manta-running.webp", "manta-rest.png", "manta-stopped.png"] {
+                let key = format!("marsa/status/{size}/{file}");
+                let bytes = MarsaAssets.load(&key).unwrap().expect("desktop ray");
+                if file.ends_with(".webp") {
+                    assert_eq!(&bytes[8..12], b"WEBP");
+                    assert!(bytes.windows(4).any(|chunk| chunk == b"ANIM"));
+                } else {
+                    assert_eq!(&bytes[1..4], b"PNG");
+                }
+            }
+        }
+    }
 
     #[cfg(feature = "design-preview")]
     #[test]

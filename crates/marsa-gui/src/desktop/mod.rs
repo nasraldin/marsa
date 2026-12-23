@@ -98,6 +98,7 @@ pub(crate) struct Desktop {
     health_alerts: environment_health::HealthAlerts,
     focus: FocusHandle,
     collapsed: bool,
+    intro: Option<status::Intro>,
     options: marsa_ui::preferences::WorkspacePreferences,
     editor: Option<appearance::Editor>,
     profile_notice: Option<marsa_ui::TextKey>,
@@ -159,6 +160,21 @@ impl Desktop {
     ) -> Self {
         let accent = AccentColor::default();
         let palette = palette_for(window, Theme::System).with_accent(accent);
+        let intro = if PREVIEW {
+            status::Intro::claim(cx)
+        } else {
+            None
+        };
+        if intro.is_some() {
+            cx.observe_window_activation(window, |this, window, cx| {
+                this.update_intro(window, cx);
+            })
+            .detach();
+            cx.observe_window_visibility(window, |this, _, window, cx| {
+                this.update_intro(window, cx);
+            })
+            .detach();
+        }
         let _appearance_subscription = cx.observe_window_appearance(window, |this, window, cx| {
             if this.appearance_preference == Theme::System {
                 this.sync_appearance(window, cx);
@@ -303,6 +319,7 @@ impl Desktop {
             health_alerts: environment_health::HealthAlerts::default(),
             focus,
             collapsed: false,
+            intro,
             options: Default::default(),
             editor: None,
             profile_notice: None,
@@ -345,6 +362,18 @@ impl Desktop {
             setup_complete: false,
             auto_start_pending: true,
         }
+    }
+
+    fn update_intro(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(intro) = &self.intro else { return };
+        // A window may be inactive while being created. Once playback has
+        // begun, losing visibility or focus retires it for this app session.
+        if matches!(intro, status::Intro::Playing { .. })
+            && !(window.is_visible() && window.is_window_active())
+        {
+            self.intro = None;
+        }
+        cx.notify();
     }
 
     fn navigation_constrained(&self, window: &Window) -> bool {
@@ -568,6 +597,7 @@ impl Render for Desktop {
         self.sync_appearance(window, cx);
         let palette = self.palette;
         if PREVIEW && let Some(selector) = self.style_selector(window, cx) {
+            self.intro = None;
             return div()
                 .id("style-preview")
                 .size_full()

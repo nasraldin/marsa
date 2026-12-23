@@ -1,11 +1,14 @@
 //! Translate lifecycle indicators independently from daemon diagnostic details.
 
 use marsa_client::api::EngineState;
+use marsa_ui::components::manta::Manta;
+use marsa_ui::gpui::{App, Global};
 use marsa_ui::tokens::typography::ui_size;
 use marsa_ui::{
     ColorToken, Locale, Palette,
     gpui::{Div, ParentElement, Styled, div, px},
 };
+use std::time::{Duration, Instant};
 
 use crate::screens::common::{color, copy, row};
 
@@ -111,9 +114,88 @@ pub(super) fn engine_symbol(state: Option<EngineState>) -> Option<&'static str> 
     }
 }
 
+// Claim the launch once per app, including when macOS reopens a closed window.
+struct LaunchClaimed;
+impl Global for LaunchClaimed {}
+
+/// Start the budget when the first workspace actually becomes visible.
+/// GPUI owns WebP timing. The deadline prevents replay on a later render.
+pub(super) enum Intro {
+    Waiting,
+    Playing { start: Instant, compact: bool },
+}
+
+impl Intro {
+    pub(super) fn claim(cx: &mut App) -> Option<Self> {
+        if cx.has_global::<LaunchClaimed>() {
+            return None;
+        }
+        cx.set_global(LaunchClaimed);
+        Some(Self::Waiting)
+    }
+
+    pub(super) fn allows(&mut self, now: Instant, compact: bool) -> bool {
+        match *self {
+            Self::Waiting => {
+                *self = Self::Playing {
+                    start: now,
+                    compact,
+                };
+                true
+            }
+            Self::Playing {
+                start,
+                compact: original,
+            } => compact == original && now.duration_since(start) < Duration::from_millis(40 * 85),
+        }
+    }
+}
+
+/// Only an available local engine gets the coloured ray. Idle here means
+/// the daemon is ready, independent of whether the window has focus.
+pub(super) fn artwork(engine: Option<EngineState>, allow_motion: bool) -> Manta {
+    match engine {
+        Some(EngineState::Ready | EngineState::Idle) if allow_motion => Manta::Swimming,
+        Some(EngineState::Ready | EngineState::Idle) => Manta::Rest,
+        _ => Manta::Stopped,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_visible_frame_starts_one_budget_across_redraws() {
+        let mut intro = Intro::Waiting;
+        let first = Instant::now() + Duration::from_secs(10);
+        assert!(intro.allows(first, false));
+        assert!(intro.allows(first + Duration::from_secs(2), false));
+        assert!(!intro.allows(first + Duration::from_millis(3400), false));
+        assert!(!intro.allows(first + Duration::from_secs(10), true));
+    }
+
+    #[test]
+    fn local_engine_and_motion_policy_select_the_ray_independently() {
+        use EngineState::*;
+        for state in [Ready, Idle] {
+            assert_eq!(artwork(Some(state), true), Manta::Swimming);
+            assert_eq!(artwork(Some(state), false), Manta::Rest);
+        }
+        for state in [
+            Stopped,
+            Starting,
+            Booting,
+            Paused,
+            Stopping,
+            Failed,
+            Unspecified,
+        ] {
+            assert_eq!(artwork(Some(state), true), Manta::Stopped);
+            assert_eq!(artwork(Some(state), false), Manta::Stopped);
+        }
+        assert_eq!(artwork(None, true), Manta::Stopped);
+    }
 
     #[test]
     fn only_running_engines_show_the_unadorned_mark() {

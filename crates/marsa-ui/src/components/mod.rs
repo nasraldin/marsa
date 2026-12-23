@@ -4,6 +4,7 @@ pub mod dialogs;
 pub mod feedback;
 pub mod indicators;
 pub mod inputs;
+pub mod manta;
 pub mod split;
 
 pub use gpui_component::{
