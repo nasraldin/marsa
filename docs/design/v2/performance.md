@@ -8,7 +8,23 @@ On 2026-12-23, Apple M3 Max, 36 GiB, macOS 27.3.1, 2× Metal, Rust 1.100.1, lock
 
 Run [compare-review.py](../../../tests/bench/compare-review.py) with the control executable, candidate executable, a new results directory and `--design studio`, repeating with lagoon and tide. Two ABBA sequences per comparison give four runs per side. Each uses an isolated process and directory, English light, 1440 × 900, 50,000 synthetic containers across 20 projects plus 50,000 images. Each run has 30 jumps of 1,100 rows. Pool 120 draws per side using nearest-rank P50, P95 and P99. Report the median of four samples for each single transition. CSV units are microseconds. Shell rows contain jump index, draw, request through draw, and synchronous Metal readback. These are CPU-side timings and snapshot costs. Display presentation, dropped frames and live Docker latency remain unknown.
 
-## Results in milliseconds
+## Original desktop to Studio
+
+A separate [direct comparison](results/original) pairs the retained qualification-only build at `6e47dc37` with V2 Studio at `4e962f3b`, using the same ABBA method. Both binaries ran again for this comparison. The control shows the original layout with the isolated harness on the #168 foundation. This avoids estimating the cumulative change from two different sets of V1 results. The different control layouts also change the number of visible rows. The two Studio samples illustrate run-to-run variation.
+
+| Original desktop → Studio | Original | V2 Studio |
+|---|---:|---:|
+| Draw P50 / P95 / P99, ms | 2.797 / 3.324 / 3.480 | 2.572 / 2.972 / 3.209 |
+| Range of individual P95, ms | 3.262–3.388 | 2.704–3.209 |
+| First window setup / readback P95, ms | 116.677 / 8.158 | 116.742 / 8.958 |
+| Search / filter, ms | 7.319 / 12.058 | 8.367 / 12.302 |
+| Select all / switch language, ms | 7.500 / 11.206 | 7.771 / 12.495 |
+| Active CPU / wakeups per second | 105.751% / 7.7 | 80.732% / 7.0 |
+| RSS / physical footprint / peak footprint, MiB | 279.02 / 438.76 / 459.13 | 224.74 / 386.58 / 407.16 |
+
+Studio drew faster and used less sampled physical memory than the original in this series. Search cost an additional 1.048 ms. The control lacks the new Appearance panel, so the customisation and subsequent resize phases have different work. Compare those against V1 below.
+
+## V1 to V2 in milliseconds
 
 | Runs | V1 draw P50 / P95 / P99 | V2 draw P50 / P95 / P99 | V1 → V2 search | V1 → V2 filter |
 |---|---|---|---|---|
