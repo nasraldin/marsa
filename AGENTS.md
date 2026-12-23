@@ -17,6 +17,15 @@ The owner approved **Manta** as the primary Marsa (مرسى) mark in [D-041](doc
 - Use the [semantic tokens](crates/marsa-ui/src/tokens/color.rs). Coral, Apricot and Ink are fixed artwork colours. Resolve controls through the saved accent, defaulting to Marsa Coral. Keep status, destructive actions, ANSI colours and charts independent.
 - Edit the source vectors, [motion](assets/brand/status/motion.mjs) or [palette](assets/brand/colors.json) first. Keep the Rust tokens in sync. Follow the [export instructions](docs/reference/brand.md#source-and-regeneration) after source changes. Run `node --test xtask/docs-check/brand.test.mjs` and `cargo test --locked -p marsa-ui -p marsa-core`. Review both languages and appearances and include regenerated files and inventories together.
 
+## Desktop design governance
+
+- The repository records approved design. Manta is approved. The [M6-17 proposal](docs/design/README.md) is under owner review. Keep it opt-in until explicit approval. Do not access Figma through MCP, APIs, plugins, exports, historical layouts or cached designs.
+- Maintain one shared shell and design system. Feature pages contribute identity, commands and a body to the approved page contract. Reuse components, global navigation and toolbars. Document each shared component's owner, states, keyboard behaviour, accessible names and direction.
+- Centralize visual decisions in semantic tokens, theme resolution and shared preferences. Use the approved native background system for application surfaces. Reserve images for meaningful artwork. Do not add wallpaper or feature-local theme engines.
+- Keep frequent operations discoverable and expose secondary ones in context. Follow native platform behaviour and preserve all confirmations, endpoint boundaries and virtualization.
+- Inspect real renders in both languages and appearances at compact and comfortable densities. Cover focus, errors, cancellation, overflow, disabled and destructive states. Include visual regression evidence and matched performance checks for significant changes.
+- Changes to approved foundations require owner review. After adoption, migrate screens against the approved reference in separate reviewed tasks.
+
 ## Before you start any task
 
 1. Read [`docs/README.md`](docs/README.md) and [`docs/02-architecture-overview.md`](docs/02-architecture-overview.md).

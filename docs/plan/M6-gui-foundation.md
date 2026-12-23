@@ -303,8 +303,7 @@ tracks the timeout during preparation of a fresh default-capacity disk.
   - No folder is shared without the user choosing it.
   - The flow can be completed by keyboard only.
 
-The workspace follows the Figma language, appearance, sharing and Docker setup
-frames. Host API revision 12 persists completion. Setup adds only the folders
+The setup flow covers language, appearance, sharing and Docker configuration. Host API revision 12 persists completion. Setup adds only the folders
 the user chose as read-only shares, and explicitly registers the local Docker
 context. CLI link management and four-variant acceptance remain open.
 
@@ -357,9 +356,19 @@ context. CLI link management and four-variant acceptance remain open.
 
 ### M6-17 Audit the desktop and prototype the shell and Containers
 
-- **Status:** in progress
+- **Status:** done
 - **Depends on:** M6-16, M4-29
 - **Docs:** [Desktop](../08-gui.md), [Identity](../reference/brand.md), [Desktop qualification](../../tests/bench/README.md)
 - **Do:** Audit existing routes with isolated native fixtures. Compare three original directions. Implement the proposed shell and Containers only behind a development opt-in.
 - **Deliver:** Native review build, bilingual captures, measured comparison, audit, proposed design contract and migration sequence.
 - **Accept when:** Review the four variants, exercise keyboard, responsive, selection and destructive paths, compare bounded draws, and record gaps. Keep the existing default. Owner approval and migration are separate.
+- **Evidence:** [Native design review](../design/README.md), [audit](../design/audit.md) and [matched release measurements](../design/performance.md). Owner review is pending. The opt-in remains off.
+
+### M6-18 Qualify the desktop direction selected by the owner
+
+- **Status:** todo
+- **Depends on:** M6-17
+- **Docs:** [Desktop review gate](../design/README.md#acceptance-and-migration-order)
+- **Do:** After an explicit owner decision, qualify the selected direction with VoiceOver, large type, wider displays, cold starts and an isolated live engine. Revisit search, selection and idle overhead.
+- **Deliver:** Native accessibility, safety and timing evidence with approved visual baselines.
+- **Accept when:** Report actual input, focus, confirmation, persistence and recovery results before any default change. Track migrations separately.

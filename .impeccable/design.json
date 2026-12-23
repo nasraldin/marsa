@@ -1,0 +1,413 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T12:11:42Z",
+  "title": "Marsa desktop preview",
+  "extensions": {
+    "colorMeta": {
+      "brand-coral": {
+        "role": "primary",
+        "displayName": "Manta coral",
+        "tonalRamp": ["oklch(15% 0.1757 36.08)", "oklch(26% 0.1757 36.08)", "oklch(38% 0.1757 36.08)", "oklch(49% 0.1757 36.08)", "oklch(61% 0.1757 36.08)", "oklch(72% 0.1757 36.08)", "oklch(84% 0.1757 36.08)", "oklch(95% 0.1757 36.08)"]
+      },
+      "brand-apricot": {
+        "role": "primary",
+        "displayName": "Manta apricot",
+        "tonalRamp": ["oklch(15% 0.0996 73.21)", "oklch(26% 0.0996 73.21)", "oklch(38% 0.0996 73.21)", "oklch(49% 0.0996 73.21)", "oklch(61% 0.0996 73.21)", "oklch(72% 0.0996 73.21)", "oklch(84% 0.0996 73.21)", "oklch(95% 0.0996 73.21)"]
+      },
+      "brand-ink": {
+        "role": "primary",
+        "displayName": "Manta ink",
+        "tonalRamp": ["oklch(15% 0.0464 259.39)", "oklch(26% 0.0464 259.39)", "oklch(38% 0.0464 259.39)", "oklch(49% 0.0464 259.39)", "oklch(61% 0.0464 259.39)", "oklch(72% 0.0464 259.39)", "oklch(84% 0.0464 259.39)", "oklch(95% 0.0464 259.39)"]
+      },
+      "accent-default": {
+        "role": "primary",
+        "displayName": "Coral accent · light",
+        "tonalRamp": ["oklch(15% 0.1499 34.15)", "oklch(26% 0.1499 34.15)", "oklch(38% 0.1499 34.15)", "oklch(49% 0.1499 34.15)", "oklch(61% 0.1499 34.15)", "oklch(72% 0.1499 34.15)", "oklch(84% 0.1499 34.15)", "oklch(95% 0.1499 34.15)"]
+      },
+      "accent-default-dark": {
+        "role": "primary",
+        "displayName": "Coral accent · dark",
+        "tonalRamp": ["oklch(15% 0.1176 38.81)", "oklch(26% 0.1176 38.81)", "oklch(38% 0.1176 38.81)", "oklch(49% 0.1176 38.81)", "oklch(61% 0.1176 38.81)", "oklch(72% 0.1176 38.81)", "oklch(84% 0.1176 38.81)", "oklch(95% 0.1176 38.81)"]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Accent hover · light",
+        "tonalRamp": ["oklch(15% 0.1376 33.99)", "oklch(26% 0.1376 33.99)", "oklch(38% 0.1376 33.99)", "oklch(49% 0.1376 33.99)", "oklch(61% 0.1376 33.99)", "oklch(72% 0.1376 33.99)", "oklch(84% 0.1376 33.99)", "oklch(95% 0.1376 33.99)"]
+      },
+      "accent-hover-dark": {
+        "role": "primary",
+        "displayName": "Accent hover · dark",
+        "tonalRamp": ["oklch(15% 0.0995 38.3)", "oklch(26% 0.0995 38.3)", "oklch(38% 0.0995 38.3)", "oklch(49% 0.0995 38.3)", "oklch(61% 0.0995 38.3)", "oklch(72% 0.0995 38.3)", "oklch(84% 0.0995 38.3)", "oklch(95% 0.0995 38.3)"]
+      },
+      "accent-pressed": {
+        "role": "primary",
+        "displayName": "Accent pressed · light",
+        "tonalRamp": ["oklch(15% 0.1252 34.19)", "oklch(26% 0.1252 34.19)", "oklch(38% 0.1252 34.19)", "oklch(49% 0.1252 34.19)", "oklch(61% 0.1252 34.19)", "oklch(72% 0.1252 34.19)", "oklch(84% 0.1252 34.19)", "oklch(95% 0.1252 34.19)"]
+      },
+      "accent-pressed-dark": {
+        "role": "primary",
+        "displayName": "Accent pressed · dark",
+        "tonalRamp": ["oklch(15% 0.1226 37.75)", "oklch(26% 0.1226 37.75)", "oklch(38% 0.1226 37.75)", "oklch(49% 0.1226 37.75)", "oklch(61% 0.1226 37.75)", "oklch(72% 0.1226 37.75)", "oklch(84% 0.1226 37.75)", "oklch(95% 0.1226 37.75)"]
+      },
+      "accent-subtle": {
+        "role": "primary",
+        "displayName": "Selected row · light",
+        "tonalRamp": ["oklch(15% 0.0218 42.58)", "oklch(26% 0.0218 42.58)", "oklch(38% 0.0218 42.58)", "oklch(49% 0.0218 42.58)", "oklch(61% 0.0218 42.58)", "oklch(72% 0.0218 42.58)", "oklch(84% 0.0218 42.58)", "oklch(95% 0.0218 42.58)"]
+      },
+      "accent-subtle-dark": {
+        "role": "primary",
+        "displayName": "Selected row · dark",
+        "tonalRamp": ["oklch(15% 0.0224 328.93)", "oklch(26% 0.0224 328.93)", "oklch(38% 0.0224 328.93)", "oklch(49% 0.0224 328.93)", "oklch(61% 0.0224 328.93)", "oklch(72% 0.0224 328.93)", "oklch(84% 0.0224 328.93)", "oklch(95% 0.0224 328.93)"]
+      },
+      "text-on-accent": {
+        "role": "primary",
+        "displayName": "Text on accent · light",
+        "tonalRamp": ["oklch(15% 0 0)", "oklch(26% 0 0)", "oklch(38% 0 0)", "oklch(49% 0 0)", "oklch(61% 0 0)", "oklch(72% 0 0)", "oklch(84% 0 0)", "oklch(95% 0 0)"]
+      },
+      "text-on-accent-dark": {
+        "role": "primary",
+        "displayName": "Text on accent · dark",
+        "tonalRamp": ["oklch(15% 0.0591 251.38)", "oklch(26% 0.0591 251.38)", "oklch(38% 0.0591 251.38)", "oklch(49% 0.0591 251.38)", "oklch(61% 0.0591 251.38)", "oklch(72% 0.0591 251.38)", "oklch(84% 0.0591 251.38)", "oklch(95% 0.0591 251.38)"]
+      },
+      "workspace": {
+        "role": "neutral",
+        "displayName": "Workspace · light",
+        "tonalRamp": ["oklch(15% 0 0)", "oklch(26% 0 0)", "oklch(38% 0 0)", "oklch(49% 0 0)", "oklch(61% 0 0)", "oklch(72% 0 0)", "oklch(84% 0 0)", "oklch(95% 0 0)"]
+      },
+      "workspace-dark": {
+        "role": "neutral",
+        "displayName": "Workspace · dark",
+        "tonalRamp": ["oklch(15% 0.0299 261.31)", "oklch(26% 0.0299 261.31)", "oklch(38% 0.0299 261.31)", "oklch(49% 0.0299 261.31)", "oklch(61% 0.0299 261.31)", "oklch(72% 0.0299 261.31)", "oklch(84% 0.0299 261.31)", "oklch(95% 0.0299 261.31)"]
+      },
+      "workspace-rail": {
+        "role": "neutral",
+        "displayName": "Project heading · light",
+        "tonalRamp": ["oklch(15% 0.0074 260.73)", "oklch(26% 0.0074 260.73)", "oklch(38% 0.0074 260.73)", "oklch(49% 0.0074 260.73)", "oklch(61% 0.0074 260.73)", "oklch(72% 0.0074 260.73)", "oklch(84% 0.0074 260.73)", "oklch(95% 0.0074 260.73)"]
+      },
+      "workspace-rail-dark": {
+        "role": "neutral",
+        "displayName": "Project heading · dark",
+        "tonalRamp": ["oklch(15% 0.0385 261.04)", "oklch(26% 0.0385 261.04)", "oklch(38% 0.0385 261.04)", "oklch(49% 0.0385 261.04)", "oklch(61% 0.0385 261.04)", "oklch(72% 0.0385 261.04)", "oklch(84% 0.0385 261.04)", "oklch(95% 0.0385 261.04)"]
+      },
+      "workspace-rule": {
+        "role": "neutral",
+        "displayName": "Row divider · light",
+        "tonalRamp": ["oklch(15% 0.0092 258.34)", "oklch(26% 0.0092 258.34)", "oklch(38% 0.0092 258.34)", "oklch(49% 0.0092 258.34)", "oklch(61% 0.0092 258.34)", "oklch(72% 0.0092 258.34)", "oklch(84% 0.0092 258.34)", "oklch(95% 0.0092 258.34)"]
+      },
+      "workspace-rule-dark": {
+        "role": "neutral",
+        "displayName": "Row divider · dark",
+        "tonalRamp": ["oklch(15% 0.0387 262.1)", "oklch(26% 0.0387 262.1)", "oklch(38% 0.0387 262.1)", "oklch(49% 0.0387 262.1)", "oklch(61% 0.0387 262.1)", "oklch(72% 0.0387 262.1)", "oklch(84% 0.0387 262.1)", "oklch(95% 0.0387 262.1)"]
+      },
+      "bg-sidebar": {
+        "role": "neutral",
+        "displayName": "Sidebar base · light",
+        "tonalRamp": ["oklch(15% 0.0137 258.34)", "oklch(26% 0.0137 258.34)", "oklch(38% 0.0137 258.34)", "oklch(49% 0.0137 258.34)", "oklch(61% 0.0137 258.34)", "oklch(72% 0.0137 258.34)", "oklch(84% 0.0137 258.34)", "oklch(95% 0.0137 258.34)"]
+      },
+      "bg-sidebar-dark": {
+        "role": "neutral",
+        "displayName": "Sidebar base · dark",
+        "tonalRamp": ["oklch(15% 0.0406 263.48)", "oklch(26% 0.0406 263.48)", "oklch(38% 0.0406 263.48)", "oklch(49% 0.0406 263.48)", "oklch(61% 0.0406 263.48)", "oklch(72% 0.0406 263.48)", "oklch(84% 0.0406 263.48)", "oklch(95% 0.0406 263.48)"]
+      },
+      "bg-canvas": {
+        "role": "neutral",
+        "displayName": "Canvas · light",
+        "tonalRamp": ["oklch(15% 0.0184 258.35)", "oklch(26% 0.0184 258.35)", "oklch(38% 0.0184 258.35)", "oklch(49% 0.0184 258.35)", "oklch(61% 0.0184 258.35)", "oklch(72% 0.0184 258.35)", "oklch(84% 0.0184 258.35)", "oklch(95% 0.0184 258.35)"]
+      },
+      "bg-canvas-dark": {
+        "role": "neutral",
+        "displayName": "Canvas · dark",
+        "tonalRamp": ["oklch(15% 0.0309 263.38)", "oklch(26% 0.0309 263.38)", "oklch(38% 0.0309 263.38)", "oklch(49% 0.0309 263.38)", "oklch(61% 0.0309 263.38)", "oklch(72% 0.0309 263.38)", "oklch(84% 0.0309 263.38)", "oklch(95% 0.0309 263.38)"]
+      },
+      "bg-hover": {
+        "role": "neutral",
+        "displayName": "Row hover · light",
+        "tonalRamp": ["oklch(15% 0.0129 266.7)", "oklch(26% 0.0129 266.7)", "oklch(38% 0.0129 266.7)", "oklch(49% 0.0129 266.7)", "oklch(61% 0.0129 266.7)", "oklch(72% 0.0129 266.7)", "oklch(84% 0.0129 266.7)", "oklch(95% 0.0129 266.7)"]
+      },
+      "bg-hover-dark": {
+        "role": "neutral",
+        "displayName": "Row hover · dark",
+        "tonalRamp": ["oklch(15% 0.0358 268.63)", "oklch(26% 0.0358 268.63)", "oklch(38% 0.0358 268.63)", "oklch(49% 0.0358 268.63)", "oklch(61% 0.0358 268.63)", "oklch(72% 0.0358 268.63)", "oklch(84% 0.0358 268.63)", "oklch(95% 0.0358 268.63)"]
+      },
+      "bg-pressed": {
+        "role": "neutral",
+        "displayName": "Pressed control · light",
+        "tonalRamp": ["oklch(15% 0.0188 265.98)", "oklch(26% 0.0188 265.98)", "oklch(38% 0.0188 265.98)", "oklch(49% 0.0188 265.98)", "oklch(61% 0.0188 265.98)", "oklch(72% 0.0188 265.98)", "oklch(84% 0.0188 265.98)", "oklch(95% 0.0188 265.98)"]
+      },
+      "bg-pressed-dark": {
+        "role": "neutral",
+        "displayName": "Pressed control · dark",
+        "tonalRamp": ["oklch(15% 0.034 263.97)", "oklch(26% 0.034 263.97)", "oklch(38% 0.034 263.97)", "oklch(49% 0.034 263.97)", "oklch(61% 0.034 263.97)", "oklch(72% 0.034 263.97)", "oklch(84% 0.034 263.97)", "oklch(95% 0.034 263.97)"]
+      },
+      "text-primary": {
+        "role": "neutral",
+        "displayName": "Primary text · light",
+        "tonalRamp": ["oklch(15% 0.0302 269.75)", "oklch(26% 0.0302 269.75)", "oklch(38% 0.0302 269.75)", "oklch(49% 0.0302 269.75)", "oklch(61% 0.0302 269.75)", "oklch(72% 0.0302 269.75)", "oklch(84% 0.0302 269.75)", "oklch(95% 0.0302 269.75)"]
+      },
+      "text-primary-dark": {
+        "role": "neutral",
+        "displayName": "Primary text · dark",
+        "tonalRamp": ["oklch(15% 0.0112 269.55)", "oklch(26% 0.0112 269.55)", "oklch(38% 0.0112 269.55)", "oklch(49% 0.0112 269.55)", "oklch(61% 0.0112 269.55)", "oklch(72% 0.0112 269.55)", "oklch(84% 0.0112 269.55)", "oklch(95% 0.0112 269.55)"]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Muted text · light",
+        "tonalRamp": ["oklch(15% 0.0421 264.03)", "oklch(26% 0.0421 264.03)", "oklch(38% 0.0421 264.03)", "oklch(49% 0.0421 264.03)", "oklch(61% 0.0421 264.03)", "oklch(72% 0.0421 264.03)", "oklch(84% 0.0421 264.03)", "oklch(95% 0.0421 264.03)"]
+      },
+      "text-muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted text · dark",
+        "tonalRamp": ["oklch(15% 0.0285 265.42)", "oklch(26% 0.0285 265.42)", "oklch(38% 0.0285 265.42)", "oklch(49% 0.0285 265.42)", "oklch(61% 0.0285 265.42)", "oklch(72% 0.0285 265.42)", "oklch(84% 0.0285 265.42)", "oklch(95% 0.0285 265.42)"]
+      },
+      "border-control": {
+        "role": "neutral",
+        "displayName": "Control border · light",
+        "tonalRamp": ["oklch(15% 0.0379 263.43)", "oklch(26% 0.0379 263.43)", "oklch(38% 0.0379 263.43)", "oklch(49% 0.0379 263.43)", "oklch(61% 0.0379 263.43)", "oklch(72% 0.0379 263.43)", "oklch(84% 0.0379 263.43)", "oklch(95% 0.0379 263.43)"]
+      },
+      "border-control-dark": {
+        "role": "neutral",
+        "displayName": "Control border · dark",
+        "tonalRamp": ["oklch(15% 0.0463 262.85)", "oklch(26% 0.0463 262.85)", "oklch(38% 0.0463 262.85)", "oklch(49% 0.0463 262.85)", "oklch(61% 0.0463 262.85)", "oklch(72% 0.0463 262.85)", "oklch(84% 0.0463 262.85)", "oklch(95% 0.0463 262.85)"]
+      },
+      "status-running": {
+        "role": "status",
+        "displayName": "Running · light",
+        "tonalRamp": ["oklch(15% 0.0888 161.28)", "oklch(26% 0.0888 161.28)", "oklch(38% 0.0888 161.28)", "oklch(49% 0.0888 161.28)", "oklch(61% 0.0888 161.28)", "oklch(72% 0.0888 161.28)", "oklch(84% 0.0888 161.28)", "oklch(95% 0.0888 161.28)"]
+      },
+      "status-running-dark": {
+        "role": "status",
+        "displayName": "Running · dark",
+        "tonalRamp": ["oklch(15% 0.0805 164.74)", "oklch(26% 0.0805 164.74)", "oklch(38% 0.0805 164.74)", "oklch(49% 0.0805 164.74)", "oklch(61% 0.0805 164.74)", "oklch(72% 0.0805 164.74)", "oklch(84% 0.0805 164.74)", "oklch(95% 0.0805 164.74)"]
+      },
+      "status-stopped": {
+        "role": "status",
+        "displayName": "Stopped · light",
+        "tonalRamp": ["oklch(15% 0.0397 264.89)", "oklch(26% 0.0397 264.89)", "oklch(38% 0.0397 264.89)", "oklch(49% 0.0397 264.89)", "oklch(61% 0.0397 264.89)", "oklch(72% 0.0397 264.89)", "oklch(84% 0.0397 264.89)", "oklch(95% 0.0397 264.89)"]
+      },
+      "status-stopped-dark": {
+        "role": "status",
+        "displayName": "Stopped · dark",
+        "tonalRamp": ["oklch(15% 0.0297 266.33)", "oklch(26% 0.0297 266.33)", "oklch(38% 0.0297 266.33)", "oklch(49% 0.0297 266.33)", "oklch(61% 0.0297 266.33)", "oklch(72% 0.0297 266.33)", "oklch(84% 0.0297 266.33)", "oklch(95% 0.0297 266.33)"]
+      },
+      "status-paused": {
+        "role": "status",
+        "displayName": "Paused · light",
+        "tonalRamp": ["oklch(15% 0.0934 68.07)", "oklch(26% 0.0934 68.07)", "oklch(38% 0.0934 68.07)", "oklch(49% 0.0934 68.07)", "oklch(61% 0.0934 68.07)", "oklch(72% 0.0934 68.07)", "oklch(84% 0.0934 68.07)", "oklch(95% 0.0934 68.07)"]
+      },
+      "status-paused-dark": {
+        "role": "status",
+        "displayName": "Paused · dark",
+        "tonalRamp": ["oklch(15% 0.1011 73.42)", "oklch(26% 0.1011 73.42)", "oklch(38% 0.1011 73.42)", "oklch(49% 0.1011 73.42)", "oklch(61% 0.1011 73.42)", "oklch(72% 0.1011 73.42)", "oklch(84% 0.1011 73.42)", "oklch(95% 0.1011 73.42)"]
+      },
+      "status-starting": {
+        "role": "status",
+        "displayName": "Restarting · light",
+        "tonalRamp": ["oklch(15% 0.1479 253.74)", "oklch(26% 0.1479 253.74)", "oklch(38% 0.1479 253.74)", "oklch(49% 0.1479 253.74)", "oklch(61% 0.1479 253.74)", "oklch(72% 0.1479 253.74)", "oklch(84% 0.1479 253.74)", "oklch(95% 0.1479 253.74)"]
+      },
+      "status-starting-dark": {
+        "role": "status",
+        "displayName": "Restarting · dark",
+        "tonalRamp": ["oklch(15% 0.0868 248.4)", "oklch(26% 0.0868 248.4)", "oklch(38% 0.0868 248.4)", "oklch(49% 0.0868 248.4)", "oklch(61% 0.0868 248.4)", "oklch(72% 0.0868 248.4)", "oklch(84% 0.0868 248.4)", "oklch(95% 0.0868 248.4)"]
+      },
+      "status-error": {
+        "role": "status",
+        "displayName": "Error · light",
+        "tonalRamp": ["oklch(15% 0.154 10.56)", "oklch(26% 0.154 10.56)", "oklch(38% 0.154 10.56)", "oklch(49% 0.154 10.56)", "oklch(61% 0.154 10.56)", "oklch(72% 0.154 10.56)", "oklch(84% 0.154 10.56)", "oklch(95% 0.154 10.56)"]
+      },
+      "status-error-dark": {
+        "role": "status",
+        "displayName": "Error · dark",
+        "tonalRamp": ["oklch(15% 0.0946 4.37)", "oklch(26% 0.0946 4.37)", "oklch(38% 0.0946 4.37)", "oklch(49% 0.0946 4.37)", "oklch(61% 0.0946 4.37)", "oklch(72% 0.0946 4.37)", "oklch(84% 0.0946 4.37)", "oklch(95% 0.0946 4.37)"]
+      },
+      "status-error-bg": {
+        "role": "status",
+        "displayName": "Destructive action fill · light",
+        "tonalRamp": ["oklch(15% 0.02 353.99)", "oklch(26% 0.02 353.99)", "oklch(38% 0.02 353.99)", "oklch(49% 0.02 353.99)", "oklch(61% 0.02 353.99)", "oklch(72% 0.02 353.99)", "oklch(84% 0.02 353.99)", "oklch(95% 0.02 353.99)"]
+      },
+      "status-error-bg-dark": {
+        "role": "status",
+        "displayName": "Destructive action fill · dark",
+        "tonalRamp": ["oklch(15% 0.0486 342.03)", "oklch(26% 0.0486 342.03)", "oklch(38% 0.0486 342.03)", "oklch(49% 0.0486 342.03)", "oklch(61% 0.0486 342.03)", "oklch(72% 0.0486 342.03)", "oklch(84% 0.0486 342.03)", "oklch(95% 0.0486 342.03)"]
+      }
+    },
+    "typographyMeta": {
+      "section": {
+        "displayName": "section",
+        "purpose": "Page heading"
+      },
+      "section-ar": {
+        "displayName": "Arabic section",
+        "purpose": "Page heading"
+      },
+      "body": {
+        "displayName": "body",
+        "purpose": "Interface text"
+      },
+      "body-ar": {
+        "displayName": "Arabic body",
+        "purpose": "Interface text"
+      },
+      "label": {
+        "displayName": "label",
+        "purpose": "Resource count"
+      },
+      "label-ar": {
+        "displayName": "Arabic label",
+        "purpose": "Resource count"
+      },
+      "mono": {
+        "displayName": "mono",
+        "purpose": "Image tag, short ID or port mapping"
+      },
+      "project": {
+        "displayName": "Compose project",
+        "purpose": "Compose project"
+      },
+      "service": {
+        "displayName": "Container name",
+        "purpose": "Container name"
+      },
+      "state": {
+        "displayName": "Lifecycle label",
+        "purpose": "Lifecycle label"
+      },
+      "state-ar": {
+        "displayName": "Arabic lifecycle label",
+        "purpose": "Arabic lifecycle label"
+      }
+    },
+    "shadows": [
+      {
+        "name": "dialog",
+        "value": "0 12px 32px #03121740",
+        "purpose": "Shared dialog elevation."
+      }
+    ],
+    "motion": [
+      {
+        "name": "instant",
+        "value": "0ms",
+        "purpose": "Immediate feedback"
+      },
+      {
+        "name": "fast",
+        "value": "120ms",
+        "purpose": "Small control changes"
+      },
+      {
+        "name": "normal",
+        "value": "180ms",
+        "purpose": "Panel transitions"
+      },
+      {
+        "name": "slow",
+        "value": "280ms",
+        "purpose": "Large surfaces"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "age",
+        "value": "1120px"
+      },
+      {
+        "name": "project-label",
+        "value": "1190px"
+      },
+      {
+        "name": "wide-state",
+        "value": "1200px"
+      },
+      {
+        "name": "dock-appearance",
+        "value": "1350px"
+      },
+      {
+        "name": "short-id",
+        "value": "1360px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "New container",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The creation action appears when no rows are selected.",
+      "html": "<button type=\"button\" class=\"ds-button-primary\" aria-label=\"New container\"><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M5 12h14\" /> <path d=\"M12 5v14\" /> </svg>New container</button>",
+      "css": ".ds-button-primary{display:inline-flex;align-items:center;gap:8px;height:36px;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;border-radius:6px;padding:0 10px;color:#FFFFFF;background:#A4361D}.ds-button-primary:hover{background:#93301A}.ds-button-primary:active{background:#832B17}.ds-button-primary:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
+    },
+    {
+      "name": "State filter",
+      "kind": "button",
+      "refersTo": "button-filter",
+      "description": "Filter the inventory by lifecycle state.",
+      "html": "<button type=\"button\" class=\"ds-button-filter\" aria-label=\"All states\" aria-haspopup=\"menu\">All states<svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"m6 9 6 6 6-6\" /> </svg></button>",
+      "css": ".ds-button-filter{display:inline-flex;align-items:center;gap:8px;height:36px;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;border-radius:6px;padding:0 8px;color:#171C2B;background:#E2EAF6;border:1px solid #758198}.ds-button-filter:hover{background:#75819880}.ds-button-filter:active{background:#758198B3}.ds-button-filter:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
+    },
+    {
+      "name": "Remove",
+      "kind": "button",
+      "refersTo": "button-remove",
+      "description": "Open confirmation for the selected containers.",
+      "html": "<button type=\"button\" class=\"ds-button-remove\" aria-label=\"Remove\"><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M10 11v6\" /> <path d=\"M14 11v6\" /> <path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /> <path d=\"M3 6h18\" /> <path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" /> </svg></button>",
+      "css": ".ds-button-remove{display:inline-flex;align-items:center;gap:8px;height:36px;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;border-radius:6px;padding:0;width:36px;justify-content:center;color:#9F2947;background:#FBEAF0;border:1px solid #758198}.ds-button-remove:hover{background:#FBEAF0}.ds-button-remove:active{background:#FBEAF0}.ds-button-remove:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
+    },
+    {
+      "name": "Current route",
+      "kind": "nav",
+      "refersTo": "nav-current",
+      "description": "Pair the active route icon and label on the workspace colour.",
+      "html": "<button type=\"button\" class=\"ds-nav-current\" aria-label=\"Containers\" aria-current=\"page\"><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\" /> <path d=\"m3.3 7 8.7 5 8.7-5\" /> <path d=\"M12 22V12\" /> </svg>Containers</button>",
+      "css": ".ds-nav-current{display:inline-flex;align-items:center;gap:8px;height:36px;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;border-radius:6px;padding:0 8px;font-size:13px;color:#A4361D;background:#FFFFFF;border-radius:10px}.ds-nav-current:hover{background:#FFFFFF}.ds-nav-current:active{background:#FFFFFF}.ds-nav-current:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
+    },
+    {
+      "name": "Container search",
+      "kind": "input",
+      "refersTo": "input-search",
+      "description": "Find containers in the current environment.",
+      "html": "<label class=\"ds-search\"><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" /> </svg><input type=\"search\" aria-label=\"Search containers…\" placeholder=\"Search containers…\"></label>",
+      "css": ".ds-search{display:inline-flex;align-items:center;gap:6px;border:1px solid #758198;border-radius:6px;background:#E2EAF6;color:#171C2B;height:34px;padding:0 10px;cursor:text}.ds-search input{font:14px \"IBM Plex Sans\",sans-serif;background:transparent;color:inherit;caret-color:#A4361D;border:0;min-width:0}.ds-search input::placeholder{color:#4C5870}.ds-search:focus-within{border-color:#A4361D}.ds-search input:focus-visible{outline:1px solid #A4361D}"
+    },
+    {
+      "name": "Compose project",
+      "kind": "custom",
+      "refersTo": "project-heading",
+      "description": "Comfortable density shows a running fraction and meter.",
+      "html": "<div class=\"ds-project\"><button type=\"button\" aria-expanded=\"true\" aria-label=\"Collapse group\"><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"m6 9 6 6 6-6\" /> </svg></button><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" /> <path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" /> <path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" /> </svg><bdi dir=\"ltr\">atlas</bdi><span aria-hidden=\"true\"><i></i><i></i><i></i><i></i></span><small>3/4 Running</small></div>",
+      "css": ".ds-project{display:flex;align-items:center;gap:8px;height:48px;background:#F3F6FB;color:#171C2B;padding:0 12px;font:600 14px \"IBM Plex Sans\",sans-serif;border-radius:8px}.ds-project button{display:flex;padding:4px;border:0;background:transparent;color:inherit;cursor:pointer}.ds-project button:hover{background:#E7EBF4}.ds-project button:active{background:#E0E6F3}.ds-project button:focus-visible{outline:2px solid #A4361D}.ds-project>svg{color:#A4361D}.ds-project small{font-size:12px;font-weight:400;color:#4C5870}.ds-project span{display:flex;gap:2px}.ds-project i{width:6px;height:9px;border-radius:2px;background:#176344}.ds-project i:last-child{background:#758198}"
+    },
+    {
+      "name": "Container health",
+      "kind": "custom",
+      "refersTo": "state-running",
+      "description": "A running process can still fail its health check.",
+      "html": "<span class=\"ds-state\">Running <span>Unhealthy</span></span>",
+      "css": ".ds-state{display:inline-flex;gap:8px;align-items:center;font:12px \"IBM Plex Sans\",sans-serif;color:#176344}.ds-state::before{content:\"\";width:7px;height:7px;border-radius:50%;background:currentColor}.ds-state span{color:#9F2947}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The project index",
+    "overview": "The owner approved Manta as the Marsa mark. The native shell and Containers layout remain an isolated, opt-in preview. Rollout requires separate owner approval.\n\nThe selected engine sits above navigation. Each project heading shows how many containers are running and flags unhealthy members, even when a search hides them. The table keeps names, image tags and actions aligned across projects.",
+    "keyCharacteristics": [
+      "One continuous work surface with a tinted sidebar.",
+      "Separate labels for lifecycle and health.",
+      "Mirrored navigation with stable technical text."
+    ],
+    "rules": [
+      {
+        "name": "The accent rule",
+        "body": "Changing the accent leaves artwork, status, destructive actions, charts and ANSI output unchanged.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do use the supplied Manta image and preserve each provider’s mark.",
+      "Do check keyboard focus and both densities in English and Arabic, light and dark."
+    ],
+    "donts": [
+      "Don’t mirror logos, playback controls or technical values.",
+      "Don’t target a command by a shortened ID or skip removal confirmation."
+    ]
+  }
+}

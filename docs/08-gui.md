@@ -2,6 +2,8 @@
 
 The Marsa GUI is a native window rendered on the GPU. It is a client of `marsad` and holds no logic the CLI could not also reach.
 
+See the [isolated M6-17 desktop proposal](design/README.md) for the audit, reference build and review gate. The proposal does not replace the accepted defaults.
+
 ## Decisions
 
 | Item | Decision | Status |

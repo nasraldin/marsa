@@ -80,3 +80,25 @@ The harness ad hoc signs a fresh bundle, pins Docker 29.10.2 and builds a local 
 Run `python3 tests/bench/soak.py >target/qualification/soak.jsonl` with no duration override. The workload phase uses wall time. Three GUI starts precede it. A steady workload writes one log line per second with rotated logs and a CLI follower. Compose starts two services about every five minutes. The test checks DNS, HTTP forwarding, workload liveness and a volume marker, tears down the project, issues a label-restricted dangling-image prune and repeats the pinned pull every 12 cycles. This does not generate a large prunable dataset. A 30-second watch records separate process counters, clock gaps and changes in the network description without storing addresses.
 
 On a dedicated runner arrange periodic real sleeps, wakes and network transitions outside the process. Keep an independent event log with times, guest clock offsets and connectivity checks. The script never changes the Mac's power or network state. A clock gap or changed network description alone proves neither a sleep nor successful recovery. At the end require a verified idle stop, GUI reconnection to a new daemon, no unexpected reactivation, zero remaining fixture processes, and return of the temporary disk space. Compare repeated like-for-like phases for sustained memory, subscription and descriptor growth. A zero exit without that evidence cannot close [M9-10](../../docs/plan/M9-hardening.md#m9-10-soak-test).
+
+## Desktop design review
+
+M6-17 uses the existing Apple silicon qualification entry point. The feature is off by default. From the repository root with the pinned tools installed, run any of the following.
+
+```sh
+./tests/bench/review.sh interactive en-light
+./tests/bench/review.sh gallery ar-dark
+./tests/bench/review.sh bench en-light
+```
+
+Gallery writes all four variants under target/qualification and runs interaction assertions. Interactive accepts an initial language and appearance, then respects the saved review profile. It creates a temporary home with a disposable Docker socket path. Never use a live context to populate evidence.
+
+To compare two builds, compile the native_desktop test with qualification alone for the control and add design-preview for the candidate. Copy the executable path reported by Cargo into a separate file for each build. Use the identical fixture shapes and invocation in [compare-review.py](compare-review.py).
+
+```sh
+MACOSX_DEPLOYMENT_TARGET=27.0 cargo test --release --locked -p marsa-gui --features qualification --test native_desktop --no-run
+MACOSX_DEPLOYMENT_TARGET=27.0 cargo test --release --locked -p marsa-gui --features qualification,design-preview --test native_desktop --no-run
+python3 tests/bench/compare-review.py /path/to/control /path/to/preview target/qualification/matched
+```
+
+The [design review](../../docs/design/README.md) records fixture boundaries. For idle sampling, run the interactive executable with MARSA_REVIEW_LARGE=1 and MARSA_REVIEW=interactive in a disposable home. Record only its PID using the existing measure.sample function. The optional MARSA_REVIEW_TOUR=1 variable scripts the review window when set directly on the isolated executable. Keep recordings local.

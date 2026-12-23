@@ -49,6 +49,7 @@ To add a record: copy the template at the bottom, take the next number, and link
 | D-041 | [Adopt the Manta identity](#d-041-adopt-the-manta-identity) | Accepted |
 | D-042 | Finish container management before independent VM hosting | Accepted |
 | D-043 | Scope desktop work to the current inventory | Proposed |
+| D-044 | Review the desktop in isolation | Proposed |
 
 ---
 
@@ -350,3 +351,7 @@ When container workflows are qualified, review independent VM hosting as a separ
 **Proposed.** Keep one derived ordering per active container view. Use exact container identities for update results. Scope image selection counts and container checkbox states to the displayed rows. Reuse container action eligibility across draws until the inventory or selection changes. Bound log delivery by both bytes and lines, and render only a viewport even for wrapped output. Keep lifecycle authority with the daemon under D-034 and D-042.
 
 The [release measurements](spikes/M4-29-apple-silicon.md) showed that a virtual table could still sort every row or copy a full selection per draw. A global cache would retain retired inventories and complicate endpoint isolation. Revisit the single-view cache if measured first-load cost, retained memory or update frequency exceeds the desktop budget. Compare matched native runs before raising queue limits.
+
+## D-044 Review the desktop in isolation
+
+**Proposed.** The owner has approved the Manta artwork only. Review the [project index](design/README.md) under the design-preview feature. Keep the default unchanged until a separate decision. The [audit](design/audit.md) found ambiguous search scope, hidden selection and health signals. Compare a spacious list and a dense ID table with one project-oriented workspace. The latter keeps service context and a clear path to the existing commands at the cost of some vertical space. Preserve D-043 caching. The [measurements](design/performance.md) show the remaining transition and idle costs. Require accessibility and real-engine qualification before rolling out the proposal.

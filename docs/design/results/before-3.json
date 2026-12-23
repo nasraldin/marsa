@@ -1,0 +1,89 @@
+{
+  "ms": 766.444041,
+  "samples": [
+    {
+      "ms": 1.484083,
+      "host_gpu": 0,
+      "cpu_ns": 2762708,
+      "rss": 180224,
+      "footprint": 213136,
+      "peak": 311440,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 379388,
+      "wakeups": 0,
+      "threads": 1,
+      "fds": 3
+    },
+    {
+      "ms": 126.639583,
+      "host_gpu": 0,
+      "cpu_ns": 59128167,
+      "rss": 31932416,
+      "footprint": 10060424,
+      "peak": 10060424,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 180239333,
+      "wakeups": 0,
+      "threads": 4,
+      "fds": 3
+    },
+    {
+      "ms": 258.771541,
+      "host_gpu": 0,
+      "cpu_ns": 175775750,
+      "rss": 157138944,
+      "footprint": 125240136,
+      "peak": 125240136,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 690802718,
+      "wakeups": 3,
+      "threads": 4,
+      "fds": 7
+    },
+    {
+      "ms": 386.598375,
+      "host_gpu": 0,
+      "cpu_ns": 434339667,
+      "rss": 289128448,
+      "footprint": 455951392,
+      "peak": 477496352,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 1846687992,
+      "wakeups": 3,
+      "threads": 7,
+      "fds": 7
+    },
+    {
+      "ms": 515.101708,
+      "host_gpu": 0,
+      "cpu_ns": 594763125,
+      "rss": 290816000,
+      "footprint": 457557000,
+      "peak": 479216672,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 2526939529,
+      "wakeups": 3,
+      "threads": 7,
+      "fds": 7
+    },
+    {
+      "ms": 643.304875,
+      "host_gpu": 0,
+      "cpu_ns": 714084667,
+      "rss": 273743872,
+      "footprint": 459654152,
+      "peak": 481313824,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 2972197754,
+      "wakeups": 4,
+      "threads": 7,
+      "fds": 7
+    }
+  ]
+}
