@@ -273,6 +273,12 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
         )
     });
     cx.update(|cx| fixture.close(cx))?;
+    let bulk = std::env::var_os("MARSA_BENCH_BULK").is_some();
+    let pages: &[&str] = if bulk {
+        &["bulk"]
+    } else {
+        &["containers", "images", "list", "selected"]
+    };
     for count in [100, 1_000, 5_000, 10_000, 50_000] {
         let data = generate(count);
         let start = Instant::now();
@@ -293,16 +299,24 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
             if count != 1_000 && name != "en-light" {
                 continue;
             }
-            for page in ["containers", "images", "list", "selected"] {
+            for &page in pages {
                 if page == "selected" && name != "en-light" {
                     continue;
                 }
                 let case = format!("{page}-{name}-{count}");
                 let start = Instant::now();
-                let fixture = cx.update(|cx| {
-                    Fixture::open(cx, state.clone(), locale, palette, page != "containers")
-                })?;
+                let containers = matches!(page, "containers" | "bulk");
+                let fixture =
+                    cx.update(|cx| Fixture::open(cx, state.clone(), locale, palette, !containers))?;
                 println!("open,{case},{}", start.elapsed().as_micros());
+                if bulk {
+                    let start = Instant::now();
+                    fixture.containers.update(cx, |view, cx| {
+                        view.selected = view.state.containers().keys().cloned().collect();
+                        cx.notify();
+                    });
+                    println!("select,{case},{}", start.elapsed().as_micros());
+                }
                 for step in 0..=30 {
                     if page == "selected" && step == 1 {
                         fixture
@@ -312,7 +326,7 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
                     let index = step * (count - 20) / 30;
                     cx.update(|cx| {
                         let input = Instant::now();
-                        if page == "containers" {
+                        if containers {
                             fixture.containers.update(cx, |view, cx| {
                                 view.list_scroll
                                     .scroll_to_item_strict(index, ScrollStrategy::Top);
@@ -330,6 +344,9 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
                 cx.update(|cx| fixture.close(cx))?;
             }
         }
+    }
+    if bulk {
+        return Ok(());
     }
     let state = ready(generate(100));
     for rate in [1_000, 10_000, 50_000, 100_000] {

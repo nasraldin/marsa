@@ -27,13 +27,15 @@ def gpu():
     return int(match[1]) if match else None
 
 
-def desktop(executable, label, visible=False):
+def desktop(executable, label, visible=False, bulk=False):
     compile_sampler()
     if not re.fullmatch(r"[A-Za-z0-9_-]+", label):
         raise ValueError("invalid measurement label")
     folder = OUT / label
     folder.mkdir(mode=0o700)
     env = dict(HOME=str(folder), PATH='/usr/bin:/bin', MARSA_CAPTURE_DIR=str(folder))
+    if bulk:
+        env["MARSA_BENCH_BULK"] = "1"
     with (folder / 'frames.csv').open('x') as frames, (folder / 'process.jsonl').open('x') as stats:
         start = time.monotonic()
         with subprocess.Popen([Path(executable).resolve()], env=env, stdout=frames) as proc:
@@ -52,7 +54,11 @@ def desktop(executable, label, visible=False):
                     proc.kill()
         if proc.returncode:
             raise SystemExit(proc.returncode)
-    if sum(line.startswith('close,') for line in (folder / 'frames.csv').read_text().splitlines()) != 100:
+    rows = (folder / 'frames.csv').read_text().splitlines()
+    if bulk:
+        if sum(line.startswith('frame,bulk-') for line in rows) != 8 * 31:
+            raise RuntimeError('incomplete container selection run')
+    elif sum(line.startswith('close,') for line in rows) != 100:
         raise RuntimeError('incomplete window lifecycle run')
     if visible:
         with (folder / 'visible.csv').open('x') as stream:
@@ -64,6 +70,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("label")
-    parser.add_argument("--visible", action="store_true", help="also activate and resize a visible window")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--visible", action="store_true", help="also activate and resize a visible window")
+    mode.add_argument("--bulk", action="store_true", help="measure only fully selected container tables")
     options = parser.parse_args()
-    desktop(options.executable, options.label, options.visible)
+    desktop(options.executable, options.label, options.visible, options.bulk)
