@@ -341,3 +341,15 @@ context. CLI link management and four-variant acceptance remain open.
 - **Deliver:** Verified source checksums, matching native packages, localized components and reviewed snapshots.
 - **Accept when:** The macOS workspace and patched package audits pass. The native tests cover keyboard dismissal, typography and direction, the component references pass in all four variants, and the standalone probe builds with its new window API.
 - **Evidence:** The [upgrade notes](../reference/gpui-upgrade.md) record the paired releases, native test results, remaining interactive checks and isolated probe findings.
+
+### M6-16 Adopt the Manta identity
+
+- **Status:** in progress
+- **Depends on:** M6-02, M10-13
+- **Docs:** [Design tokens](../08-gui.md#design-tokens), [App bundle layout](../12-build-release-update.md#app-bundle-layout)
+- **Do:** Adopt the owner-selected Manta artwork and palette across product documentation, agent guidance, the desktop and development exports. Keep the original orientation in Arabic.
+- **Deliver:** Outlined bilingual artwork, light and dark variants, reusable colour tokens, platform icons, generation instructions and checks.
+- **Accept when:**
+  - Both manuals and the repository use their correct wordmarks. The sidebar, environment picker, onboarding, About and bundle use Manta.
+  - Coral is the default. Explicit accent preferences round-trip and text contrast passes in both themes.
+  - The English and Arabic brand proofs in both appearances, export inventory, native icon representations and bundle checksums are checked.
