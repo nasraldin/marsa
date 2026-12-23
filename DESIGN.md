@@ -1,6 +1,6 @@
 ---
-name: "Marsa desktop preview"
-description: "Opt-in native shell and Containers proposal pending owner approval."
+name: "Marsa desktop preview V2"
+description: "Three opt-in native shells for Containers, pending owner approval."
 colors:
   brand-coral: "#FE7550"
   brand-apricot: "#FECC8B"
@@ -15,14 +15,26 @@ colors:
   accent-subtle-dark: "#473C46"
   text-on-accent: "#FFFFFF"
   text-on-accent-dark: "#06203A"
+  workspace-action: "#FF845E"
+  workspace-action-hover: "#FF9472"
+  workspace-action-pressed: "#FF744A"
+  workspace-action-ink: "#141428"
+  lagoon-start: "#EFF0FC"
+  lagoon-end: "#E5EFF8"
+  lagoon-start-dark: "#202239"
+  lagoon-end-dark: "#111B2A"
+  studio-start: "#171B32"
+  studio-end: "#3D3267"
+  tide-start: "#FFDCCD"
+  tide-end: "#DDDEFF"
+  tide-start-dark: "#442936"
+  tide-end-dark: "#1B2544"
   workspace: "#FFFFFF"
   workspace-dark: "#141C2A"
   workspace-rail: "#F3F6FB"
   workspace-rail-dark: "#1E293C"
   workspace-rule: "#E9EDF3"
   workspace-rule-dark: "#2A3549"
-  bg-sidebar: "#EDF3FC"
-  bg-sidebar-dark: "#192337"
   bg-canvas: "#E2EAF6"
   bg-canvas-dark: "#0B1220"
   bg-hover: "#E7EBF4"
@@ -47,17 +59,34 @@ colors:
   status-error-dark: "#FFB0C2"
   status-error-bg: "#FBEAF0"
   status-error-bg-dark: "#412637"
+  status-running-bg: "#E8F3ED"
+  status-running-bg-dark: "#223830"
+  project-lilac: "#BBA9FF"
+  project-lilac-ink: "#392678"
+  project-blue: "#8FD5FC"
+  project-blue-ink: "#143D67"
+  project-rose: "#FFACAC"
+  project-rose-ink: "#732037"
+  project-mint: "#7ADBC9"
+  project-mint-ink: "#12433C"
+  standalone: "#FFCD8D"
+  standalone-ink: "#603409"
+  arc-running: "#65E3C0"
+  arc-paused: "#FFC47E"
+  arc-stopped: "#A6ACDC"
+  arc-restarting: "#77CAFF"
+  arc-other: "#F3A4DF"
 typography:
-  section:
+  page:
     fontFamily: "IBM Plex Sans"
-    fontSize: "20px"
+    fontSize: "28px"
     fontWeight: 600
-    lineHeight: "28px"
-  section-ar:
+    lineHeight: "40px"
+  page-ar:
     fontFamily: "IBM Plex Sans Arabic"
-    fontSize: "20px"
+    fontSize: "28px"
     fontWeight: 600
-    lineHeight: "32px"
+    lineHeight: "40px"
   body:
     fontFamily: "IBM Plex Sans"
     fontSize: "14px"
@@ -78,32 +107,52 @@ typography:
     fontSize: "13px"
     fontWeight: 500
     lineHeight: "24px"
-  mono:
-    fontFamily: "IBM Plex Mono"
-    fontSize: "12px"
-    fontWeight: 400
-    lineHeight: "20px"
+  engine:
+    fontFamily: "IBM Plex Sans"
+    fontSize: "20px"
+    fontWeight: 600
   project:
     fontFamily: "IBM Plex Sans"
-    fontSize: "14px"
+    fontSize: "16px"
     fontWeight: 600
   service:
     fontFamily: "IBM Plex Sans"
-    fontSize: "14px"
+    fontSize: "15px"
     fontWeight: 500
+  nav-current:
+    fontFamily: "IBM Plex Sans"
+    fontSize: "14px"
+    fontWeight: 600
   state:
     fontFamily: "IBM Plex Sans"
-    fontSize: "12px"
+    fontSize: "13px"
     fontWeight: 400
   state-ar:
     fontFamily: "IBM Plex Sans Arabic"
     fontSize: "13px"
     fontWeight: 400
+  health:
+    fontFamily: "IBM Plex Sans"
+    fontSize: "12px"
+    fontWeight: 400
+  mono:
+    fontFamily: "IBM Plex Mono"
+    fontSize: "12px"
+    fontWeight: 400
+  image:
+    fontFamily: "IBM Plex Mono"
+    fontSize: "13px"
+    fontWeight: 400
 rounded:
   r6: "6px"
   r8: "8px"
-  navigation: "10px"
-  panel: "18px"
+  state: "10px"
+  navigation: "15px"
+  field: "18px"
+  card: "20px"
+  action: "21px"
+  legend: "24px"
+  panel: "26px"
 spacing:
   s4: "4px"
   s8: "8px"
@@ -112,42 +161,49 @@ spacing:
   s24: "24px"
   s32: "32px"
   s36: "36px"
+  s40: "40px"
   s48: "48px"
 components:
   button-primary:
-    backgroundColor: "{colors.accent-default}"
-    textColor: "{colors.text-on-accent}"
-    rounded: "{rounded.r6}"
-    height: "{spacing.s36}"
-    padding: "0px 10px"
+    backgroundColor: "{colors.workspace-action}"
+    textColor: "{colors.workspace-action-ink}"
+    rounded: "{rounded.action}"
+    height: "{spacing.s40}"
+    padding: "0px 16px"
   button-primary-hover:
-    backgroundColor: "{colors.accent-hover}"
+    backgroundColor: "{colors.workspace-action-hover}"
   button-primary-pressed:
-    backgroundColor: "{colors.accent-pressed}"
+    backgroundColor: "{colors.workspace-action-pressed}"
   button-filter:
-    backgroundColor: "{colors.bg-canvas}"
     textColor: "{colors.text-primary}"
-    rounded: "{rounded.r6}"
+    rounded: "{rounded.field}"
     height: "{spacing.s36}"
-    padding: "0px 8px"
   button-remove:
     backgroundColor: "{colors.status-error-bg}"
     textColor: "{colors.status-error}"
     rounded: "{rounded.r6}"
     size: "{spacing.s36}"
   input-search:
-    backgroundColor: "{colors.bg-canvas}"
+    backgroundColor: "{colors.workspace-rail}"
     textColor: "{colors.text-primary}"
     height: "{spacing.s36}"
-    rounded: "{rounded.r6}"
+    rounded: "{rounded.field}"
   nav-current:
     backgroundColor: "{colors.workspace}"
     textColor: "{colors.accent-default}"
-    height: "{spacing.s36}"
+    typography: "{typography.nav-current}"
+    height: "{spacing.s40}"
+    rounded: "{rounded.navigation}"
+    padding: "0px 8px"
+  nav-current-studio:
+    backgroundColor: "{colors.accent-subtle-dark}"
+    textColor: "{colors.accent-default-dark}"
+    typography: "{typography.nav-current}"
+    height: "{spacing.s40}"
     rounded: "{rounded.navigation}"
     padding: "0px 8px"
   project-heading:
-    backgroundColor: "{colors.workspace-rail}"
+    backgroundColor: "{colors.workspace}"
     textColor: "{colors.text-primary}"
     typography: "{typography.project}"
     height: "{spacing.s48}"
@@ -160,74 +216,108 @@ components:
   state-running:
     textColor: "{colors.status-running}"
     typography: "{typography.state}"
+  state-running-studio:
+    backgroundColor: "{colors.status-running-bg}"
+    textColor: "{colors.status-running}"
+    typography: "{typography.state}"
+    rounded: "{rounded.state}"
+    padding: "4px 8px"
+  card-lagoon:
+    backgroundColor: "{colors.workspace-rail}"
+    textColor: "{colors.text-primary}"
+    rounded: "{rounded.card}"
+    padding: "{spacing.s16}"
   workspace-panel:
     backgroundColor: "{colors.workspace}"
     rounded: "{rounded.panel}"
 ---
 
-# Marsa desktop preview
+# Marsa desktop preview V2
 
 ## Overview
 
 **The project index**
 
-The owner approved Manta as the Marsa mark. The native shell and Containers layout remain an isolated, opt-in preview. Rollout requires separate owner approval.
+The owner approved Manta as the mark for Marsa (مرسى). M6-17 compares Lagoon, Studio and Tide in the opt-in V2 build of the native shell and Containers. The default desktop stays unchanged pending owner approval. V1 remains available at `dd438d16`.
 
-The selected engine sits above navigation. Each project heading shows how many containers are running and flags unhealthy members, even when a search hides them. The table keeps names, image tags and actions aligned across projects.
+Start with the active engine. Find a Compose project, check its running fraction and warnings, then open the service that needs attention. Search narrows the results while project health still accounts for hidden members.
 
-- One continuous work surface with a tinted sidebar.
-- Separate labels for lifecycle and health.
-- Mirrored navigation with stable technical text.
+- One workspace with three navigation layouts.
+- Independent controls for density and resource view.
+- Separate lifecycle and health labels in tables and cards.
 
 ## Colors
 
-The [Manta palette](docs/reference/brand.md) fixes Coral, Apricot and Ink in the artwork. Controls use the saved accent. The default Marsa Coral appears deep red in light mode and peach in dark mode. For Coral, `AccentFocus` matches the primary action colour.
+The [Manta palette](docs/reference/brand.md) fixes Coral, Apricot and Ink in the artwork. The [native palette](crates/marsa-ui/src/tokens/color.rs) resolves the saved accent, defaulting to Marsa Coral. Examples use light mode and Comfortable spacing. The `-dark` keys supply dark variants.
 
-Component examples use light mode at default density. The `-dark` keys supply dark colours. GPUI resolves [native colour roles](crates/marsa-ui/src/tokens/color.rs) at runtime. The default sidebar gradient runs from `AccentSubtle` to `BgSidebar` at 164° and reaches the neutral shade at 64%. `WorkspaceRail` fills project headings.
+**The accent rule.** Changing the accent leaves artwork, project identity, status, destructive actions, charts and ANSI output unchanged.
 
-**The accent rule.** Changing the accent leaves artwork, status, destructive actions, charts and ANSI output unchanged.
+Focus and active labels use the deep or bright accent for their surface. Selection uses its subtle tint. [Preview primary buttons](crates/marsa-ui/src/tokens/components.rs) use a brighter Coral face with dark text in both themes. Other accents use their bright stop. Hover raises HSL lightness by four percentage points and press lowers it by four.
+
+[Native backgrounds](crates/marsa-gui/src/desktop/appearance.rs) use the first stop for Tint, the second for Solid and both for Gradient. The first stop mixes in 8% of the custom background. Without one, it uses the same proportion of any non-default accent. Soften mixes that stop 60% toward the second. Reverse swaps their order. Lagoon and Studio use 164°. Tide uses 106° with two static curves.
 
 ## Typography
 
-[IBM Plex Sans and Sans Arabic](crates/marsa-ui/src/tokens/typography.rs) share a semibold page heading and give Arabic extra line height. Project names are semibold and container names medium. State labels use 12 px in English and 13 px in Arabic. Keep image references, port mappings and IDs in IBM Plex Mono with Arabic fallback. Isolate technical strings so their digits and punctuation stay in CLI order.
+[IBM Plex Sans and Sans Arabic](crates/marsa-ui/src/tokens/typography.rs) are the defaults. The page title uses semibold 28 px on a 40 px line in both languages. Arabic gets extra line height for body text and counts. Engine, project and service names step down to 20, 16 and 15 px. Lifecycle uses 13 px and health uses 12 px in both languages.
+
+Use IBM Plex Mono for image tags (13 px in columns, 12 px on cards and stacked rows, 11 px in List), short IDs and ports (12 px). Keep Arabic glyph fallback, isolate technical text and preserve punctuation in CLI order.
 
 ## Layout
 
-The [shell](crates/marsa-gui/src/desktop/mod.rs) uses logical start and end edges. Align the title, toolbar and table to one inset. The title row holds its height (48 px) when selection replaces the creation button with bulk actions.
+The `design-preview` feature enables the proposals. The [shared shell](crates/marsa-gui/src/desktop/mod.rs) owns navigation, commands and Appearance. The [page header](crates/marsa-gui/src/screens/workspace.rs) holds the title, matching count and actions in 48 px. Selection replaces New container with bulk actions in the same space.
 
-| [Density](crates/marsa-ui/src/tokens/workspace.rs) | Row and group height | Page inset | Sidebar |
-|---|---:|---:|---:|
-| Comfortable (default) | 48 px | 24 px | 232 px |
-| Compact | 36 px | 16 px | 208 px |
+| Proposal | Navigation | Containers |
+|---|---|---|
+| Lagoon | Engine and commands above an icon rail and inset sheet | A running fraction or percentage sits inside a lifecycle ring. Use the legend below it to filter the inventory. |
+| Studio | Engine, commands and routes share a dark sidebar in both themes | A straight edge separates the page from the rail. Lifecycle tabs show counts and underline the active filter. Wide tables use tinted state labels. |
+| Tide | Two horizontal rows leave the workspace full width | Project colours extend across headings and cards. Comfortable project headings add up to eight segments beside the running fraction. |
 
-The collapsed sidebar is 88 px wide. Appearance docks at a window width of 1350 px. Subtract 368 px for the docked panel and gap before checking available width.
+Switching shells preserves the view and [density](crates/marsa-ui/src/tokens/workspace.rs). Lagoon starts with icons, Studio and Tide with labels where space allows. Grouped table and Project tree use uniform rows. List uses 61 px rows. Cards use fixed grid rows. Compare shells with the same inventory, view, density, language, appearance and display scale.
 
-| Available width | Table behaviour |
+| Density | Table or tree row | Card grid row | Page inset | Expanded sidebar |
+|---|---:|---:|---:|---:|
+| Comfortable | 48 px | 192 px | 24 px | 232 px |
+| Compact | 36 px | 158 px | 16 px | 208 px |
+
+### Fit
+
+Use window width for navigation. Lagoon and Studio collapse to an 82 px rail below 1090 px. Tide uses icons below 1340 px or at any non-default text size. Appearance docks at 1350 px. Subtract the docked panel (360 px) and gap (8 px) from window width to get the available inventory width.
+
+| Available width | Inventory behaviour |
 |---|---|
-| Below 1120 px | Hide age. Search narrows from 304 to 190 px whenever age is hidden. |
-| Below 1190 px | Show the project filter icon alone until a project is selected. |
-| Below 1200 px | Reduce the state column from 212 to 152 px. In Comfortable, stack health below state. |
-| From 1360 px | Allow the optional short ID unless the text size is Large or Extra Large. |
+| Below 1110 px | Comfortable tables move the image beneath the name. |
+| Below 1120 px | Hide age. Whenever age is hidden, search narrows from 304 to 190 px and cards switch from three columns to two. |
+| From 1160 px | Studio can show lifecycle tabs. |
+| Below 1190 px | Hide the project filter label until a project is selected. |
+| Below 1200 px | Narrow the state column from 212 to 152 px. Comfortable stacks health beneath lifecycle. |
+| From 1320 px with icons or 1580 px with labels | Lagoon shows a 230 px legend when the window is at least 720 px tall, rows are present, Appearance is undocked and short IDs are off. Below 1420 px the legend leaves 164 px for state. |
+| From 1360 px | Allow the optional 12-character ID column. |
+
+Large and Extra Large text suppress short IDs, the legend and tabs. The filter menu keeps the same lifecycle and health options when quick filters disappear. Ports can be hidden independently in the table.
 
 ## Elevation & Depth
 
-A flat workspace contains the inventory. Fine rules separate adjacent rows. The 360 px [Appearance panel](crates/marsa-gui/src/desktop/appearance.rs) casts a shadow when it overlays the workspace. When docked, it sits beside the page with an 8 px gap.
+Keep inventory surfaces opaque. Fine rules separate rows. Lagoon cards use the pale or dark rail fill. Tide cards use a project tint. Studio cards use a small shadow in light mode and a thin outline in dark mode. Appearance casts a larger shadow only when it overlays the page.
 
 ## Shapes
 
-Use a small radius for fields and buttons (6 px), a wider curve for project bands (8 px) and navigation (10 px), and rounded outer panels (18 px). The state dot is circular (7 px).
+Lagoon and Tide round the sheet corners (26 px). Cards use 20 px, search and Appearance use 18 px, navigation uses 15 px and group headings use 8 px. The lifecycle dot is circular (7 px). Project tiles round each corner by 32% of the tile size.
 
 ## Components
 
-- **[Navigation](crates/marsa-gui/src/desktop/sidebar.rs)** shows the local mark at 38 px through `img(marsa_ui::MARSA_MARK)`. The active route uses the accent for its label and icon on the workspace fill. Collapsed controls keep tooltips and accessible names.
-- **Search and filters** share a 36 px height. Command-F focuses search. Command-K opens commands. Command-B toggles the sidebar.
-- **[Project headings](crates/marsa-gui/src/screens/containers/list/reference.rs)** pair the running fraction with up to eight meter segments in Comfortable. Compact retains the fraction. An alert icon and count identify unhealthy members.
-- **[Table rows](crates/marsa-gui/src/screens/containers/list.rs)** keep a fixed height for viewport rendering. Use a labelled state dot and a separate health label. Tint selected rows and show the hidden selection count when filtering. Keep removal in its own error colour.
-- **Appearance** opens with Command-Option-A. Changes preview live. Cancel restores the previous settings. Invalid colour values disable Apply.
+- **[Navigation](crates/marsa-gui/src/desktop/sidebar.rs)** shows the local engine mark at 44 px using `img(marsa_ui::MARSA_MARK)`. Current routes pair an accent icon with a semibold label. Icon-only targets grow from 40 to 44 px and retain tooltips and accessible names. Command-B toggles labels where space allows.
+- **Search and actions** separate global commands (Command-K) from container search (Command-F). Search and filters are 36 px high. The primary action is 40 px high.
+- **[Project identity](crates/marsa-gui/src/screens/containers/list/reference.rs)** uses the project name to select one of four tile and glyph pairs. Standalone containers have a fifth pair. Tide blends the tile into the workspace at 23% in light mode and 16% in dark mode. Keep the name visible because colours repeat.
+- **[Lifecycle](crates/marsa-gui/src/screens/containers/list/lifecycle.rs)** counts each container once across five states. Unhealthy is a separate filter that can overlap Running. Count labels accompany ring colours and tabs.
+- **[Rows and cards](crates/marsa-gui/src/screens/containers/list.rs)** render only the requested range. Shift extends selection across visible local rows. Report hidden selections and disable lifecycle actions while a command is pending. Keep the primary lifecycle action visible and offer logs, terminal, inspect and full ID copy in the menu.
+- **[Appearance](crates/marsa-gui/src/desktop/appearance.rs)** opens with Command-Option-A and previews changes live. Invalid colours disable Apply. Cancel or Escape restores prior settings. The [interactive review](tests/bench/README.md#desktop-design-review) saves a separate V2 profile.
 
 ## Do's and Don'ts
 
 - Do use the supplied Manta image and preserve each provider’s mark.
 - Do check keyboard focus and both densities in English and Arabic, light and dark.
+- Do mirror navigation and align actions to logical start and end edges.
+- Do keep backgrounds native and static. Reserve images for meaningful artwork.
 - Don’t mirror logos, playback controls or technical values.
-- Don’t target a command by a shortened ID or skip removal confirmation.
+- Don’t target a command by a tile colour, name or short ID. Verify the endpoint and full ID and confirm removal.
+- Don’t migrate other screens before owner approval.

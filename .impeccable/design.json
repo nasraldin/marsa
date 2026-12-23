@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-23T12:11:42Z",
-  "title": "Marsa desktop preview",
+  "generatedAt": "2026-12-23T13:10:42Z",
+  "title": "Marsa desktop preview V2",
   "extensions": {
     "colorMeta": {
       "brand-coral": {
@@ -69,6 +69,76 @@
         "displayName": "Text on accent · dark",
         "tonalRamp": ["oklch(15% 0.0591 251.38)", "oklch(26% 0.0591 251.38)", "oklch(38% 0.0591 251.38)", "oklch(49% 0.0591 251.38)", "oklch(61% 0.0591 251.38)", "oklch(72% 0.0591 251.38)", "oklch(84% 0.0591 251.38)", "oklch(95% 0.0591 251.38)"]
       },
+      "workspace-action": {
+        "role": "primary",
+        "displayName": "Preview primary button",
+        "tonalRamp": ["oklch(15% 0.1589 37.88)", "oklch(26% 0.1589 37.88)", "oklch(38% 0.1589 37.88)", "oklch(49% 0.1589 37.88)", "oklch(61% 0.1589 37.88)", "oklch(72% 0.1589 37.88)", "oklch(84% 0.1589 37.88)", "oklch(95% 0.1589 37.88)"]
+      },
+      "workspace-action-hover": {
+        "role": "primary",
+        "displayName": "Preview primary button · hover",
+        "tonalRamp": ["oklch(15% 0.1378 38.37)", "oklch(26% 0.1378 38.37)", "oklch(38% 0.1378 38.37)", "oklch(49% 0.1378 38.37)", "oklch(61% 0.1378 38.37)", "oklch(72% 0.1378 38.37)", "oklch(84% 0.1378 38.37)", "oklch(95% 0.1378 38.37)"]
+      },
+      "workspace-action-pressed": {
+        "role": "primary",
+        "displayName": "Preview primary button · pressed",
+        "tonalRamp": ["oklch(15% 0.1793 37.38)", "oklch(26% 0.1793 37.38)", "oklch(38% 0.1793 37.38)", "oklch(49% 0.1793 37.38)", "oklch(61% 0.1793 37.38)", "oklch(72% 0.1793 37.38)", "oklch(84% 0.1793 37.38)", "oklch(95% 0.1793 37.38)"]
+      },
+      "workspace-action-ink": {
+        "role": "primary",
+        "displayName": "Preview primary button · text",
+        "tonalRamp": ["oklch(15% 0.0395 282.3)", "oklch(26% 0.0395 282.3)", "oklch(38% 0.0395 282.3)", "oklch(49% 0.0395 282.3)", "oklch(61% 0.0395 282.3)", "oklch(72% 0.0395 282.3)", "oklch(84% 0.0395 282.3)", "oklch(95% 0.0395 282.3)"]
+      },
+      "lagoon-start": {
+        "role": "neutral",
+        "displayName": "Lagoon start · light",
+        "tonalRamp": ["oklch(15% 0.0161 282.27)", "oklch(26% 0.0161 282.27)", "oklch(38% 0.0161 282.27)", "oklch(49% 0.0161 282.27)", "oklch(61% 0.0161 282.27)", "oklch(72% 0.0161 282.27)", "oklch(84% 0.0161 282.27)", "oklch(95% 0.0161 282.27)"]
+      },
+      "lagoon-end": {
+        "role": "neutral",
+        "displayName": "Lagoon end · light",
+        "tonalRamp": ["oklch(15% 0.0162 245.09)", "oklch(26% 0.0162 245.09)", "oklch(38% 0.0162 245.09)", "oklch(49% 0.0162 245.09)", "oklch(61% 0.0162 245.09)", "oklch(72% 0.0162 245.09)", "oklch(84% 0.0162 245.09)", "oklch(95% 0.0162 245.09)"]
+      },
+      "lagoon-start-dark": {
+        "role": "neutral",
+        "displayName": "Lagoon start · dark",
+        "tonalRamp": ["oklch(15% 0.043 279.17)", "oklch(26% 0.043 279.17)", "oklch(38% 0.043 279.17)", "oklch(49% 0.043 279.17)", "oklch(61% 0.043 279.17)", "oklch(72% 0.043 279.17)", "oklch(84% 0.043 279.17)", "oklch(95% 0.043 279.17)"]
+      },
+      "lagoon-end-dark": {
+        "role": "neutral",
+        "displayName": "Lagoon end · dark",
+        "tonalRamp": ["oklch(15% 0.033 258.29)", "oklch(26% 0.033 258.29)", "oklch(38% 0.033 258.29)", "oklch(49% 0.033 258.29)", "oklch(61% 0.033 258.29)", "oklch(72% 0.033 258.29)", "oklch(84% 0.033 258.29)", "oklch(95% 0.033 258.29)"]
+      },
+      "studio-start": {
+        "role": "neutral",
+        "displayName": "Studio start · both themes",
+        "tonalRamp": ["oklch(15% 0.0448 274.87)", "oklch(26% 0.0448 274.87)", "oklch(38% 0.0448 274.87)", "oklch(49% 0.0448 274.87)", "oklch(61% 0.0448 274.87)", "oklch(72% 0.0448 274.87)", "oklch(84% 0.0448 274.87)", "oklch(95% 0.0448 274.87)"]
+      },
+      "studio-end": {
+        "role": "neutral",
+        "displayName": "Studio end · both themes",
+        "tonalRamp": ["oklch(15% 0.0894 290.7)", "oklch(26% 0.0894 290.7)", "oklch(38% 0.0894 290.7)", "oklch(49% 0.0894 290.7)", "oklch(61% 0.0894 290.7)", "oklch(72% 0.0894 290.7)", "oklch(84% 0.0894 290.7)", "oklch(95% 0.0894 290.7)"]
+      },
+      "tide-start": {
+        "role": "neutral",
+        "displayName": "Tide start · light",
+        "tonalRamp": ["oklch(15% 0.044 44.56)", "oklch(26% 0.044 44.56)", "oklch(38% 0.044 44.56)", "oklch(49% 0.044 44.56)", "oklch(61% 0.044 44.56)", "oklch(72% 0.044 44.56)", "oklch(84% 0.044 44.56)", "oklch(95% 0.044 44.56)"]
+      },
+      "tide-end": {
+        "role": "neutral",
+        "displayName": "Tide end · light",
+        "tonalRamp": ["oklch(15% 0.0449 284.09)", "oklch(26% 0.0449 284.09)", "oklch(38% 0.0449 284.09)", "oklch(49% 0.0449 284.09)", "oklch(61% 0.0449 284.09)", "oklch(72% 0.0449 284.09)", "oklch(84% 0.0449 284.09)", "oklch(95% 0.0449 284.09)"]
+      },
+      "tide-start-dark": {
+        "role": "neutral",
+        "displayName": "Tide start · dark",
+        "tonalRamp": ["oklch(15% 0.0449 349.6)", "oklch(26% 0.0449 349.6)", "oklch(38% 0.0449 349.6)", "oklch(49% 0.0449 349.6)", "oklch(61% 0.0449 349.6)", "oklch(72% 0.0449 349.6)", "oklch(84% 0.0449 349.6)", "oklch(95% 0.0449 349.6)"]
+      },
+      "tide-end-dark": {
+        "role": "neutral",
+        "displayName": "Tide end · dark",
+        "tonalRamp": ["oklch(15% 0.0593 268.76)", "oklch(26% 0.0593 268.76)", "oklch(38% 0.0593 268.76)", "oklch(49% 0.0593 268.76)", "oklch(61% 0.0593 268.76)", "oklch(72% 0.0593 268.76)", "oklch(84% 0.0593 268.76)", "oklch(95% 0.0593 268.76)"]
+      },
       "workspace": {
         "role": "neutral",
         "displayName": "Workspace · light",
@@ -81,12 +151,12 @@
       },
       "workspace-rail": {
         "role": "neutral",
-        "displayName": "Project heading · light",
+        "displayName": "Search, counts and Lagoon cards · light",
         "tonalRamp": ["oklch(15% 0.0074 260.73)", "oklch(26% 0.0074 260.73)", "oklch(38% 0.0074 260.73)", "oklch(49% 0.0074 260.73)", "oklch(61% 0.0074 260.73)", "oklch(72% 0.0074 260.73)", "oklch(84% 0.0074 260.73)", "oklch(95% 0.0074 260.73)"]
       },
       "workspace-rail-dark": {
         "role": "neutral",
-        "displayName": "Project heading · dark",
+        "displayName": "Search, counts and Lagoon cards · dark",
         "tonalRamp": ["oklch(15% 0.0385 261.04)", "oklch(26% 0.0385 261.04)", "oklch(38% 0.0385 261.04)", "oklch(49% 0.0385 261.04)", "oklch(61% 0.0385 261.04)", "oklch(72% 0.0385 261.04)", "oklch(84% 0.0385 261.04)", "oklch(95% 0.0385 261.04)"]
       },
       "workspace-rule": {
@@ -98,16 +168,6 @@
         "role": "neutral",
         "displayName": "Row divider · dark",
         "tonalRamp": ["oklch(15% 0.0387 262.1)", "oklch(26% 0.0387 262.1)", "oklch(38% 0.0387 262.1)", "oklch(49% 0.0387 262.1)", "oklch(61% 0.0387 262.1)", "oklch(72% 0.0387 262.1)", "oklch(84% 0.0387 262.1)", "oklch(95% 0.0387 262.1)"]
-      },
-      "bg-sidebar": {
-        "role": "neutral",
-        "displayName": "Sidebar base · light",
-        "tonalRamp": ["oklch(15% 0.0137 258.34)", "oklch(26% 0.0137 258.34)", "oklch(38% 0.0137 258.34)", "oklch(49% 0.0137 258.34)", "oklch(61% 0.0137 258.34)", "oklch(72% 0.0137 258.34)", "oklch(84% 0.0137 258.34)", "oklch(95% 0.0137 258.34)"]
-      },
-      "bg-sidebar-dark": {
-        "role": "neutral",
-        "displayName": "Sidebar base · dark",
-        "tonalRamp": ["oklch(15% 0.0406 263.48)", "oklch(26% 0.0406 263.48)", "oklch(38% 0.0406 263.48)", "oklch(49% 0.0406 263.48)", "oklch(61% 0.0406 263.48)", "oklch(72% 0.0406 263.48)", "oklch(84% 0.0406 263.48)", "oklch(95% 0.0406 263.48)"]
       },
       "bg-canvas": {
         "role": "neutral",
@@ -228,16 +288,101 @@
         "role": "status",
         "displayName": "Destructive action fill · dark",
         "tonalRamp": ["oklch(15% 0.0486 342.03)", "oklch(26% 0.0486 342.03)", "oklch(38% 0.0486 342.03)", "oklch(49% 0.0486 342.03)", "oklch(61% 0.0486 342.03)", "oklch(72% 0.0486 342.03)", "oklch(84% 0.0486 342.03)", "oklch(95% 0.0486 342.03)"]
+      },
+      "status-running-bg": {
+        "role": "status",
+        "displayName": "Studio running label · light",
+        "tonalRamp": ["oklch(15% 0.0141 162.47)", "oklch(26% 0.0141 162.47)", "oklch(38% 0.0141 162.47)", "oklch(49% 0.0141 162.47)", "oklch(61% 0.0141 162.47)", "oklch(72% 0.0141 162.47)", "oklch(84% 0.0141 162.47)", "oklch(95% 0.0141 162.47)"]
+      },
+      "status-running-bg-dark": {
+        "role": "status",
+        "displayName": "Studio running label · dark",
+        "tonalRamp": ["oklch(15% 0.0315 169.44)", "oklch(26% 0.0315 169.44)", "oklch(38% 0.0315 169.44)", "oklch(49% 0.0315 169.44)", "oklch(61% 0.0315 169.44)", "oklch(72% 0.0315 169.44)", "oklch(84% 0.0315 169.44)", "oklch(95% 0.0315 169.44)"]
+      },
+      "project-lilac": {
+        "role": "secondary",
+        "displayName": "Lilac project tile",
+        "tonalRamp": ["oklch(15% 0.1216 292.98)", "oklch(26% 0.1216 292.98)", "oklch(38% 0.1216 292.98)", "oklch(49% 0.1216 292.98)", "oklch(61% 0.1216 292.98)", "oklch(72% 0.1216 292.98)", "oklch(84% 0.1216 292.98)", "oklch(95% 0.1216 292.98)"]
+      },
+      "project-lilac-ink": {
+        "role": "secondary",
+        "displayName": "Lilac project glyph",
+        "tonalRamp": ["oklch(15% 0.1326 288.0)", "oklch(26% 0.1326 288.0)", "oklch(38% 0.1326 288.0)", "oklch(49% 0.1326 288.0)", "oklch(61% 0.1326 288.0)", "oklch(72% 0.1326 288.0)", "oklch(84% 0.1326 288.0)", "oklch(95% 0.1326 288.0)"]
+      },
+      "project-blue": {
+        "role": "secondary",
+        "displayName": "Blue project tile",
+        "tonalRamp": ["oklch(15% 0.089 233.7)", "oklch(26% 0.089 233.7)", "oklch(38% 0.089 233.7)", "oklch(49% 0.089 233.7)", "oklch(61% 0.089 233.7)", "oklch(72% 0.089 233.7)", "oklch(84% 0.089 233.7)", "oklch(95% 0.089 233.7)"]
+      },
+      "project-blue-ink": {
+        "role": "secondary",
+        "displayName": "Blue project glyph",
+        "tonalRamp": ["oklch(15% 0.086 252.02)", "oklch(26% 0.086 252.02)", "oklch(38% 0.086 252.02)", "oklch(49% 0.086 252.02)", "oklch(61% 0.086 252.02)", "oklch(72% 0.086 252.02)", "oklch(84% 0.086 252.02)", "oklch(95% 0.086 252.02)"]
+      },
+      "project-rose": {
+        "role": "secondary",
+        "displayName": "Rose project tile",
+        "tonalRamp": ["oklch(15% 0.098 19.37)", "oklch(26% 0.098 19.37)", "oklch(38% 0.098 19.37)", "oklch(49% 0.098 19.37)", "oklch(61% 0.098 19.37)", "oklch(72% 0.098 19.37)", "oklch(84% 0.098 19.37)", "oklch(95% 0.098 19.37)"]
+      },
+      "project-rose-ink": {
+        "role": "secondary",
+        "displayName": "Rose project glyph",
+        "tonalRamp": ["oklch(15% 0.1167 7.95)", "oklch(26% 0.1167 7.95)", "oklch(38% 0.1167 7.95)", "oklch(49% 0.1167 7.95)", "oklch(61% 0.1167 7.95)", "oklch(72% 0.1167 7.95)", "oklch(84% 0.1167 7.95)", "oklch(95% 0.1167 7.95)"]
+      },
+      "project-mint": {
+        "role": "secondary",
+        "displayName": "Mint project tile",
+        "tonalRamp": ["oklch(15% 0.0961 180.41)", "oklch(26% 0.0961 180.41)", "oklch(38% 0.0961 180.41)", "oklch(49% 0.0961 180.41)", "oklch(61% 0.0961 180.41)", "oklch(72% 0.0961 180.41)", "oklch(84% 0.0961 180.41)", "oklch(95% 0.0961 180.41)"]
+      },
+      "project-mint-ink": {
+        "role": "secondary",
+        "displayName": "Mint project glyph",
+        "tonalRamp": ["oklch(15% 0.053 181.85)", "oklch(26% 0.053 181.85)", "oklch(38% 0.053 181.85)", "oklch(49% 0.053 181.85)", "oklch(61% 0.053 181.85)", "oklch(72% 0.053 181.85)", "oklch(84% 0.053 181.85)", "oklch(95% 0.053 181.85)"]
+      },
+      "standalone": {
+        "role": "secondary",
+        "displayName": "Standalone tile",
+        "tonalRamp": ["oklch(15% 0.0987 72.83)", "oklch(26% 0.0987 72.83)", "oklch(38% 0.0987 72.83)", "oklch(49% 0.0987 72.83)", "oklch(61% 0.0987 72.83)", "oklch(72% 0.0987 72.83)", "oklch(84% 0.0987 72.83)", "oklch(95% 0.0987 72.83)"]
+      },
+      "standalone-ink": {
+        "role": "secondary",
+        "displayName": "Standalone glyph",
+        "tonalRamp": ["oklch(15% 0.0823 58.64)", "oklch(26% 0.0823 58.64)", "oklch(38% 0.0823 58.64)", "oklch(49% 0.0823 58.64)", "oklch(61% 0.0823 58.64)", "oklch(72% 0.0823 58.64)", "oklch(84% 0.0823 58.64)", "oklch(95% 0.0823 58.64)"]
+      },
+      "arc-running": {
+        "role": "status",
+        "displayName": "Lagoon ring · running",
+        "tonalRamp": ["oklch(15% 0.1238 172.24)", "oklch(26% 0.1238 172.24)", "oklch(38% 0.1238 172.24)", "oklch(49% 0.1238 172.24)", "oklch(61% 0.1238 172.24)", "oklch(72% 0.1238 172.24)", "oklch(84% 0.1238 172.24)", "oklch(95% 0.1238 172.24)"]
+      },
+      "arc-paused": {
+        "role": "status",
+        "displayName": "Lagoon ring · paused",
+        "tonalRamp": ["oklch(15% 0.1103 70.24)", "oklch(26% 0.1103 70.24)", "oklch(38% 0.1103 70.24)", "oklch(49% 0.1103 70.24)", "oklch(61% 0.1103 70.24)", "oklch(72% 0.1103 70.24)", "oklch(84% 0.1103 70.24)", "oklch(95% 0.1103 70.24)"]
+      },
+      "arc-stopped": {
+        "role": "status",
+        "displayName": "Lagoon ring · stopped",
+        "tonalRamp": ["oklch(15% 0.0692 279.05)", "oklch(26% 0.0692 279.05)", "oklch(38% 0.0692 279.05)", "oklch(49% 0.0692 279.05)", "oklch(61% 0.0692 279.05)", "oklch(72% 0.0692 279.05)", "oklch(84% 0.0692 279.05)", "oklch(95% 0.0692 279.05)"]
+      },
+      "arc-restarting": {
+        "role": "status",
+        "displayName": "Lagoon ring · restarting",
+        "tonalRamp": ["oklch(15% 0.1107 238.25)", "oklch(26% 0.1107 238.25)", "oklch(38% 0.1107 238.25)", "oklch(49% 0.1107 238.25)", "oklch(61% 0.1107 238.25)", "oklch(72% 0.1107 238.25)", "oklch(84% 0.1107 238.25)", "oklch(95% 0.1107 238.25)"]
+      },
+      "arc-other": {
+        "role": "status",
+        "displayName": "Lagoon ring · other",
+        "tonalRamp": ["oklch(15% 0.1191 336.31)", "oklch(26% 0.1191 336.31)", "oklch(38% 0.1191 336.31)", "oklch(49% 0.1191 336.31)", "oklch(61% 0.1191 336.31)", "oklch(72% 0.1191 336.31)", "oklch(84% 0.1191 336.31)", "oklch(95% 0.1191 336.31)"]
       }
     },
     "typographyMeta": {
-      "section": {
-        "displayName": "section",
-        "purpose": "Page heading"
+      "page": {
+        "displayName": "Page heading",
+        "purpose": "Containers title"
       },
-      "section-ar": {
-        "displayName": "Arabic section",
-        "purpose": "Page heading"
+      "page-ar": {
+        "displayName": "Arabic page heading",
+        "purpose": "Containers title"
       },
       "body": {
         "displayName": "body",
@@ -255,25 +400,41 @@
         "displayName": "Arabic label",
         "purpose": "Resource count"
       },
-      "mono": {
-        "displayName": "mono",
-        "purpose": "Image tag, short ID or port mapping"
+      "engine": {
+        "displayName": "Engine",
+        "purpose": "Active environment name"
       },
       "project": {
         "displayName": "Compose project",
-        "purpose": "Compose project"
+        "purpose": "Group heading"
       },
       "service": {
-        "displayName": "Container name",
+        "displayName": "Service",
         "purpose": "Container name"
       },
+      "nav-current": {
+        "displayName": "Current route",
+        "purpose": "Selected navigation label"
+      },
       "state": {
-        "displayName": "Lifecycle label",
-        "purpose": "Lifecycle label"
+        "displayName": "Lifecycle",
+        "purpose": "Container state in tables and cards"
       },
       "state-ar": {
-        "displayName": "Arabic lifecycle label",
-        "purpose": "Arabic lifecycle label"
+        "displayName": "Arabic lifecycle",
+        "purpose": "Container state in tables and cards"
+      },
+      "health": {
+        "displayName": "Health",
+        "purpose": "Health check result and project warning"
+      },
+      "mono": {
+        "displayName": "Technical value",
+        "purpose": "Port, short ID, card or stacked image tag"
+      },
+      "image": {
+        "displayName": "Image",
+        "purpose": "Table or tree image tag"
       }
     },
     "shadows": [
@@ -307,8 +468,24 @@
     ],
     "breakpoints": [
       {
+        "name": "lagoon-min-height",
+        "value": "720px"
+      },
+      {
+        "name": "sidebar-labels",
+        "value": "1090px"
+      },
+      {
+        "name": "comfortable-image-column",
+        "value": "1110px"
+      },
+      {
         "name": "age",
         "value": "1120px"
+      },
+      {
+        "name": "studio-tabs",
+        "value": "1160px"
       },
       {
         "name": "project-label",
@@ -319,12 +496,28 @@
         "value": "1200px"
       },
       {
+        "name": "lagoon-legend-icons",
+        "value": "1320px"
+      },
+      {
+        "name": "tide-labels",
+        "value": "1340px"
+      },
+      {
         "name": "dock-appearance",
         "value": "1350px"
       },
       {
         "name": "short-id",
         "value": "1360px"
+      },
+      {
+        "name": "lagoon-wide-state",
+        "value": "1420px"
+      },
+      {
+        "name": "lagoon-legend-labels",
+        "value": "1580px"
       }
     ]
   },
@@ -335,15 +528,15 @@
       "refersTo": "button-primary",
       "description": "The creation action appears when no rows are selected.",
       "html": "<button type=\"button\" class=\"ds-button-primary\" aria-label=\"New container\"><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M5 12h14\" /> <path d=\"M12 5v14\" /> </svg>New container</button>",
-      "css": ".ds-button-primary{display:inline-flex;align-items:center;gap:8px;height:36px;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;border-radius:6px;padding:0 10px;color:#FFFFFF;background:#A4361D}.ds-button-primary:hover{background:#93301A}.ds-button-primary:active{background:#832B17}.ds-button-primary:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
+      "css": ".ds-button-primary{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;height:40px;border-radius:21px;padding:0 16px;color:#141428;background:#FF845E}.ds-button-primary:hover{background:#FF9472}.ds-button-primary:active{background:#FF744A}.ds-button-primary:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
     },
     {
       "name": "State filter",
       "kind": "button",
       "refersTo": "button-filter",
-      "description": "Filter the inventory by lifecycle state.",
+      "description": "Filter by lifecycle, updates or health. The same menu remains available when the legend or tabs disappear.",
       "html": "<button type=\"button\" class=\"ds-button-filter\" aria-label=\"All states\" aria-haspopup=\"menu\">All states<svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"m6 9 6 6 6-6\" /> </svg></button>",
-      "css": ".ds-button-filter{display:inline-flex;align-items:center;gap:8px;height:36px;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;border-radius:6px;padding:0 8px;color:#171C2B;background:#E2EAF6;border:1px solid #758198}.ds-button-filter:hover{background:#75819880}.ds-button-filter:active{background:#758198B3}.ds-button-filter:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
+      "css": ".ds-button-filter{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;height:36px;border-radius:18px;padding:0 10px;color:#171C2B;background:transparent}.ds-button-filter:hover{background:#E7EBF4}.ds-button-filter:active{background:#E0E6F3}.ds-button-filter:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
     },
     {
       "name": "Remove",
@@ -351,15 +544,15 @@
       "refersTo": "button-remove",
       "description": "Open confirmation for the selected containers.",
       "html": "<button type=\"button\" class=\"ds-button-remove\" aria-label=\"Remove\"><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M10 11v6\" /> <path d=\"M14 11v6\" /> <path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /> <path d=\"M3 6h18\" /> <path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" /> </svg></button>",
-      "css": ".ds-button-remove{display:inline-flex;align-items:center;gap:8px;height:36px;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;border-radius:6px;padding:0;width:36px;justify-content:center;color:#9F2947;background:#FBEAF0;border:1px solid #758198}.ds-button-remove:hover{background:#FBEAF0}.ds-button-remove:active{background:#FBEAF0}.ds-button-remove:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
+      "css": ".ds-button-remove{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;height:36px;width:36px;border-radius:6px;padding:0;justify-content:center;color:#9F2947;background:#FBEAF0;border:1px solid #758198}.ds-button-remove:hover{background:#FBEAF0}.ds-button-remove:active{background:#FBEAF0}.ds-button-remove:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
     },
     {
       "name": "Current route",
       "kind": "nav",
       "refersTo": "nav-current",
-      "description": "Pair the active route icon and label on the workspace colour.",
+      "description": "Lagoon pairs a semibold route label and icon when its rail is expanded.",
       "html": "<button type=\"button\" class=\"ds-nav-current\" aria-label=\"Containers\" aria-current=\"page\"><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\" /> <path d=\"m3.3 7 8.7 5 8.7-5\" /> <path d=\"M12 22V12\" /> </svg>Containers</button>",
-      "css": ".ds-nav-current{display:inline-flex;align-items:center;gap:8px;height:36px;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;border-radius:6px;padding:0 8px;font-size:13px;color:#A4361D;background:#FFFFFF;border-radius:10px}.ds-nav-current:hover{background:#FFFFFF}.ds-nav-current:active{background:#FFFFFF}.ds-nav-current:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
+      "css": ".ds-nav-current{display:inline-flex;align-items:center;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;height:40px;gap:12px;border-radius:15px;padding:0 8px;font-weight:600;color:#A4361D;background:#FFFFFF}.ds-nav-current:hover{background:#FFFFFF}.ds-nav-current:active{background:#FFFFFF}.ds-nav-current:focus-visible{outline:2px solid #A4361D;outline-offset:2px}"
     },
     {
       "name": "Container search",
@@ -367,15 +560,15 @@
       "refersTo": "input-search",
       "description": "Find containers in the current environment.",
       "html": "<label class=\"ds-search\"><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" /> </svg><input type=\"search\" aria-label=\"Search containers…\" placeholder=\"Search containers…\"></label>",
-      "css": ".ds-search{display:inline-flex;align-items:center;gap:6px;border:1px solid #758198;border-radius:6px;background:#E2EAF6;color:#171C2B;height:34px;padding:0 10px;cursor:text}.ds-search input{font:14px \"IBM Plex Sans\",sans-serif;background:transparent;color:inherit;caret-color:#A4361D;border:0;min-width:0}.ds-search input::placeholder{color:#4C5870}.ds-search:focus-within{border-color:#A4361D}.ds-search input:focus-visible{outline:1px solid #A4361D}"
+      "css": ".ds-search{display:inline-flex;align-items:center;gap:6px;border-radius:18px;background:#F3F6FB;color:#171C2B;height:36px;padding:0 10px;cursor:text}.ds-search input{font:14px \"IBM Plex Sans\",sans-serif;background:transparent;color:inherit;caret-color:#A4361D;border:0;min-width:0}.ds-search input::placeholder{color:#4C5870}.ds-search:focus-within{outline:2px solid #A4361D;outline-offset:2px}"
     },
     {
       "name": "Compose project",
       "kind": "custom",
       "refersTo": "project-heading",
-      "description": "Comfortable density shows a running fraction and meter.",
-      "html": "<div class=\"ds-project\"><button type=\"button\" aria-expanded=\"true\" aria-label=\"Collapse group\"><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"m6 9 6 6 6-6\" /> </svg></button><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" /> <path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" /> <path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" /> </svg><bdi dir=\"ltr\">atlas</bdi><span aria-hidden=\"true\"><i></i><i></i><i></i><i></i></span><small>3/4 Running</small></div>",
-      "css": ".ds-project{display:flex;align-items:center;gap:8px;height:48px;background:#F3F6FB;color:#171C2B;padding:0 12px;font:600 14px \"IBM Plex Sans\",sans-serif;border-radius:8px}.ds-project button{display:flex;padding:4px;border:0;background:transparent;color:inherit;cursor:pointer}.ds-project button:hover{background:#E7EBF4}.ds-project button:active{background:#E0E6F3}.ds-project button:focus-visible{outline:2px solid #A4361D}.ds-project>svg{color:#A4361D}.ds-project small{font-size:12px;font-weight:400;color:#4C5870}.ds-project span{display:flex;gap:2px}.ds-project i{width:6px;height:9px;border-radius:2px;background:#176344}.ds-project i:last-child{background:#758198}"
+      "description": "Lagoon and Studio show a stable project tile, running fraction and separate unhealthy count.",
+      "html": "<div class=\"ds-project\"><button type=\"button\" aria-expanded=\"true\" aria-label=\"Collapse group\"><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"m6 9 6 6 6-6\" /> </svg></button><span><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\" /> <path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\" /> <path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\" /> </svg></span><bdi dir=\"ltr\">atlas</bdi><small>3/4 Running</small><em><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\" /> <path d=\"M12 9v4\" /> <path d=\"M12 17h.01\" /> </svg>Unhealthy · 1</em></div>",
+      "css": ".ds-project{display:flex;align-items:center;gap:8px;height:48px;background:#FFFFFF;color:#171C2B;padding:0 12px;font:600 16px \"IBM Plex Sans\",sans-serif;border-radius:8px}.ds-project button{display:flex;padding:4px;border:0;background:transparent;color:inherit;cursor:pointer}.ds-project button:hover{background:#E7EBF4}.ds-project button:active{background:#E0E6F3}.ds-project button:focus-visible{outline:2px solid #A4361D}.ds-project>span{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:32%;color:#143D67;background:#8FD5FC}.ds-project small,.ds-project em{font:400 12px \"IBM Plex Sans\",sans-serif;color:#4C5870}.ds-project em{display:flex;align-items:center;gap:4px;color:#9F2947;margin-inline-start:auto}"
     },
     {
       "name": "Container health",
@@ -383,31 +576,58 @@
       "refersTo": "state-running",
       "description": "A running process can still fail its health check.",
       "html": "<span class=\"ds-state\">Running <span>Unhealthy</span></span>",
-      "css": ".ds-state{display:inline-flex;gap:8px;align-items:center;font:12px \"IBM Plex Sans\",sans-serif;color:#176344}.ds-state::before{content:\"\";width:7px;height:7px;border-radius:50%;background:currentColor}.ds-state span{color:#9F2947}"
+      "css": ".ds-state{display:inline-flex;gap:8px;align-items:center;font:13px \"IBM Plex Sans\",sans-serif;color:#176344}.ds-state::before{content:\"\";width:7px;height:7px;border-radius:50%;background:currentColor}.ds-state span{font-size:12px;color:#9F2947}"
+    },
+    {
+      "name": "Studio route",
+      "kind": "nav",
+      "refersTo": "nav-current-studio",
+      "description": "Studio keeps dark navigation in both themes.",
+      "html": "<button type=\"button\" class=\"ds-nav-studio\" aria-label=\"Containers\" aria-current=\"page\"><svg xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\" /> <path d=\"m3.3 7 8.7 5 8.7-5\" /> <path d=\"M12 22V12\" /> </svg>Containers</button>",
+      "css": ".ds-nav-studio{display:inline-flex;align-items:center;cursor:pointer;font:14px \"IBM Plex Sans\",sans-serif;border:0;height:40px;gap:12px;border-radius:15px;padding:0 8px;font-weight:600;color:#FFA385;background:#473C46}.ds-nav-studio:hover{background:#473C46}.ds-nav-studio:active{background:#473C46}.ds-nav-studio:focus-visible{outline:2px solid #FFA385;outline-offset:2px}"
+    },
+    {
+      "name": "Studio lifecycle",
+      "kind": "chip",
+      "refersTo": "state-running-studio",
+      "description": "A wide Studio table gives the state its own fill. Health stays outside it.",
+      "html": "<div class=\"ds-studio-state\"><span>Running</span>Unhealthy</div>",
+      "css": ".ds-studio-state{display:inline-flex;align-items:center;gap:8px;font:12px \"IBM Plex Sans\",sans-serif;color:#9F2947}.ds-studio-state span{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#176344;background:#E8F3ED;border-radius:10px;padding:4px 8px}.ds-studio-state span::before{content:\"\";width:7px;height:7px;border-radius:50%;background:currentColor}"
+    },
+    {
+      "name": "Lagoon card",
+      "kind": "card",
+      "refersTo": "card-lagoon",
+      "description": "A service card keeps the project name and running fraction alongside its actions.",
+      "html": "<article class=\"ds-card\"><header><span><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"25\" height=\"25\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <path d=\"M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z\" /> <path d=\"m3.3 7 8.7 5 8.7-5\" /> <path d=\"M12 22V12\" /> </svg></span><div><button type=\"button\"><bdi dir=\"ltr\">orion-api-1</bdi></button><code dir=\"ltr\">api:2.4</code></div><input type=\"checkbox\" aria-label=\"Select orion-api-1\"></header><section><span>Running</span>Healthy<code dir=\"ltr\">8080:80</code></section><footer><div><bdi dir=\"ltr\">orion</bdi><small>3/4 Running</small></div><button type=\"button\" aria-label=\"Stop orion-api-1\"><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> </svg></button><button type=\"button\" aria-label=\"Container actions orion-api-1\" aria-haspopup=\"menu\"><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" > <circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" /> </svg></button></footer></article>",
+      "css": ".ds-card{display:flex;flex-direction:column;justify-content:space-between;height:148px;max-width:350px;padding:16px;border-radius:20px;background:#F3F6FB;color:#4C5870;font:14px \"IBM Plex Sans\",sans-serif}.ds-card:hover{background:#E7EBF4}.ds-card:has(input:checked){background:#FFEDE6}.ds-card header,.ds-card section,.ds-card footer,.ds-card section span{display:flex;align-items:center;gap:8px}.ds-card div{flex:1;display:grid;gap:4px}.ds-card input{accent-color:#A4361D}.ds-card button{display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#171C2B;padding:0;cursor:pointer}.ds-card header button{font:500 15px \"IBM Plex Sans\",sans-serif;justify-content:start}.ds-card button:hover{background:#FFFFFF}.ds-card button:active{background:#E0E6F3}.ds-card :focus-visible{outline:2px solid #A4361D;outline-offset:2px}.ds-card header span{display:grid;place-items:center;width:44px;height:44px;border-radius:32%;background:#7ADBC9;color:#12433C}.ds-card code{font:12px \"IBM Plex Mono\",monospace;margin-inline-start:auto}.ds-card header code{margin:0}.ds-card section,.ds-card small{font-size:12px}.ds-card section span{font-size:13px;color:#176344}.ds-card section span::before{content:\"\";width:7px;height:7px;border-radius:50%;background:currentColor}.ds-card footer button{height:32px;width:32px}.ds-card footer button:first-of-type{height:36px;width:36px;color:#794C0F}"
     }
   ],
   "narrative": {
     "northStar": "The project index",
-    "overview": "The owner approved Manta as the Marsa mark. The native shell and Containers layout remain an isolated, opt-in preview. Rollout requires separate owner approval.\n\nThe selected engine sits above navigation. Each project heading shows how many containers are running and flags unhealthy members, even when a search hides them. The table keeps names, image tags and actions aligned across projects.",
+    "overview": "The owner approved Manta as the mark for Marsa (مرسى). M6-17 compares Lagoon, Studio and Tide in the opt-in V2 build of the native shell and Containers. The default desktop stays unchanged pending owner approval. V1 remains available at `dd438d16`.\n\nStart with the active engine. Find a Compose project, check its running fraction and warnings, then open the service that needs attention. Search narrows the results while project health still accounts for hidden members.",
     "keyCharacteristics": [
-      "One continuous work surface with a tinted sidebar.",
-      "Separate labels for lifecycle and health.",
-      "Mirrored navigation with stable technical text."
+      "One workspace with three navigation layouts.",
+      "Independent controls for density and resource view.",
+      "Separate lifecycle and health labels in tables and cards."
     ],
     "rules": [
       {
         "name": "The accent rule",
-        "body": "Changing the accent leaves artwork, status, destructive actions, charts and ANSI output unchanged.",
+        "body": "Changing the accent leaves artwork, project identity, status, destructive actions, charts and ANSI output unchanged.",
         "section": "colors"
       }
     ],
     "dos": [
       "Do use the supplied Manta image and preserve each provider’s mark.",
-      "Do check keyboard focus and both densities in English and Arabic, light and dark."
+      "Do check keyboard focus and both densities in English and Arabic, light and dark.",
+      "Do mirror navigation and align actions to logical start and end edges.",
+      "Do keep backgrounds native and static. Reserve images for meaningful artwork."
     ],
     "donts": [
       "Don’t mirror logos, playback controls or technical values.",
-      "Don’t target a command by a shortened ID or skip removal confirmation."
+      "Don’t target a command by a tile colour, name or short ID. Verify the endpoint and full ID and confirm removal.",
+      "Don’t migrate other screens before owner approval."
     ]
   }
 }

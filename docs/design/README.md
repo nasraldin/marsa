@@ -4,7 +4,11 @@
 
 [Full audit](audit.md) · [Dialog and menu ledger](overlays.md) · [Design tokens and components](../../DESIGN.md) · [Measurements](performance.md) · [Reproduction](../../tests/bench/README.md#desktop-design-review)
 
-## What to try
+## Current owner review
+
+[Compare Lagoon, Studio and Tide](v2/README.md) with the same table and cards. [V2 measurements](v2/performance.md) use fresh runs of V1 as control. Studio is recommended for owner review. Start it with `./tests/bench/review.sh interactive ar-light studio`. V2 uses `target/qualification/appearance-v2.json`. The initial studies, captures, profile and geometry below record V1 at `dd438d16`. Its three resource views remain useful as independent choices inside each V2 design.
+
+## What to try in V1
 
 Run `./tests/bench/review.sh interactive en-light` on Apple silicon with the repository build prerequisites. Choose ar-light, ar-dark or en-dark for another starting appearance. The fixture starts in Containers so the first comparison is reproducible. The shipping initial route remains unchanged. Apply stores the preview profile in ignored `target/qualification/appearance.json`. A saved preference takes priority on reopening.
 
@@ -99,7 +103,7 @@ The visual hierarchy runs from the [brand](../reference/brand.md) through semant
 
 The qualification gate covers both scripts and themes, current geometry, keyboard return, mixed service health, reversible preferences, large projections and cancellation. Test the minimum, a laptop width and a wide physical screen before adopting any new layout. Record native screenshots and compare release traces. Existing pixel fixtures retain their reviewed baselines. The new JPEGs are review evidence, not automated pixel assertions. Re-run the native gallery and inspect changes before replacing them.
 
-1. Obtain an explicit decision on C, the two densities, information hierarchy and preference model. Keep the feature off until then.
+1. Obtain an explicit owner decision on the V2 direction, the two densities, information hierarchy and preference model. Keep the feature off until then.
 2. After approval, qualify VoiceOver reading order, focus containment, high contrast, reduced motion, large text, actual high-resolution external displays and a disposable engine. Resolve search, startup CPU and resize costs. Review per-window preferences, production storage, fallback, import/export, shortcuts and reset scope.
 3. Migrate details, logs, terminal, files and creation. Then adapt Images, Volumes, Networks and Stacks with shared column order, width, saved filters and per-resource defaults. Retain bounded rendering and authorization for every operation.
 4. Adapt Overview, Machine, Disk, Activity, Reports, Settings and setup. Integrate existing log and terminal typography, buffer and stream preferences, navigation ordering and saved layout profiles. Keep independent VM management on the D-042 roadmap.

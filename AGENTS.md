@@ -20,6 +20,7 @@ The owner approved **Manta** as the primary Marsa (مرسى) mark in [D-041](doc
 ## Desktop design governance
 
 - The repository records approved design. Manta is approved. The [M6-17 proposal](docs/design/README.md) is under owner review. Keep it opt-in until explicit approval. Do not access Figma through MCP, APIs, plugins, exports, historical layouts or cached designs.
+- Compare shell proposals with the same content, locale, appearance, platform scale, density and resource mode. Vary table, cards and spacing independently. Keep previous native review evidence and record regressions as well as gains. [V2](docs/design/v2/README.md) is a comparison, pending the owner's decision.
 - Maintain one shared shell and design system. Feature pages contribute identity, commands and a body to the approved page contract. Reuse components, global navigation and toolbars. Document each shared component's owner, states, keyboard behaviour, accessible names and direction.
 - Centralize visual decisions in semantic tokens, theme resolution and shared preferences. Use the approved native background system for application surfaces. Reserve images for meaningful artwork. Do not add wallpaper or feature-local theme engines.
 - Keep frequent operations discoverable and expose secondary ones in context. Follow native platform behaviour and preserve all confirmations, endpoint boundaries and virtualization.
