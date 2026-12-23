@@ -102,12 +102,22 @@ pub(super) fn open(
         let pending_view = view.clone();
         let endpoint = endpoint.clone();
         let submit = Rc::new(move |cx: &mut marsa_ui::gpui::App| {
-            let Some(services) = &services else {
-                return false;
-            };
             if force_required && !force_for_action.get() {
                 return false;
             }
+            let Some(services) = &services else {
+                #[cfg(all(feature = "qualification", feature = "design-preview"))]
+                if endpoint.is_none() {
+                    let ids = targets_for_action
+                        .iter()
+                        .map(|t| t.id.clone())
+                        .collect::<Vec<_>>();
+                    return pending_view
+                        .update(cx, |view, cx| view.edit_fixture(&ids, None, cx))
+                        .unwrap_or(false);
+                }
+                return false;
+            };
             pending_view
                 .update(cx, |view, cx| {
                     if view.command_pending {

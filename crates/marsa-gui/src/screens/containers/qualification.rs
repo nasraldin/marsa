@@ -599,6 +599,14 @@ impl ContainerView {
     ) {
         self.replace_snapshot(state, cx);
         self.prepare_search(window, cx);
+        if case == "clear" {
+            self.set_status_filter(StatusFilter::All, cx);
+            self.query.clear();
+            if let Some(i) = &self.input {
+                i.update(cx, |v, cx| v.set_value("", window, cx));
+            }
+            self.review_scroll(0);
+        }
         let ids = self.state.containers();
         let n = match case {
             "single" => 1,
@@ -698,5 +706,50 @@ impl ContainerView {
     pub(crate) fn review_scroll(&self, index: usize) {
         self.list_scroll
             .scroll_to_item_strict(index, ScrollStrategy::Top);
+    }
+}
+
+#[cfg(feature = "design-preview")]
+impl ContainerView {
+    // Only the explicit review fixture may change synthetic in-memory rows.
+    // Connected views always submit through the normal service.
+    pub(super) fn edit_fixture(
+        &mut self,
+        ids: &[ContainerId],
+        action: Option<ContainerAction>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.services.is_some()
+            || self.command_pending
+            || ids.is_empty()
+            || std::env::var("MARSA_REVIEW").as_deref() != Ok("interactive")
+        {
+            return false;
+        }
+        let mut state = self.state.clone();
+        let mut rows = Vec::new();
+        for (id, entry) in state.containers().iter() {
+            let mut row = entry.clone();
+            if ids.contains(id) {
+                let Some(action) = action else {
+                    continue;
+                };
+                row.state = match action {
+                    ContainerAction::Stop => "exited",
+                    ContainerAction::Pause => "paused",
+                    ContainerAction::Start
+                    | ContainerAction::Restart
+                    | ContainerAction::Unpause => "running",
+                }
+                .into();
+                if !matches!(action, ContainerAction::Unpause | ContainerAction::Pause) {
+                    row.status.clone_from(&row.state);
+                }
+            }
+            rows.push(row);
+        }
+        state.replace_containers(rows);
+        self.replace_snapshot(state, cx);
+        true
     }
 }

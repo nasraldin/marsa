@@ -298,6 +298,7 @@ impl Desktop {
                     o.accent == accent && o.custom_accent.is_none() && o.background.is_none(),
                     next,
                 )
+                .w(px(148.))
                 .child(
                     div()
                         .size(px(10.))
@@ -371,6 +372,7 @@ impl Desktop {
             .flex_col()
             .gap_3()
             .w_full()
+            .padding_end(px(12.), cx)
             .child(
                 line()
                     .justify_between()
@@ -490,10 +492,12 @@ fn profile_path() -> Option<std::path::PathBuf> {
     std::env::var_os("MARSA_REVIEW_PROFILE").map(Into::into)
 }
 
+#[cfg(feature = "qualification")]
 pub(super) fn load_profile() -> Option<Options> {
     read_profile(&profile_path()?)
 }
 
+#[cfg(any(test, feature = "qualification"))]
 fn read_profile(path: &std::path::Path) -> Option<Options> {
     use std::io::Read;
     let mut bytes = Vec::new();

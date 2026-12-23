@@ -637,6 +637,10 @@ impl ContainerView {
                 .container(id)
                 .is_some_and(|entry| eligible(entry, action))
         });
+        #[cfg(all(feature = "qualification", feature = "design-preview"))]
+        if self.services.is_none() && self.edit_fixture(&ids, Some(action), cx) {
+            return;
+        }
         if let Some(services) = self
             .services
             .clone()

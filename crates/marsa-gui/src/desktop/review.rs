@@ -35,6 +35,9 @@ pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> E
                 shell.apply_options(options, window, cx);
             }
             shell.sync_appearance(window, cx);
+            if PREVIEW && std::env::var_os("MARSA_REVIEW_TOUR").is_some() {
+                tour(window, cx);
+            }
         }
         shell.route = Route::Containers;
         shell.state = state.clone();
@@ -371,54 +374,7 @@ pub(crate) fn capture(
                     window.draw(cx).clear(cx);
                     if PREVIEW && matches!(case.as_str(), "menu" | "hover" | "context" | "advanced")
                     {
-                        use gpui::{
-                            MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point,
-                        };
-                        let x = if locale == Locale::Arabic { 66. } else { 1374. };
-                        let position = match case.as_str() {
-                            "advanced" => point(
-                                px(if locale == Locale::Arabic { 690. } else { 750. }),
-                                px(104.),
-                            ),
-                            "context" => point(px(728.), px(241.)),
-                            _ => point(px(x), px(241.)),
-                        };
-                        let button = if case == "context" {
-                            gpui::MouseButton::Right
-                        } else {
-                            gpui::MouseButton::Left
-                        };
-                        window.dispatch_event(
-                            PlatformInput::MouseMove(MouseMoveEvent {
-                                position,
-                                ..Default::default()
-                            }),
-                            cx,
-                        );
-                        window.draw(cx).clear(cx);
-                        if case != "hover" {
-                            window.dispatch_event(
-                                PlatformInput::MouseDown(MouseDownEvent {
-                                    position,
-                                    button,
-                                    click_count: 1,
-                                    ..Default::default()
-                                }),
-                                cx,
-                            );
-                            window.draw(cx).clear(cx);
-                            window.dispatch_event(
-                                PlatformInput::MouseUp(MouseUpEvent {
-                                    position,
-                                    button,
-                                    click_count: 1,
-                                    ..Default::default()
-                                }),
-                                cx,
-                            );
-                            window.draw(cx).clear(cx);
-                            window.draw(cx).clear(cx);
-                        }
+                        pointer(&case, locale, window, cx);
                     }
                     Ok(())
                 })
@@ -523,4 +479,137 @@ fn press(key: &'static str, window: &mut Window, cx: &mut App) -> Result<(), Str
     );
     window.draw(cx).clear(cx);
     Ok(())
+}
+
+fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
+    use gpui::{MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point};
+    let x = if locale == Locale::Arabic { 66. } else { 1374. };
+    let position = match case {
+        "advanced" => point(
+            px(if locale == Locale::Arabic { 690. } else { 750. }),
+            px(104.),
+        ),
+        "context" => point(px(728.), px(241.)),
+        _ => point(px(x), px(241.)),
+    };
+    let button = if case == "context" {
+        gpui::MouseButton::Right
+    } else {
+        gpui::MouseButton::Left
+    };
+    window.dispatch_event(
+        PlatformInput::MouseMove(MouseMoveEvent {
+            position,
+            ..Default::default()
+        }),
+        cx,
+    );
+    window.draw(cx).clear(cx);
+    if case != "hover" {
+        window.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent {
+                position,
+                button,
+                click_count: 1,
+                ..Default::default()
+            }),
+            cx,
+        );
+        window.draw(cx).clear(cx);
+        window.dispatch_event(
+            PlatformInput::MouseUp(MouseUpEvent {
+                position,
+                button,
+                click_count: 1,
+                ..Default::default()
+            }),
+            cx,
+        );
+        window.draw(cx).clear(cx);
+        window.draw(cx).clear(cx);
+    }
+}
+
+// Scripted input belongs only to the isolated, service-free qualification window.
+fn tour(window: &mut Window, cx: &mut Context<Desktop>) {
+    window.activate_window();
+    cx.spawn_in(window, async move |weak, cx| {
+        for step in [
+            "images",
+            "containers",
+            "narrow",
+            "scroll",
+            "wide",
+            "search",
+            "filter",
+            "clear",
+            "advanced",
+            "escape",
+            "context",
+            "escape",
+            "multi",
+            "clear",
+            "rail",
+            "editor",
+            "ocean",
+            "dark",
+            "arabic",
+            "close",
+        ] {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(900))
+                .await;
+            println!("tour,{step}");
+            if cx
+                .update(|window, cx| {
+                    window.refresh();
+                    match step {
+                        "escape" => {
+                            let _ = press("escape", window, cx);
+                        }
+                        "advanced" | "context" => pointer(step, Locale::EnglishUs, window, cx),
+                        _ => {
+                            let _ = weak.update(cx, |shell, cx| {
+                                match step {
+                                    "images" => shell.navigate(Route::Images, cx),
+                                    "containers" => shell.navigate(Route::Containers, cx),
+                                    "narrow" => window.resize(size(px(1000.), px(620.))),
+                                    "wide" => window.resize(size(px(1440.), px(900.))),
+                                    "scroll" => shell.containers.read(cx).review_scroll(7),
+                                    "rail" => shell.collapsed = true,
+                                    "editor" => shell.edit_appearance(window, cx),
+                                    "ocean" | "dark" | "arabic" => {
+                                        let mut settings = shell.options;
+                                        settings.language = if step == "arabic" {
+                                            Language::Arabic
+                                        } else {
+                                            Language::English
+                                        };
+                                        settings.theme = if step == "ocean" {
+                                            Theme::Light
+                                        } else {
+                                            Theme::Dark
+                                        };
+                                        settings.accent = AccentColor::Ocean;
+                                        settings.compact = true;
+                                        settings.collapsed = false;
+                                        shell.apply_options(settings, window, cx);
+                                    }
+                                    "close" => shell.dismiss_editor(false, window, cx),
+                                    _ => shell.containers.update(cx, |v, cx| {
+                                        v.review_state(shell.state.clone(), step, window, cx)
+                                    }),
+                                }
+                                cx.notify();
+                            });
+                        }
+                    }
+                })
+                .is_err()
+            {
+                break;
+            }
+        }
+    })
+    .detach();
 }
