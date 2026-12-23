@@ -60,6 +60,7 @@ struct StateAtCursor {
     approvals: Queue,
     events: broadcast::Sender<DaemonEvent>,
     settings_events: broadcast::Sender<SettingsSnapshot>,
+    inventory_changes: watch::Sender<()>,
     stats_events: broadcast::Sender<VmStatsSample>,
     #[cfg(target_os = "macos")]
     menu_bar: watch::Sender<super::menu_bar::MenuBarState>,
@@ -114,15 +115,21 @@ impl Bus {
             approvals: Queue::default(),
             events: broadcast::channel(CAPACITY).0,
             settings_events: broadcast::channel(8).0,
+            inventory_changes: watch::channel(()).0,
             stats_events: broadcast::channel(CAPACITY).0,
             #[cfg(target_os = "macos")]
             menu_bar,
         }))))
     }
 
+    pub(super) fn inventory_changes(&self) -> watch::Receiver<()> {
+        self.lock().inventory_changes.subscribe()
+    }
+
     pub(super) fn invalidate_docker_inventory(&self) {
         let mut state = self.lock();
         if state.binds_are_live() {
+            state.inventory_changes.send_replace(());
             state.publish(Body::DockerInventoryChanged(Default::default()));
         }
     }

@@ -25,7 +25,7 @@ To add a record: copy the template at the bottom, take the next number, and link
 | D-014 | Kubernetes after version 1 | Accepted |
 | D-015 | English (US) and Arabic (MSA), LTR and RTL, light and dark | Accepted |
 | D-016 | Product name: Marsa | Accepted |
-| D-017 | Open source | Accepted; licence pending |
+| D-017 | Open source | Accepted, MIT under D-022 |
 | D-018 | Windows: WSL2 default, HCS later if measured | Accepted |
 | D-019 | Linux: native engine, no VM | Accepted |
 | D-020 | Rootful engine inside the VM on macOS | Accepted |
@@ -47,6 +47,7 @@ To add a record: copy the template at the bottom, take the next number, and link
 | D-039 | Automatically translate amd64 Linux workloads | Accepted |
 | D-040 | Ship build-time SSH and plan user-controlled runtime forwarding | Accepted |
 | D-041 | [Adopt the Manta identity](#d-041-adopt-the-manta-identity) | Accepted |
+| D-042 | Finish container management before independent VM hosting | Accepted |
 
 ---
 
@@ -332,3 +333,11 @@ The owner selected the coral and apricot manta on 2026-12-23 as the product mark
 The [approved artwork and palette](reference/brand.md) replace the previous Harbor artwork and default blue accent in new work. The ink eyes, raised wing and two-tone fold stay fixed in both languages. Dark and light controls use contrast-tested coral shades. Explicit colour preferences still win. IBM Plex remains the interface typeface under D-032.
 
 Independent redraws and theme-tinted logos would give the same engine different identities across screens. Revisit the artwork with the owner if a new platform requires a different shape or if small-size testing identifies a legibility issue. M6-16 owns the exports and integration.
+
+<a id="d-041-finish-container-management-before-independent-vm-hosting"></a>
+
+## D-042 Finish container management before independent VM hosting
+
+On 2026-12-23 the owner prioritized the complete container workflow. The shared Linux guest in D-009 is an implementation detail of the managed engine. Keep container actions, cache, idle policy, factory reset and permissions scoped to that engine. A Docker context does not authorize a machine operation.
+
+When container workflows are qualified, review independent VM hosting as a separate product capability. Reuse platform primitives where appropriate. A VM will require its own identity, lifecycle, data ownership and authorization. Until then do not install a second service, probe for arbitrary machines on startup or add empty UI routes. See the [ownership boundaries](02-architecture-overview.md#container-and-machine-ownership) and [platform designs](14-future-platforms.md).

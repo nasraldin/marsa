@@ -32,7 +32,7 @@ flowchart TB
 | Area | Must cover |
 |---|---|
 | Supervisor state machine | Every transition in [03](03-host-daemon.md#vm-lifecycle), including concurrent start requests, failure and retry |
-| Docker proxy | Streaming bodies, connection upgrades (`attach`, `exec`, BuildKit), cancellation, bind-mount inspection |
+| Docker proxy | Streaming bodies, connection upgrades (`attach`, `exec`, BuildKit), cancellation, transparent relay. Test bind decisions through the guest authorization plugin |
 | Share allowlist | Canonicalisation, symlink escapes, protected paths, case differences |
 | Policy engine | Every tier and tool in [10](10-mcp-server.md); grant expiry; denial paths |
 | Settings | Validation, migration between versions, concurrent updates |
@@ -106,7 +106,7 @@ own native render root.
 
 ## Benchmarks
 
-Benchmarks are code in `tests/bench`, run on the same reference Mac, with results stored per commit so regressions are visible.
+**Proposed in [M11-01](plan/M11-performance.md).** The [xtask command](../xtask/src/main.rs) is pending. Run the packaged fixtures below where available and keep per-commit results on the same reference Mac.
 
 ### What is measured
 
@@ -129,11 +129,13 @@ Benchmarks are code in `tests/bench`, run on the same reference Mac, with result
 
 ### Comparisons
 
-Each release publishes the same benchmarks run against Docker Desktop and at least one other alternative on the same machine, with versions and method stated, so claims are reproducible. Numbers quoted from other projects during planning were self-reported and must be replaced by Marsa's own measurements.
+The release target is to publish the same benchmarks run against Docker Desktop and at least one other alternative on the same machine, with versions and method stated, so claims are reproducible. Numbers quoted from other projects during planning were self-reported and must be replaced by Marsa's own measurements.
 
 ### Backend gate
 
 The `vz` versus `krun` decision uses the gate in [04](04-virtualization-macos.md#choosing-the-default-the-benchmark-gate).
+
+See [runtime qualification](reference/runtime-qualification.md) for process boundaries, matched inputs and lifecycle measurements.
 
 ## Soak test
 

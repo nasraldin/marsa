@@ -75,6 +75,8 @@ Each is labelled **Verify** where it appears in the design docs. The owning task
 | R-13 | Accessibility falls short on GPUI | Medium | Medium | Verify early (V-11); keyboard operation is fully in Marsa's control | M6 |
 | R-14 | Disk space is not reclaimed, repeating Docker Desktop's most common complaint | Medium | High | M1-03 proved VZ discard. Verify the product path in M9-03 | M1, M9 |
 | R-15 | Numbers quoted from other projects do not hold for Marsa | High | Low | Treat them as targets; publish only Marsa's own measurements | M11 |
+| R-16 | A port stops a shared WSL environment or takes over another engine | Medium | High | Verify ownership, target only managed services and run coexistence checks in [14](14-future-platforms.md) | Post-v1 |
+| R-17 | A cached list is used as evidence of liveness or as authority to mutate | Medium | High | Retain observation timestamps, invalidate oversized collections and require a fresh identity and workload check | M4 |
 
 ## Assumptions
 

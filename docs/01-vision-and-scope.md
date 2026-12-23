@@ -2,13 +2,9 @@
 
 ## Problem
 
-Docker Desktop is slow and heavy for three reasons that have nothing to do with the Docker engine itself:
+Marsa aims to reduce idle footprint, start latency and shared-folder overhead while retaining Docker compatibility. Compare equivalent workloads on the same hardware using [the benchmark method](13-testing-and-benchmarks.md). Performance goals are not measurements.
 
-1. The GUI is an Electron app that holds hundreds of megabytes while idle.
-2. The Linux VM is a general-purpose system that reserves memory and rarely gives it back.
-3. File sharing and networking between the host and the VM add latency to everyday work.
-
-The engine (dockerd, containerd, runc, BuildKit, Compose) is open source and works well. Marsa keeps it and replaces everything around it.
+The Linux guest runs the upstream engine. The host ships client tools including Compose and Buildx. No Docker Desktop installation is required.
 
 ## Vision
 
@@ -19,9 +15,9 @@ A container desktop that starts in seconds, idles near zero, feels native, speak
 | Principle | What it means in practice |
 |---|---|
 | Reuse the engine, never fork it | The Docker engine binaries run unmodified. Marsa tracks upstream releases. |
-| The GUI is optional | The daemon runs headless. Closing the window leaves nothing running except the daemon and, if containers are running, the VM. |
+| The GUI is optional | The daemon runs headless. Closing the window does not request engine shutdown. VM lifetime depends on active clients, workloads and idle policy. |
 | One Rust daemon | All host logic lives in `marsad`. The GUI, CLI and MCP server are clients of the same typed API. |
-| Native virtualization only | Each OS uses its own hypervisor. No QEMU, no emulation. |
+| Host integration | Apple silicon uses VZ and supports translated amd64 Linux programs. Windows and native Linux follow their own [runtime designs](14-future-platforms.md). |
 | Modern platforms only | No legacy OS versions, no Intel Macs. |
 | Bilingual desktop | The desktop supports English (US) and Modern Standard Arabic with mirrored layouts. The command-line interface uses English. |
 | Secure by default | Least privilege, explicit folder sharing, signed updates, and permission tiers for agents. |
@@ -50,6 +46,7 @@ A container desktop that starts in seconds, idles near zero, feels native, speak
 | AI assistant inside the GUI | Later. The MCP server is in version 1; the in-app assistant is not. |
 | Vulnerability scanning, volume backup, local domains with HTTPS, dev containers UI, extensions | Later. |
 | Windows containers | Not planned. |
+| Independent VM hosting | Deferred until container management is qualified under [D-042](15-decisions.md#d-042-finish-container-management-before-independent-vm-hosting). |
 
 ## Target platform
 

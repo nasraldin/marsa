@@ -14,7 +14,10 @@ use marsa_proto::{
         },
     },
 };
-use tokio::time::{interval, timeout};
+use tokio::{
+    sync::{Semaphore, watch},
+    time::timeout,
+};
 use tonic::{Request, Response, Status};
 
 use crate::guest_control::docker_http;
@@ -23,7 +26,56 @@ use super::{
     TypedApi,
     events::{self, Output},
     inventory_cache::{self, InventoryCache},
+    inventory_events::ready,
 };
+
+// No queue of invalidations. Reconcile after quiet periods even if Docker
+// missed an event, and leave time for foreground requests after each burst.
+const MIN_REFRESH: Duration = Duration::from_secs(5);
+const RECONCILE: Duration = Duration::from_secs(60);
+
+async fn wait_for_refresh(changes: &mut watch::Receiver<()>, first: bool) -> bool {
+    let start = tokio::time::Instant::now();
+    if !first && matches!(timeout(RECONCILE, changes.changed()).await, Ok(Err(_))) {
+        return false;
+    }
+    tokio::time::sleep_until(start + MIN_REFRESH).await;
+    changes.borrow_and_update();
+    true
+}
+
+fn background_sections(version_loaded: bool) -> impl Iterator<Item = DockerOverviewSection> {
+    InventoryCache::cacheable_sections()
+        .iter()
+        .copied()
+        .filter(move |section| {
+            *section != DockerOverviewSection::Disk
+                && (!version_loaded || *section != DockerOverviewSection::Version)
+        })
+}
+
+pub(super) struct OverviewReads {
+    collections: Vec<Semaphore>,
+    samples: Semaphore,
+}
+
+impl OverviewReads {
+    pub(super) fn new() -> Self {
+        Self {
+            collections: InventoryCache::cacheable_sections()
+                .iter()
+                .map(|_| Semaphore::new(1))
+                .collect(),
+            samples: Semaphore::new(16),
+        }
+    }
+    fn budget(&self, section: DockerOverviewSection) -> &Semaphore {
+        InventoryCache::cacheable_sections()
+            .iter()
+            .position(|s| *s == section)
+            .map_or(&self.samples, |index| &self.collections[index])
+    }
+}
 
 impl TypedApi {
     /// Publish the latest stats received from the active, validated guest session.
@@ -31,60 +83,65 @@ impl TypedApi {
         publish(&self.inner.events, stats);
     }
 
-    /// Refresh cacheable overview sections while the engine stays ready.
+    /// Subscribe only while the engine is active. A stop cancels a slow sweep.
     pub(crate) fn spawn_inventory_refresh(&self) {
+        let Some(supervisor) = &self.supervisor else {
+            return;
+        };
+        let mut snapshots = supervisor.snapshots();
         let api = self.clone();
+        let mut closing = api.inner.closing.subscribe();
         tokio::spawn(async move {
-            let mut tick = interval(Duration::from_secs(5));
-            let mut closing = api.inner.closing.subscribe();
-            loop {
-                tokio::select! {
-                    changed = closing.changed() => {
-                        if changed.is_err() || *closing.borrow() {
-                            break;
+            if *closing.borrow_and_update() {
+                return;
+            }
+            tokio::select! {
+                _ = closing.changed() => {},
+                () = async {
+                    while snapshots.wait_for(ready).await.is_ok() {
+                        tokio::select! {
+                            stopped = snapshots.wait_for(|snapshot| !ready(snapshot)) => {
+                                if stopped.is_err() { return; }
+                            },
+                            () = api.refresh_running() => return,
                         }
                     }
-                    _ = tick.tick() => {}
-                }
-                if *closing.borrow() {
-                    break;
-                }
-                if !matches!(
-                    api.inner.events.engine_status().state(),
-                    marsa_proto::host::v1::EngineState::Ready
-                        | marsa_proto::host::v1::EngineState::Idle
-                ) {
-                    continue;
-                }
-                for section in InventoryCache::cacheable_sections() {
-                    if *section == DockerOverviewSection::Disk
-                        && let Ok(Some(cached)) = api.inner.inventory.get(*section)
-                    {
-                        let age = inventory_cache::now_millis()
-                            .saturating_sub(cached.observed_at_unix_millis);
-                        if age < 60_000 {
-                            continue;
-                        }
-                    }
-                    if let Err(error) = api.refresh_overview_section(*section).await {
-                        tracing::debug!(?section, %error, "inventory cache refresh skipped");
-                    }
-                    if *closing.borrow() {
-                        return;
-                    }
-                }
+                } => {}
             }
         });
     }
 
+    async fn refresh_running(&self) {
+        let mut changes = self.inner.events.inventory_changes();
+        let mut first = true;
+        let mut version_loaded = false;
+        loop {
+            if !wait_for_refresh(&mut changes, first).await {
+                return;
+            }
+            first = false;
+            for section in background_sections(version_loaded) {
+                let Ok(_permit) = self.inner.overview_reads.budget(section).try_acquire() else {
+                    continue;
+                };
+                match self.refresh_overview_section(section).await {
+                    Ok(()) => version_loaded |= section == DockerOverviewSection::Version,
+                    Err(error) => {
+                        tracing::debug!(?section, %error, "inventory cache refresh skipped")
+                    }
+                }
+            }
+        }
+    }
+
     async fn refresh_overview_section(&self, section: DockerOverviewSection) -> Result<(), Status> {
-        let request = DockerOverviewRequest {
+        let path = overview_path(DockerOverviewRequest {
             section: section.into(),
-            container_id: String::new(),
-            prefer_cache: false,
-            activity_hours: None,
-        };
-        let _ = self.fetch_overview(request, false).await?;
+            ..Default::default()
+        })
+        .map_err(Status::invalid_argument)?;
+        let _access = self.inner.factory_reset.read()?;
+        self.read_live(section, &path).await?;
         Ok(())
     }
 
@@ -93,6 +150,7 @@ impl TypedApi {
         request: DockerOverviewRequest,
         prefer_cache: bool,
     ) -> Result<DockerOverviewResponse, Status> {
+        let _access = self.inner.factory_reset.read()?;
         let section = request.section();
         let path = overview_path(request).map_err(Status::invalid_argument)?;
         if prefer_cache
@@ -100,11 +158,33 @@ impl TypedApi {
             && let Ok(Some(cached)) = self.inner.inventory.get(section)
         {
             return Ok(DockerOverviewResponse {
-                json: cached.json,
+                json: cached.json.clone(),
                 observed_at_unix_millis: cached.observed_at_unix_millis,
             });
         }
 
+        // Overview follows its disk snapshot probe with a live request. Never
+        // run a potentially 40-second scan inside the two-second cache probe.
+        if prefer_cache && section == DockerOverviewSection::Disk {
+            return Err(Status::not_found("no cached Docker disk usage"));
+        }
+        let budget = self.inner.overview_reads.budget(section);
+        let _permit = timeout(Duration::from_secs(1), budget.acquire())
+            .await
+            .map_err(|_| Status::resource_exhausted("Docker overview is busy"))?
+            .map_err(|_| Status::unavailable("Docker overview closed"))?;
+        let (json, observed_at_unix_millis) = self.read_live(section, &path).await?;
+        Ok(DockerOverviewResponse {
+            json: json.to_vec(),
+            observed_at_unix_millis,
+        })
+    }
+
+    async fn read_live(
+        &self,
+        section: DockerOverviewSection,
+        path: &str,
+    ) -> Result<(hyper::body::Bytes, i64), Status> {
         let deadline = match section {
             DockerOverviewSection::Disk => Duration::from_secs(40),
             _ => Duration::from_secs(10),
@@ -120,7 +200,7 @@ impl TypedApi {
         let supervisor = self.supervisor.as_ref().ok_or_else(not_running)?;
         let json = timeout(deadline, async {
             let stream = supervisor.connect_running_docker().await?;
-            docker_http::get(stream, &path, maximum).await
+            docker_http::get(stream, path, maximum).await
         })
         .await
         .map_err(|_| Status::deadline_exceeded("Docker overview timed out"))?
@@ -130,18 +210,15 @@ impl TypedApi {
         })?;
         let observed_at_unix_millis = inventory_cache::now_millis();
         if InventoryCache::is_cacheable(section)
-            && json.len() <= inventory_cache::CACHE_SECTION_LIMIT
             && let Err(error) = self
                 .inner
                 .inventory
-                .put(section, &json, observed_at_unix_millis)
+                .record(section, json.clone(), observed_at_unix_millis)
+                .await
         {
             tracing::warn!(%error, ?section, "failed to store overview section");
         }
-        Ok(DockerOverviewResponse {
-            json: json.to_vec(),
-            observed_at_unix_millis,
-        })
+        Ok((json, observed_at_unix_millis))
     }
 }
 
@@ -272,6 +349,73 @@ fn overview_path(request: DockerOverviewRequest) -> Result<String, &'static str>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn quiet_refresh_and_event_bursts_are_bounded() {
+        let (tx, mut rx) = watch::channel(());
+        let start = tokio::time::Instant::now();
+        assert!(wait_for_refresh(&mut rx, true).await);
+        assert_eq!(start.elapsed(), MIN_REFRESH);
+        for _ in 0..1000 {
+            tx.send_replace(());
+        }
+        assert!(wait_for_refresh(&mut rx, false).await);
+        assert_eq!(start.elapsed(), MIN_REFRESH * 2);
+        assert!(wait_for_refresh(&mut rx, false).await);
+        assert_eq!(start.elapsed(), MIN_REFRESH * 2 + RECONCILE);
+        drop(tx);
+        assert!(!wait_for_refresh(&mut rx, false).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn quiet_five_minutes_exclude_disk_and_repeat_only_collections() {
+        use DockerOverviewSection::*;
+        let (_tx, mut rx) = watch::channel(());
+        let start = tokio::time::Instant::now();
+        let mut requests = Vec::new();
+        for round in 0..=5 {
+            assert!(wait_for_refresh(&mut rx, round == 0).await);
+            if start.elapsed() >= Duration::from_secs(300) {
+                break;
+            }
+            requests.extend(background_sections(round != 0));
+        }
+        assert_eq!(requests.len(), 21);
+        assert!(!requests.contains(&Disk));
+        assert_eq!(requests.iter().filter(|s| **s == Version).count(), 1);
+    }
+
+    #[tokio::test]
+    async fn cold_disk_probe_does_not_attempt_a_live_scan() {
+        let home = tempfile::tempdir().unwrap();
+        let paths = marsa_core::paths::MarsaPaths::from_root(home.path()).unwrap();
+        let api =
+            TypedApi::new(paths, nix::unistd::geteuid().as_raw(), Default::default()).unwrap();
+        let request = DockerOverviewRequest {
+            section: DockerOverviewSection::Disk.into(),
+            prefer_cache: true,
+            ..Default::default()
+        };
+        let error = api.fetch_overview(request.clone(), true).await.unwrap_err();
+        assert_eq!(error.code(), tonic::Code::NotFound);
+        let error = api.fetch_overview(request, false).await.unwrap_err();
+        assert_eq!(error.code(), tonic::Code::FailedPrecondition);
+    }
+
+    #[test]
+    fn independent_read_budgets_limit_sampling_and_duplicate_scans() {
+        use DockerOverviewSection::*;
+        let reads = OverviewReads::new();
+        let disk = reads.budget(Disk).try_acquire().unwrap();
+        assert!(reads.budget(Disk).try_acquire().is_err());
+        let samples: Vec<_> = (0..16)
+            .map(|_| reads.budget(ContainerStats).try_acquire().unwrap())
+            .collect();
+        assert!(reads.budget(Activity).try_acquire().is_err());
+        assert!(reads.budget(Containers).try_acquire().is_ok());
+        drop((disk, samples));
+        assert!(reads.budget(Disk).try_acquire().is_ok());
+    }
 
     #[test]
     fn overview_routes_accept_only_fixed_queries_and_full_container_ids() {

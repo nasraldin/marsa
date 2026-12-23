@@ -1,6 +1,6 @@
 # 09 CLI and Docker compatibility
 
-Two command-line surfaces exist. The upstream `docker` CLI does all container work, unchanged. The `marsa` CLI manages Marsa itself.
+Two command-line surfaces exist. The bundled `docker` command selects the local platform when needed and delegates to the unmodified upstream CLI. Compose and Buildx run on the host. The `marsa` CLI manages Marsa itself.
 
 ## Compatibility goal
 
@@ -131,7 +131,7 @@ For a local directory build on the Marsa engine, the bundled command checks the 
 
 ## Compatibility checklist
 
-Each line is an automated test in the conformance suite ([13](13-testing-and-benchmarks.md)).
+These are qualification targets. Check current evidence before claiming coverage in the conformance suite ([13](13-testing-and-benchmarks.md)).
 
 | Area | Must work |
 |---|---|

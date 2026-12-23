@@ -1,6 +1,6 @@
 # M11 Performance
 
-**Outcome:** reproducible benchmarks, a working `krun` backend, and an evidence-based choice of the default backend.
+**Outcome:** reproducible benchmarks and an evidence-based backend choice. The `krun` implementation remains blocked pending share isolation.
 
 Design: [13 Benchmarks](../13-testing-and-benchmarks.md#benchmarks), [04 Choosing the default](../04-virtualization-macos.md#choosing-the-default-the-benchmark-gate), D-008.
 
@@ -73,3 +73,12 @@ Design: [13 Benchmarks](../13-testing-and-benchmarks.md#benchmarks), [04 Choosin
 - **Deliver:** fixes, updated benchmark results.
 - **Accept when:**
   - Every success measure is met, or has a written, owner-accepted exception.
+
+### M11-07 Measure full runtime lifecycle and inventory overhead
+
+- **Status:** todo
+- **Depends on:** M11-01, M4-29
+- **Docs:** [Qualification guide](../reference/runtime-qualification.md#resource-accounting), [Soak test](../13-testing-and-benchmarks.md#soak-test)
+- **Do:** Exercise GUI remap and process recreation separately from daemon restart, sleep, cold activation and warm workload launch. Compare stable and changing inventory with the same dataset. Include a large collection above the checkpoint limit.
+- **Deliver:** Per-process traces, cache write counts, responsiveness percentiles and evidence of workload continuity on the signed Apple silicon runner.
+- **Accept when:** Report failures and p50/p95 by phase with host and guest settings, show no passive VM starts, and reconcile memory, subscriptions and descriptors after the 72-hour soak. Keep unqualified hosts out of comparisons.

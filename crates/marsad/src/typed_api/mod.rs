@@ -117,7 +117,8 @@ struct Shared {
     docker_keychain_requests: requests::Cache<(), bool>,
     edit: tokio::sync::Mutex<()>,
     closing: watch::Sender<bool>,
-    inventory: inventory_cache::InventoryCache,
+    overview_reads: stats::OverviewReads,
+    inventory: Arc<inventory_cache::InventoryCache>,
 }
 
 impl TypedApi {
@@ -136,7 +137,8 @@ impl TypedApi {
             inner: Arc::new(Shared {
                 agents: agents::State::new(paths.clone(), uid),
                 grants: GrantStore::new(paths.clone(), uid),
-                inventory,
+                overview_reads: stats::OverviewReads::new(),
+                inventory: Arc::new(inventory),
                 paths,
                 uid,
                 ports: forwarding::Ports::new(settings.network.allow_lan),

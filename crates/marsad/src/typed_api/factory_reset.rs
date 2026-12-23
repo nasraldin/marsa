@@ -211,6 +211,13 @@ impl TypedApi {
             None
         };
 
+        // The cache is disposable. Clear it before committing the new disk so
+        // recovery cannot expose a snapshot belonging to the previous engine.
+        self.inner
+            .inventory
+            .clear()
+            .await
+            .map_err(|_| Status::aborted("could not clear Docker inventory"))?;
         let inner = self.inner.clone();
         let defaults = settings.clone();
         let encoded = document.clone();
@@ -302,6 +309,12 @@ mod tests {
         }
         let api =
             TypedApi::new(paths, nix::unistd::geteuid().as_raw(), Settings::default()).unwrap();
+        let section = marsa_proto::host::v1::DockerOverviewSection::Containers;
+        api.inner
+            .inventory
+            .record(section, "[]".into(), 42)
+            .await
+            .unwrap();
         let approved = tempfile::tempdir_in("/tmp").unwrap();
         api.inner
             .events
@@ -323,6 +336,8 @@ mod tests {
             .unwrap();
         assert!(matches!(response.result, Some(ResetResult::Completed(_))));
         assert!(api.inner.events.boot_configuration().1.is_empty());
+        assert!(api.inner.inventory.get(section).unwrap().is_none());
+        assert!(!api.inner.paths.docker_inventory_cache().exists());
     }
 
     #[test]

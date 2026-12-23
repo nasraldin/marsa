@@ -318,6 +318,8 @@ preserved. [Tart Guest Agent](https://github.com/openai/tart-guest-agent)
 
 ## Auto-update
 
+**Proposed runtime flow.** The protobuf definition does not by itself install an update service. Check [registered services](../crates/marsad/src/typed_api/mod.rs) and release evidence before claiming end-to-end updates.
+
 ```mermaid
 sequenceDiagram
     autonumber

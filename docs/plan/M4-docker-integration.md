@@ -406,7 +406,7 @@ MACOSX_DEPLOYMENT_TARGET=27.0 cargo test --locked -p marsad --test packaged_runt
 - **Status:** done
 - **Depends on:** M3-08
 - **Docs:** [03 Responsibilities](../03-host-daemon.md#responsibilities), [08 Data flow](../08-gui.md#data-flow), [D-034](../15-decisions.md#d-034-cache-docker-inventory-in-the-daemon)
-- **Do:** Persist last-known Docker overview sections (containers, images, volumes, networks, version, disk) under the daemon state directory. Refresh them in the background while the VM is ready. Extend `Stats.DockerOverview` with `prefer_cache` and `observed_at_unix_millis` (host API minor 14). Live section reads update the cache; container stats stay live-only. Use an owner-only JSON file until SQLite fits the dependency graph (D-034).
+- **Do:** Persist last-known Docker overview sections (containers, images, volumes, networks, version, disk) under the daemon state directory. Refresh collections while the VM is ready. M4-29 makes disk scans demand-driven and limits successful background version reads to one per running session. Extend `Stats.DockerOverview` with `prefer_cache` and `observed_at_unix_millis` (host API minor 14). Live section reads update the cache; container stats stay live-only. Use an owner-only JSON file until SQLite fits the dependency graph (D-034).
 - **Deliver:** `marsad` inventory cache module, proto and PROTOCOL notes, client support for cached reads, unit tests with a disposable state directory.
 - **Accept when:**
   - A second `prefer_cache` read returns the stored JSON and timestamp without contacting Docker when the cache is warm.
@@ -441,9 +441,10 @@ MACOSX_DEPLOYMENT_TARGET=27.0 cargo test --locked -p marsad --test packaged_runt
 
 ### M4-29 Audit the container runtime and bound inventory persistence
 
-- **Status:** in progress
+- **Status:** done
 - **Depends on:** M4-26
 - **Docs:** [Overview](../02-architecture-overview.md), [Daemon](../03-host-daemon.md), [Ports](../14-future-platforms.md)
 - **Do:** Trace a Desktop-free Docker request, reconcile the platform boundaries and eliminate redundant inventory writes in the running daemon.
 - **Deliver:** Runtime diagrams, host qualification checks and daemon regression tests.
-- **Accept when:** Document shipped versus proposed paths, activation and recovery, and a repeatable verification procedure. Unchanged reads advance in-memory observation time without replacing the file. Changed sections survive reopen. Failed writes can retry. Slow refreshes do not queue catch-up polls.
+- **Accept when:** Document shipped versus proposed paths, activation and recovery, and a repeatable verification procedure. Unchanged reads advance in-memory observation time without replacing the file. Changed sections survive reopen. Failed writes can retry. Slow refreshes do not queue catch-up polls. Bound background engine calls, startup cache reads and concurrent observation work. Keep the future VM manager separate from container ownership.
+- **Evidence:** The Linux run passed 72 typed API tests (two ignored) and 43 supervisor tests. Paused time covers a quiet five-minute window and a burst of 1,000 changes. Oversized restores and factory reset failed before the fixes and passed afterwards. Recheck socket integration on normal CI because this sandbox denies Unix sockets. This audit does not close M4-14 or qualify a host port.

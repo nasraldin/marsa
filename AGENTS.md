@@ -51,8 +51,9 @@ Fast-moving dependencies that always need checking: GPUI, gpui-component, libkru
 
 ## Hard rules
 
+- **Container management comes first.** Follow [D-042](docs/15-decisions.md#d-042-finish-container-management-before-independent-vm-hosting). Keep independent VM hosting deferred. Scope reset, idle stop and cleanup to the managed engine. Never add a machine discovery loop to the container path.
 - **Do not modify the Docker engine.** Marsa ships upstream binaries unchanged.
-- **Do not add a `LICENSE` file or licence headers** until open question Q-01 is answered.
+- **Keep the MIT licence** resolved by Q-01 and D-022. Preserve upstream notices.
 - **Never commit secrets,** signing identities, tokens or private keys. Never print them in logs.
 - **No `left` or `right` in GUI layout code.** Use the `start` and `end` API from `marsa-ui`.
 - **Every user-facing string exists in both `en-US` and `ar`.** The build must fail otherwise.
@@ -73,7 +74,7 @@ Fast-moving dependencies that always need checking: GPUI, gpui-component, libkru
 - Async code uses Tokio. Do not block the runtime; use `spawn_blocking` for blocking work.
 - Everything received from the guest, from Docker clients and from the network is untrusted input: validate sizes and shapes.
 - Public items have doc comments. Module-level docs explain the why.
-- Platform-specific code lives behind traits in a `platform` module so Windows and Linux can be added later.
+- Platform-specific code lives behind traits in a `platform` module. Read [the host matrix](docs/14-future-platforms.md) before touching runtime ownership. Keep passive queries from activating a stopped engine. Never stop or reconfigure a discovered engine as part of Marsa runtime cleanup. Report the host, backend and tests actually exercised using [the runtime checks](docs/reference/runtime-qualification.md).
 - Dependency direction must match the crate graph in `docs/02-architecture-overview.md`. The GUI, CLI and MCP server depend only on `marsa-client` (and `marsa-ui` for the GUI).
 
 ## Tests

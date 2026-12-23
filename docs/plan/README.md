@@ -17,7 +17,7 @@ This plan turns the design in [`docs/`](../README.md) into ordered, checkable ta
 | M8 | [MCP server](M8-mcp.md) | Agents can operate containers under permission tiers | 11 |
 | M9 | [Hardening](M9-hardening.md) | Security, reliability and recovery proven by tests | 19 |
 | M10 | [Release](M10-release.md) | Signed, notarized, auto-updating distribution | 15 |
-| M11 | [Performance](M11-performance.md) | Benchmarks, the `krun` backend and the default-backend decision | 6 |
+| M11 | [Performance](M11-performance.md) | Runtime benchmarks and a backend decision subject to isolation | 7 |
 
 The [Apple silicon acceptance report](../spikes/apple-silicon-reverification.md#local-acceptance-audit-after-the-packaged-conformance-run) records local verification and outstanding gates across all milestones.
 

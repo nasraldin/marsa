@@ -19,6 +19,10 @@ Marsa Coral is the default for buttons, links and selections. To change it, open
 
 ## Use Docker
 
+Docker Desktop is not required. **Machine** controls one Linux VM shared by Marsa’s local containers. Closing the window leaves running workloads available. Engine stop affects all workloads in that VM. Stopping or restarting preserves the data disk. A factory reset deletes workload data. Other Docker contexts have separate storage and lifecycles.
+
+[Verify the bundled client, engine and plugins](../reference/runtime-qualification.md#packaged-apple-silicon-smoke-check).
+
 Under **Settings → Docker**, register the `marsa` context. This adds a Docker context to your user configuration and preserves your current selection. Use the context explicitly when working with more than one engine.
 
 ```sh

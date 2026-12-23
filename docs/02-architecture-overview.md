@@ -1,6 +1,21 @@
 # 02 Architecture overview
 
-This page shows the whole system. Each box has its own design doc.
+This is the Apple silicon runtime. [Host matrix](14-future-platforms.md) separates the Windows and Linux designs from shipping code. [Runtime checks](reference/runtime-qualification.md) link the implementation and verification steps.
+
+## Container and machine ownership
+
+[Decision D-042](15-decisions.md#d-042-finish-container-management-before-independent-vm-hosting) keeps the product focused on containers. Desktop, CLI and MCP issue engine operations through the client. Only the daemon coordinates the local container environment. A native Linux backend can supply the same Docker operations without implementing a fake virtual machine.
+
+| Resource | Current owner | Boundary for later work |
+|---|---|---|
+| Managed containers, Compose projects and volumes | Docker Engine inside the managed guest | Resolve by endpoint and resource ID. Revalidate destructive operations against live state |
+| Shared Linux guest | Local engine supervisor | Only its attached clients and workloads participate in idle stop. Never infer ownership from a display name |
+| External Docker endpoint | Its administrator | Never include its storage, services or VM in local shutdown, recovery or reset |
+| Independent user VM | Deferred | Separate service API, machine ID, image directory, grants and lifecycle. No shared reset transaction or container idle timer |
+
+**Future design.** Share backend capabilities, scheduling and host resource accounting where useful. Keep the VM catalog out of Docker inventory. A user VM running Docker may later be selected through an explicit context. Disconnecting that context must leave the VM running. Test with two identically named workloads on different endpoints and a user VM that remains active through container shutdown. There is no independent VM service in this release.
+
+**Before revisiting hosting**, qualify container and Compose lifecycles, builds, logs and exec, networking, mounts, restart recovery, and the [long-running workload](reference/runtime-qualification.md#resource-accounting) on supported hosts. Record outstanding issues per backend.
 
 ## 1. System context
 
@@ -34,7 +49,7 @@ flowchart LR
     mcp --> d
     d --> vm
     vm -->|pull and push| reg
-    d -->|signed updates| upd
+    d -.->|planned signed updates| upd
 ```
 
 ## 2. Layered architecture
@@ -45,16 +60,16 @@ This is the diagram from the planning whiteboard, narrowed to the macOS release.
 flowchart TB
     subgraph clients["Clients"]
         gui["Marsa GUI (optional)<br/>GPUI + gpui-component, all Rust"]
-        dcli["docker CLI + Compose + Buildx<br/>upstream, unchanged"]
-        agents["AI coding agents<br/>through MCP"]
+        dcli["Marsa wrapper + upstream CLI<br/>Compose and Buildx plugins"]
+        agents["Separate MCP process<br/>stdio from agent"]
         mcli["marsa CLI"]
     end
 
-    daemon["Host daemon marsad: Rust, headless, tray icon<br/>Docker socket proxy · typed local API · MCP server<br/>one codebase, one VM backend per OS"]
+    daemon["Host daemon marsad: Rust, headless, tray icon<br/>Docker proxy · owner API · restricted AgentOps"]
 
     subgraph native["Native virtualization (macOS, Apple silicon)"]
         vz["Virtualization.framework<br/>virtiofs · vsock · NAT<br/>default backend"]
-        krun["libkrun on Hypervisor.framework<br/>second backend, benchmarked"]
+        krun["libkrun on Hypervisor.framework<br/>blocked experiment"]
     end
 
     subgraph guest["Linux guest (arm64)"]
@@ -102,14 +117,17 @@ flowchart LR
         ctr["containers"]
     end
 
+    mcp["marsa-mcp"] -->|delegated RPC| restricted[("~/.marsa/run/agent.sock")]
+    restricted --- d
     gui -->|typed API| api
     cli -->|typed API| api
     api --- d
-    gui -->|Docker Engine API| sock
+    gui -->|Docker via marsa-client| sock
     dcli -->|Docker Engine API| sock
     sock --- d
-    d ==>|vsock: control| agent
-    d ==>|vsock: Docker API stream| dockerd
+    d ==>|vsock 5000 control| agent
+    d ==>|vsock 5001| agent
+    agent -->|guest Unix socket| dockerd
     d -.->|virtiofs: shared folders| ctr
     fwd -->|TCP and UDP| ctr
     dockerd --> ctr
@@ -136,27 +154,38 @@ sequenceDiagram
     participant E as dockerd
     participant C as container
 
-    U->>D: POST /containers/create (Docker socket)
-    D->>D: Check ~/app is in the shared-folder allowlist
-    alt VM stopped
-        D->>D: Start VM, wait for agent ready
+    U->>D: Connect to private Docker socket
+    D->>D: Check peer and acquire activity lease
+    opt Engine stopped
+        D->>A: Boot once and negotiate control
+        D->>E: Check /_ping via guest bridge
     end
-    D->>E: Forward request over vsock
-    E->>C: Create and start container
-    E-->>D: 201 Created
-    D-->>U: 201 Created
-    E->>A: Container started, port 80 published as 8080
-    A->>D: Port event (8080 tcp)
-    D->>D: Listen on 127.0.0.1:8080, forward to guest
-    Note over U,C: Browser on the Mac opens localhost:8080
+    U->>D: Create with resolved bind and port configuration
+    D->>E: Relay over the guest bridge
+    E->>A: Authorize explicit bind sources
+    A->>D: Check mounted shares and policy
+    D-->>A: Allow or deny
+    A-->>E: Authorization result
+    alt Allowed and image available
+        E-->>U: 201 Created with ID via proxy
+        U->>D: POST /containers/{id}/start
+        D->>E: Relay start
+        E->>C: Start workload
+        E-->>U: 204 via proxy on successful start
+        A-->>D: Report published ports asynchronously
+    else Denied
+        E-->>U: Engine error via proxy
+    end
 ```
+
+This example assumes a pre-pulled image and a mounted, approved directory. The CLI can also negotiate the API, pull an image and attach. A successful create does not start a container. A start response alone does not prove host port reachability. Test the listener separately. [Engine API](https://docs.docker.com/reference/api/engine/version/v1.57/) · [Bind policy](07-file-sharing-and-storage.md) · [Networking](06-networking.md).
 
 ## 5. Component map
 
 | Component | Language | Runs on | Doc |
 |---|---|---|---|
 | `marsad` | Rust | Host | [03](03-host-daemon.md) |
-| VM backends (`vz`, `krun`) | Rust, with a thin Apple bridge | Host | [04](04-virtualization-macos.md) |
+| VM backends (`vz`, experimental `krun`) | Rust, with a thin Apple bridge | Host | [04](04-virtualization-macos.md) |
 | Guest image (kernel, rootfs) | Build scripts | Guest | [05](05-guest-image.md) |
 | `marsa-init`, `marsa-agent` | Rust | Guest | [05](05-guest-image.md) |
 | Networking and port forwarder | Rust | Host and guest | [06](06-networking.md) |
@@ -168,7 +197,7 @@ sequenceDiagram
 
 ## 6. Repository layout
 
-**Proposed.** A single Cargo workspace.
+One Cargo workspace. The tree below groups responsibilities. See [Cargo.toml](../Cargo.toml) for actual members.
 
 ```text
 marsa/
@@ -180,7 +209,7 @@ marsa/
 │   ├── marsa-proto/            # protobuf: host API and guest control protocol
 │   ├── marsa-vm/               # Hypervisor trait and VM model
 │   ├── marsa-vm-vz/            # Virtualization.framework backend
-│   ├── marsa-vm-krun/          # libkrun backend
+│   ├── marsa-vm-krun/          # reserved for blocked libkrun work
 │   ├── marsa-net/              # port forwarder, DNS, network modes
 │   ├── marsa-share/            # shared-folder allowlist, virtiofs mapping
 │   ├── marsa-dockerproxy/      # Docker socket proxy and policy hooks
@@ -271,10 +300,10 @@ Rules the dependency graph enforces:
 | Host language | Rust | Decided |
 | Engine | Upstream Docker engine, unmodified | Decided |
 | GUI framework | GPUI with gpui-component | Decided in [D-023](15-decisions.md#d-023-choose-gpui-for-the-desktop) |
-| Hypervisor (macOS) | Virtualization.framework by default; libkrun benchmarked | Decided |
+| Hypervisor (macOS) | Virtualization.framework (libkrun blocked by isolation gate) | Decided |
 | Guest base | Alpine Linux | Decided |
-| Host API | gRPC over a Unix socket (tonic, prost) | Proposed |
-| Guest control protocol | Protobuf messages over vsock | Proposed |
-| Async runtime | Tokio | Proposed |
-| Docker API client | bollard | Proposed |
-| Translations | Fluent, for Arabic plural rules | Proposed; verify against gpui-component's i18n |
+| Host API | gRPC over Unix sockets (tonic, prost) | Implemented |
+| Guest control protocol | Protobuf messages over vsock | Implemented |
+| Async runtime | Tokio | Implemented |
+| Docker overview | Bounded HTTP over the running guest bridge | [Implementation](../crates/marsad/src/guest_control/docker_http.rs) |
+| Translations | Fluent, for Arabic plural rules | See [verified findings](16-risks-and-open-questions.md#verified-findings) |
