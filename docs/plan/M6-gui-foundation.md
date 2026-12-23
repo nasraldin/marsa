@@ -335,7 +335,7 @@ context. CLI link management and four-variant acceptance remain open.
 
 ### M6-15 Upgrade the native GPUI and Component releases together
 
-- **Status:** todo
+- **Status:** in progress
 - **Depends on:** M0-11, M6-01, M6-04
 - **Docs:** [Framework version policy](../08-gui.md#framework-version-policy), [Upgrade procedure](../reference/gpui-upgrade.md)
 - **Do:** Refresh the paired engine and component pins, port the window lifecycle and native rendering tests, and retire patches superseded by upstream. Update the isolated framework probe.
