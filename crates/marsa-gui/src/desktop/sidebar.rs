@@ -1,7 +1,6 @@
 //! Mirrored workspace sidebar and live engine indicator.
 
 use crate::screens::workspace::{self, PREVIEW, controls};
-use marsa_client::api::EngineState;
 use marsa_ui::{
     ColorToken, brand_mark_for_source,
     direction::{LogicalStyle as _, POPOVER_BOTTOM_START},
@@ -9,7 +8,7 @@ use marsa_ui::{
     gpui::{
         Animation, AnimationExt, AnyElement, Context, Div, FontWeight, InteractiveElement,
         IntoElement, ParentElement, SpringAnimation, SpringConfig, Styled, StyledImage, Window,
-        bounce, div, ease_in_out, img, prelude::FluentBuilder, px, svg,
+        div, img, prelude::FluentBuilder, px, svg,
     },
     gpui_component::{
         Disableable as _, Icon, IconName, Selectable,
@@ -19,6 +18,7 @@ use marsa_ui::{
     is_brand_mark,
 };
 use marsa_ui::{gui_keys as gui, tokens::typography::ui_size};
+use std::time::{Duration, Instant};
 
 use crate::screens::{
     common::{align, color, row},
@@ -46,7 +46,7 @@ fn width_transition(id: &'static str, node: Div, width: f32) -> AnyElement {
 }
 
 pub(super) fn render(
-    desktop: &Desktop,
+    desktop: &mut Desktop,
     window: &marsa_ui::gpui::Window,
     cx: &mut Context<Desktop>,
 ) -> (Option<Div>, Option<AnyElement>) {
@@ -55,14 +55,9 @@ pub(super) fn render(
     let edge = PREVIEW && style.full_bleed;
     let horizontal_nav = PREVIEW && style.horizontal;
     // On shorter titlebars reserve room for native controls before hiding labels.
-    let tight = horizontal_nav && window.viewport_size().width < px(1440.);
+    let tight = horizontal_nav && window.viewport_size().width < px(1512.);
     let palette = desktop.palette;
-    let constrained = PREVIEW
-        && style.icons_only(
-            f32::from(window.viewport_size().width),
-            desktop.display.ui_font_size != marsa_ui::preferences::UiFontSize::Default,
-            Route::WORKSPACE.len() + Route::SYSTEM.len(),
-        );
+    let constrained = desktop.navigation_constrained(window);
     let minimal = constrained || desktop.collapsed;
     let foreground_ink = color(palette, ColorToken::TextPrimary);
     let soft_hover = color(palette, ColorToken::WorkspaceRail);
@@ -106,16 +101,25 @@ pub(super) fn render(
             b.child(marsa_ui::direction::sidebar_toggle(desktop.collapsed))
         })
         .when(PREVIEW, |b| {
+            let button = b.custom(toolbar).disabled(constrained).flex_shrink_0();
+            if horizontal_nav {
+                return button.size(px(controls::ACTION)).rounded_full().child(
+                    svg()
+                        .path(if minimal {
+                            "icons/panel-top-open.svg"
+                        } else {
+                            "icons/panel-top-close.svg"
+                        })
+                        .size(px(22.))
+                        .text_color(foreground),
+                );
+            }
             let angle = if minimal == (locale == marsa_ui::Locale::Arabic) {
                 std::f32::consts::FRAC_PI_2
             } else {
                 -std::f32::consts::FRAC_PI_2
             };
-            let ink = if constrained {
-                foreground
-            } else {
-                foreground_ink
-            };
+            let ink = foreground;
             let panel = row(locale)
                 .w(px(24.))
                 .h(px(19.))
@@ -137,16 +141,26 @@ pub(super) fn render(
                         .size(px(14.))
                         .text_color(ink),
                 );
-            b.custom(toolbar)
-                .size(px(controls::ACTION))
-                .rounded_full()
-                .disabled(constrained)
-                .child(panel)
+            if minimal {
+                button
+                    .size(px(controls::ACTION))
+                    .rounded_full()
+                    .child(panel)
+            } else {
+                controls::action(button).w_full().px_2().child(
+                    row(locale)
+                        .w_full()
+                        .gap_2()
+                        .text_color(ink)
+                        .child(panel.flex_shrink_0())
+                        .child(collapse_label),
+                )
+            }
         })
         .accessibility_label(collapse_label)
         .tooltip(collapse_label)
-        .on_click(cx.listener(|desktop, _, _, cx| {
-            desktop.toggle_navigation(cx);
+        .on_click(cx.listener(|desktop, _, window, cx| {
+            desktop.toggle_navigation(window, cx);
         }));
     let collapsed = minimal;
     let nav_icon = px(if !PREVIEW {
@@ -220,7 +234,7 @@ pub(super) fn render(
                 let item = if collapsed {
                     item.size(nav_icon)
                 } else if horizontal_nav {
-                    item.h(nav_icon).px(px(if tight { 5. } else { 8. }))
+                    item.h(nav_icon).px(px(if tight { 3. } else { 8. }))
                 } else {
                     item.w_full().h(nav_icon).px_2()
                 };
@@ -254,14 +268,15 @@ pub(super) fn render(
             navigation = navigation.child(group);
         }
     }
-    let picker = context_card(desktop, palette, collapsed, window, cx);
+    let picker = context_card(
+        desktop,
+        palette,
+        collapsed || horizontal_nav,
+        horizontal_nav,
+        cx,
+    );
     if PREVIEW {
-        // Keep the full wordmark when space allows, in either reading direction.
-        let picker = row(locale).flex_shrink_0().child(
-            div()
-                .w(px(if collapsed { 66. } else { 164. }))
-                .child(picker),
-        );
+        let brand = workspace_brand(desktop, collapsed, window, cx);
         let command = gui::GUI_DESKTOP_SEARCH_COMMANDS.text(locale);
         let search = controls::action(Button::new("workspace-commands").custom(quiet))
             .w(px(320.))
@@ -332,7 +347,6 @@ pub(super) fn render(
             .child(width_transition("page-start", div(), spacer))
             .child(search)
             .child(div().flex_1())
-            .child(collapse)
             .child(choose)
             .child(edit);
         let top = div()
@@ -350,9 +364,9 @@ pub(super) fn render(
                 .padding_end(px(if rtl { 86. } else { 8. }), cx)
                 .gap_2()
                 .child(width_transition(
-                    "engine-width",
-                    row(locale).overflow_hidden().child(picker),
-                    if collapsed { 66. } else { 164. },
+                    "brand-width",
+                    row(locale).overflow_hidden().child(brand),
+                    if collapsed { 44. } else { LOGO_WIDTH },
                 ))
                 .child(
                     div()
@@ -364,7 +378,9 @@ pub(super) fn render(
                             horizontal,
                             ("tide-labels", usize::from(collapsed)),
                         )),
-                );
+                )
+                .child(div().flex_shrink_0().w(px(controls::ACTION)).child(picker))
+                .child(collapse);
             return (Some(top.child(destinations).child(actions)), None);
         }
         let top = top.child(actions);
@@ -386,8 +402,34 @@ pub(super) fn render(
             .pt_3()
             .pb_4()
             .gap_4()
-            .child(picker)
-            .child(navigation.overflow_y_scrollbar());
+            .child(
+                row(locale)
+                    .flex_shrink_0()
+                    .h(px(52.))
+                    .when(collapsed, |r| r.justify_center())
+                    .child(brand),
+            )
+            .child(navigation.overflow_y_scrollbar())
+            // Keep both controls outside the scrolling list. The same point
+            // on the toggle works before and after a change in rail width.
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_shrink_0()
+                    .gap_1()
+                    .when(collapsed, |footer| footer.items_center())
+                    .child(
+                        div()
+                            .w(px(if collapsed {
+                                controls::ACTION
+                            } else {
+                                width - 32.
+                            }))
+                            .child(picker),
+                    )
+                    .child(collapse),
+            );
         let rail = row(locale).h_full().overflow_hidden().child(rail);
         return (Some(top), Some(width_transition("rail-width", rail, width)));
     }
@@ -449,9 +491,9 @@ fn context_card(
     desktop: &Desktop,
     palette: marsa_ui::Palette,
     short: bool,
-    window: &Window,
+    horizontal: bool,
     cx: &mut Context<Desktop>,
-) -> impl IntoElement {
+) -> impl IntoElement + use<> {
     let locale = desktop.locale;
     let engine = desktop.context_engine(cx);
     let current = desktop.environment.read(cx).clone();
@@ -483,19 +525,19 @@ fn context_card(
             context_icon(system, workspace)
         })
     };
-    let choices = std::iter::once((
-        Environment::Marsa,
-        system.environment_presentation(None).0,
-        marsa_ui::MARSA_MARK,
-    ))
-    .chain(desktop.external_inventory.iter().map(|workspace| {
-        (
-            Environment::from(workspace.as_ref()),
-            system.environment_presentation(Some(workspace)).0,
-            context_icon(system, workspace),
-        )
-    }))
-    .collect::<Vec<_>>();
+    let mut local_name = system.environment_presentation(None).0;
+    if PREVIEW && local_name == "Marsa" {
+        local_name = gui::GUI_DESKTOP_MARSA.text(locale).into();
+    }
+    let choices = std::iter::once((Environment::Marsa, local_name, marsa_ui::MARSA_MARK))
+        .chain(desktop.external_inventory.iter().map(|workspace| {
+            (
+                Environment::from(workspace.as_ref()),
+                system.environment_presentation(Some(workspace)).0,
+                context_icon(system, workspace),
+            )
+        }))
+        .collect::<Vec<_>>();
     let desktop_entity = cx.entity().downgrade();
     let button = Button::new("sidebar-engine-state")
         .ghost()
@@ -514,34 +556,43 @@ fn context_card(
         .tooltip(description);
     let (status_text, status_surface) = status::themes(engine);
     let button = if PREVIEW {
-        let mark = engine_indicator(active_icon, engine, short, desktop, window, cx);
-        button
-            .h(px(52.))
-            .rounded(px(15.))
-            .p_0()
-            .on_hover(cx.listener(|desktop, hovered, _, cx| {
-                if desktop.engine_hovered != *hovered {
-                    desktop.engine_hovered = *hovered;
-                    cx.notify();
-                }
-            }))
+        let ink = color(palette, ColorToken::TextPrimary);
+        let builtin = current.includes_marsa();
+        let icon = if builtin {
+            status::engine_symbol(engine).unwrap_or("icons/arrow-down-up.svg")
+        } else {
+            active_icon
+        };
+        let title = if builtin && context == gui::GUI_DESKTOP_MARSA.text(locale) {
+            gui::GUI_SETTINGS_ENVIRONMENTS.text(locale).into()
+        } else {
+            context.clone()
+        };
+        let item = row(locale)
+            .w_full()
+            .gap_2()
+            .text_color(ink)
+            .when(short, |r| r.justify_center())
             .child(
                 row(locale)
-                    .gap_1()
-                    .child(mark)
-                    .children((!short && !current.includes_marsa()).then(|| {
-                        align(
-                            div().min_w_0().flex_1().truncate().text_size(ui_size(14.)),
-                            locale,
-                        )
-                        .child(context.clone())
-                    }))
-                    .child(
-                        Icon::new(IconName::ChevronDown)
-                            .size(px(14.))
-                            .text_color(color(palette, ColorToken::TextMuted)),
-                    ),
+                    .w(px(24.))
+                    .flex_shrink_0()
+                    .justify_center()
+                    .child(engine_mark(icon, 19., Some(ink))),
             )
+            .when(!short, |r| {
+                r.child(align(div().min_w_0().flex_1().truncate(), locale).child(title))
+                    .child(
+                        svg()
+                            .path("icons/chevrons-up-down.svg")
+                            .size(px(15.))
+                            .text_color(color(palette, ColorToken::TextMuted)),
+                    )
+            });
+        controls::action(button)
+            .px_2()
+            .when(short, |b| b.p_0().rounded_full())
+            .child(item)
     } else {
         let engine_icon = div()
             .size(px(40.))
@@ -591,7 +642,7 @@ fn context_card(
         }
     };
     button.dropdown_menu_with_anchor(
-        if PREVIEW {
+        if horizontal {
             marsa_ui::direction::POPOVER_TOP_START
         } else {
             POPOVER_BOTTOM_START
@@ -635,86 +686,139 @@ fn context_card(
     )
 }
 
-// The horizontal artwork is 848 × 210. Its Manta is centred 163 units
-// from the logical start. Clip the grayscale overlay to that area so the
-// wordmark stays in its authored ink or white throughout the pulse.
-fn engine_indicator(
-    path: &'static str,
-    state: Option<EngineState>,
+// A capped GPUI animation still schedules a window redraw. Only keep it
+// alive during use. Input extends the glide without restarting its phase.
+#[derive(Default)]
+pub(super) struct Glide {
+    last_activity: Option<Instant>,
+}
+
+impl Glide {
+    const COAST: Duration = Duration::from_secs(10);
+
+    pub(super) fn enabled(&self) -> bool {
+        self.last_activity.is_some()
+    }
+
+    fn amplitude(&mut self, enabled: bool, now: Instant) -> f32 {
+        if !enabled {
+            self.last_activity = None;
+            return 0.;
+        }
+        let elapsed = now.duration_since(*self.last_activity.get_or_insert(now));
+        Self::COAST.saturating_sub(elapsed).as_secs_f32().min(1.)
+    }
+
+    pub(super) fn interact(&mut self, now: Instant) -> bool {
+        let Some(last) = self.last_activity.as_mut() else {
+            return false;
+        };
+        let settled = now.duration_since(*last) >= Self::COAST;
+        *last = now;
+        settled
+    }
+}
+
+// Both supplied lockups are 848 × 210. The Manta occupies the first 326
+// units in reading order. Two clipped views of the original SVG keep the
+// lettering completely still, including when the engine is stopped.
+const LOGO_WIDTH: f32 = 136.;
+
+fn swim_offset(progress: f32) -> (f32, f32) {
+    let phase = progress * std::f32::consts::TAU;
+    // A small glide follows the downstroke. The return is slower.
+    (
+        1.2 * phase.cos(),
+        -3.5 * phase.sin() - 0.7 * (2. * phase).sin(),
+    )
+}
+
+fn workspace_brand(
+    desktop: &mut Desktop,
     short: bool,
-    desktop: &Desktop,
     window: &Window,
     cx: &Context<Desktop>,
-) -> Div {
-    let (locale, palette) = (desktop.locale, desktop.palette);
-    let symbol = status::engine_symbol(state);
-    let tint = color(palette, status::themes(state).0);
-    let local = path == marsa_ui::MARSA_MARK;
-    let (width, height, mark_width) = if short || !local {
-        (44., 44., 44.)
+) -> impl IntoElement + use<> {
+    let locale = desktop.locale;
+    let (image, width, height, mark) = if short {
+        (marsa_ui::MARSA_MARK, 44., 44., 44.)
     } else {
-        (136., 136. * 210. / 848., 136. * 326. / 848.)
+        (
+            marsa_ui::workspace_logo(locale, desktop.palette.is_dark()),
+            LOGO_WIDTH,
+            LOGO_WIDTH * 210. / 848.,
+            LOGO_WIDTH * 326. / 848.,
+        )
     };
+    let active = status::engine_symbol(desktop.engine()).is_none();
+    let swim = active
+        && !cx.reduce_motion()
+        && window.is_window_active()
+        && window.is_visible()
+        && desktop.editor.is_none()
+        && !desktop.palette_open;
+    let amplitude = desktop.glide.amplitude(swim, Instant::now());
+    let artwork = || img(image).w(px(width)).h(px(height)).flex_shrink_0();
+    let ray = row(locale)
+        .absolute()
+        .inset_start(px(0.), cx)
+        .top_0()
+        .w(px(width))
+        .h_full()
+        .justify_center()
+        .child(artwork().grayscale(!active));
     let frame = row(locale)
-        .relative()
         .w(px(width))
         .h(px(44.))
-        .flex_shrink_0();
-    let frame = if local {
-        let image = if short {
-            marsa_ui::MARSA_MARK
-        } else {
-            marsa_ui::workspace_logo(locale, palette.is_dark())
-        };
-        let logo = || img(image).w(px(width)).h(px(height)).flex_shrink_0();
-        let pulse = symbol.is_none()
-            && !cx.reduce_motion()
-            && window.is_window_active()
-            && window.is_visible()
-            && desktop.editor.is_none()
-            && !desktop.palette_open;
-        frame
-            .child(logo())
-            .when(symbol.is_some() || pulse, |frame| {
-                let layer = row(locale)
-                    .absolute()
-                    .inset_start(px(0.), cx)
-                    .top_0()
-                    .w(px(mark_width))
+        .flex_shrink_0()
+        .child(
+            div()
+                .relative()
+                .w(px(mark))
+                .h_full()
+                .overflow_hidden()
+                .child(if amplitude > 0. {
+                    ray.with_animation(
+                        "manta-swim",
+                        Animation::new(Duration::from_millis(3400))
+                            .repeat()
+                            .with_max_fps(12.),
+                        move |ray, progress| {
+                            let (dx, dy) = swim_offset(progress);
+                            // Center the rigid artwork in the moving crop. Its
+                            // dimensions never change and the wordmark stays fixed.
+                            ray.w(px(width + 2. * amplitude * dx))
+                                .top(px(amplitude * dy))
+                        },
+                    )
+                    .into_any_element()
+                } else {
+                    ray.into_any_element()
+                }),
+        )
+        .when(!short, |r| {
+            r.child(
+                div()
+                    .relative()
+                    .w(px(width - mark))
                     .h_full()
                     .overflow_hidden()
-                    .child(logo().grayscale(true));
-                if pulse {
-                    // A live engine pulses on activation and while inspected.
-                    // Avoid steady animation work in a settled, idle window.
-                    let motion = Animation::new(std::time::Duration::from_secs(4))
-                        .with_max_fps(6.)
-                        .with_easing(bounce(ease_in_out));
-                    frame.child(layer.with_animation(
-                        ("engine-colour", usize::from(desktop.engine_hovered)),
-                        if desktop.engine_hovered {
-                            motion.repeat()
-                        } else {
-                            motion
-                        },
-                        |layer, progress| layer.opacity(0.42 * progress),
-                    ))
-                } else {
-                    frame.child(layer)
-                }
-            })
-    } else {
-        frame.child(engine_mark(path, 44., Some(tint)))
-    };
-    frame.children(symbol.map(|icon| {
-        svg()
-            .path(icon)
-            .absolute()
-            .bottom_0()
-            .inset_start(px(mark_width - 14.), cx)
-            .size(px(14.))
-            .text_color(tint)
-    }))
+                    .child(
+                        row(locale)
+                            .absolute()
+                            .inset_start(px(-mark), cx)
+                            .top_0()
+                            .w(px(width))
+                            .h_full()
+                            .child(artwork()),
+                    ),
+            )
+        });
+    frame
+        .id("workspace-brand")
+        .role(marsa_ui::gpui::accesskit::Role::Image)
+        .aria_label(gui::GUI_DESKTOP_MARSA.text(locale))
+        .aria_description(status::text(locale, desktop.engine()))
 }
 
 /// Render a context glyph. Brand SVGs/PNGs use `img` so theme tinting cannot recolor them.
@@ -743,4 +847,36 @@ fn context_icon(system: &SystemView, workspace: &ExternalWorkspace) -> &'static 
         return "icons/laptop.svg";
     }
     environment_icon_path(icon)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn glide_coasts_to_rest_and_only_resumes_when_enabled() {
+        let mut glide = Glide::default();
+        let start = Instant::now();
+        let end = start + Glide::COAST;
+        assert_eq!(glide.amplitude(true, start), 1.);
+        assert_eq!(glide.amplitude(true, end - Duration::from_millis(500)), 0.5);
+        assert_eq!(glide.amplitude(true, end), 0.);
+        assert!(glide.interact(end));
+        assert_eq!(glide.amplitude(true, end), 1.);
+        assert!(!glide.interact(end + Duration::from_secs(1)));
+        assert_eq!(glide.amplitude(false, end + Glide::COAST), 0.);
+        assert!(!glide.interact(end + Glide::COAST));
+        assert!(!glide.enabled());
+    }
+
+    #[test]
+    fn manta_stays_in_its_clip_through_a_seamless_cycle() {
+        for step in 0..=100 {
+            let (x, y) = swim_offset(step as f32 / 100.);
+            assert!(x.abs() <= 1.2 && y.abs() < 4.);
+        }
+        let (x, y) = swim_offset(1.);
+        assert!((x - swim_offset(0.).0).abs() < 0.001 && y.abs() < 0.001);
+        assert!(swim_offset(0.25).1 < -3. && swim_offset(0.75).1 > 3.);
+    }
 }

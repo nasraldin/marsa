@@ -12,7 +12,7 @@ use marsa_l10n::Locale;
 /// Untinted, unmirrored Marsa mark for product and local environment slots.
 pub const MARSA_MARK: &str = "marsa/manta.png";
 
-/// Supplied horizontal artwork for an expanded engine switcher. The
+/// Supplied horizontal artwork for expanded workspace navigation. The
 /// shipping build continues to embed only the original square mark.
 pub fn workspace_logo(locale: Locale, dark: bool) -> &'static str {
     if !cfg!(feature = "design-preview") {

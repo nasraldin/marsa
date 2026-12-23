@@ -98,7 +98,7 @@ pub(crate) struct Desktop {
     health_alerts: environment_health::HealthAlerts,
     focus: FocusHandle,
     collapsed: bool,
-    engine_hovered: bool,
+    glide: sidebar::Glide,
     options: marsa_ui::preferences::WorkspacePreferences,
     editor: Option<appearance::Editor>,
     profile_notice: Option<marsa_ui::TextKey>,
@@ -161,7 +161,7 @@ impl Desktop {
         let accent = AccentColor::default();
         let palette = palette_for(window, Theme::System).with_accent(accent);
         if PREVIEW {
-            // A hidden window has no scheduled pulse. Re-evaluate when its
+            // A hidden window has no scheduled glide. Re-evaluate when its
             // visibility or activation changes, even without any engine event.
             cx.observe_window_visibility(window, |_, _, _, cx| cx.notify())
                 .detach();
@@ -312,7 +312,7 @@ impl Desktop {
             health_alerts: environment_health::HealthAlerts::default(),
             focus,
             collapsed: false,
-            engine_hovered: false,
+            glide: sidebar::Glide::default(),
             options: Default::default(),
             editor: None,
             profile_notice: None,
@@ -357,8 +357,23 @@ impl Desktop {
         }
     }
 
-    fn toggle_navigation(&mut self, cx: &mut Context<Self>) {
-        if PREVIEW && self.editor_saving() {
+    fn resume_motion(&mut self, cx: &mut Context<Self>) {
+        if self.glide.interact(std::time::Instant::now()) {
+            cx.notify();
+        }
+    }
+
+    fn navigation_constrained(&self, window: &Window) -> bool {
+        PREVIEW
+            && workspace::layouts::layout(self.options.design).icons_only(
+                f32::from(window.viewport_size().width),
+                self.display.ui_font_size != marsa_ui::preferences::UiFontSize::Default,
+                Route::WORKSPACE.len() + Route::SYSTEM.len(),
+            )
+    }
+
+    fn toggle_navigation(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.navigation_constrained(window) || (PREVIEW && self.editor_saving()) {
             return;
         }
         self.collapsed = !self.collapsed;
@@ -587,13 +602,6 @@ impl Render for Desktop {
         self.prepare_auto_start(cx);
         self.prepare_overview(cx);
         self.monitor_environment_health(cx);
-        let screen = ScreenContext {
-            locale: self.locale,
-            palette,
-            display: self.display,
-            state: &self.state,
-            services: self.services.as_ref(),
-        };
         let route = self.route;
         let local = self.environment.read(cx).includes_marsa();
         let failed = local
@@ -618,6 +626,13 @@ impl Render for Desktop {
             workspace::set_columns(self.options, cx);
         }
         let (top, sidebar) = sidebar::render(self, window, cx);
+        let screen = ScreenContext {
+            locale: self.locale,
+            palette,
+            display: self.display,
+            state: &self.state,
+            services: self.services.as_ref(),
+        };
         let layout = workspace::layouts::layout(self.options.design);
         let edge = PREVIEW && layout.full_bleed;
         let panel = self.appearance_panel(cx);
@@ -802,6 +817,11 @@ impl Render for Desktop {
             .track_focus(&self.focus)
             .key_context("MarsaDesktop")
             .tab_group()
+            .when(PREVIEW && self.glide.enabled(), |page| {
+                page.on_mouse_move(cx.listener(|this, _, _, cx| this.resume_motion(cx)))
+                    .on_scroll(cx.listener(|this, _, _, cx| this.resume_motion(cx)))
+                    .capture_key_down(cx.listener(|this, _, _, cx| this.resume_motion(cx)))
+            })
             .when(PREVIEW, |page| {
                 page.on_action(cx.listener(|this, _: &ChooseWorkspace, window, cx| {
                     this.select_style(false, window, cx)
@@ -836,7 +856,7 @@ impl Render for Desktop {
                         && this.onboarding.is_none()
                         && !window.has_active_dialog(cx)
                     {
-                        this.toggle_navigation(cx);
+                        this.toggle_navigation(window, cx);
                     }
                 }))
             })

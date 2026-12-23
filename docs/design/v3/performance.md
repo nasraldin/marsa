@@ -1,5 +1,7 @@
 # M6-17 native performance review
 
+These measurements and linked captures document an earlier V3 build. See the [current gallery](README.md#same-data-same-task) for navigation and brand placement.
+
 **Review result.** Harbor drew the 50,000-container table in 4.496 ms at P95 against 4.447 ms for its paired V2 Studio control. Search improved from 11.195 to 8.002 ms and full selection from 11.154 to 4.715 ms. The independent matrix met the preferred 5 ms draw P95 in 62 of 64 cases. Both misses were Studio Cards. The longest mixed sequence preserved the filtered selection through 200 changes and settled at 82.72 MiB. Ready Harbor missed the idle CPU target in two of three launches. Broad filtering, reordering and first language changes remain expensive.
 
 [Matched trials](#matched-table-comparisons) · [All workspaces and views](#v3-workload-matrix) · [Switching](#live-switches-and-resource-lifetime) · [Idle](#visible-idle-windows) · [Method and limits](#reproduction-and-limits)

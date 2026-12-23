@@ -270,10 +270,10 @@ The `design-preview` feature enables the proposals. The [shared shell](crates/ma
 
 | Proposal | Navigation | Containers |
 |---|---|---|
-| Lagoon | Engine above the icon rail beside an inset sheet | A running fraction or percentage sits inside a lifecycle ring. Use the legend below it to filter the inventory. |
-| Studio | Engine and routes share a theme-aware sidebar | A straight edge separates the page from the rail. Lifecycle tabs show counts and underline the active filter. Wide tables use tinted state labels. |
-| Tide | Horizontal navigation and engine above the shared command row | Project colours extend across headings and cards. Comfortable project headings add up to eight segments beside the running fraction. |
-| Harbor | Engine above the labeled sidebar beside an inset sheet | State tabs and project meters share the first viewport. A summary is optional. |
+| Lagoon | Brand above the icon rail beside an inset sheet | A running fraction or percentage sits inside a lifecycle ring. Use the legend below it to filter the inventory. |
+| Studio | Brand and routes share a theme-aware sidebar | A straight edge separates the page from the rail. Lifecycle tabs show counts and underline the active filter. Wide tables use tinted state labels. |
+| Tide | Horizontal navigation above the shared command row | Project colours extend across headings and cards. Comfortable project headings add up to eight segments beside the running fraction. |
+| Harbor | Brand above the labeled sidebar beside an inset sheet | State tabs and project meters share the first viewport. A summary is optional. |
 
 Switching shells preserves the view and [density](crates/marsa-ui/src/tokens/workspace.rs). Lagoon starts with icons, the other styles with labels where space allows. Table supports stacked images and optional grouping. Cards use uniform grid rows. Stop uses a filled square on a round surface. Selection uses a checkbox. Compare shells with the same inventory, view, density, language, appearance and display scale.
 
@@ -300,10 +300,10 @@ Lagoon, Harbor and Tide round the sheet corners (26 px). Cards use 20 px, inputs
 
 ## Components
 
-- **Window toolbar** starts search 8 px inside the leading edge of the page. Group the navigation toggle, workspace style and Appearance at the other end. The toggle uses a 40 px circular hover target. Keep native controls clear and mirror the order and sidebar glyph for Arabic.
+- **Window toolbar** starts search 8 px inside the leading edge of the page. Group workspace style and Appearance at the other end. Keep native controls clear and mirror the order and sidebar glyph for Arabic.
 - **[Controls](crates/marsa-gui/src/screens/workspace/controls.rs)** use 40 px window and footer actions, 36 px fields and tools, and a shared 14 px corner radius. [Theme choices, swatches and density](crates/marsa-gui/src/desktop/appearance/choices.rs) have the same sizing, selected state and keyboard behavior during onboarding and in Appearance.
-- **[Navigation](crates/marsa-gui/src/desktop/sidebar.rs)** pins the engine before scrolling routes. Expanded navigation uses the [supplied SVG](assets/brand/logo) for the active language and appearance. At icon width show the 44 px Manta mark. Running engines pulse on activation and while hovered. Other states use a static grayscale mark with a state glyph. Keep the wordmark still. Include the engine and status in the tooltip and accessible name. Preserve third-party artwork.
-- **Motion** keeps search aligned with the rail while its width changes. Use a critically damped spring for reversible resizing and a 180 ms reveal for panels and style samples. Respect Reduce Motion and stop animating the logo when the window is inactive or obscured by editing.
+- **[Navigation](crates/marsa-gui/src/desktop/sidebar.rs)** pins Environments and the toggle after the scrollable routes, at the bottom of a vertical sidebar or the end of horizontal navigation. Use a 40 px rounded row with labels and a 40 px circular target for icons. Preserve the saved choice when the window forces icons. Expanded navigation uses the [supplied SVG](assets/brand/logo) for the active language and appearance. At icon width show the 44 px Manta mark. The logo has no hover, menu, chevron or status line. The Manta glides while the local engine runs in an active window. Reduce Motion keeps the colored mark still. Other states use a stationary grayscale mark. Keep the lettering still. Put connection details and status in the environment control’s tooltip and accessible name. Preserve third-party artwork.
+- **Motion** keeps search aligned with the rail while its width changes. Use a critically damped spring for reversible resizing and a 180 ms reveal for panels and style samples. Respect Reduce Motion and stop animating the logo when the window is inactive or obscured by editing. Let the glide settle over the last second of ten seconds without input. Pointer movement, scrolling or typing resumes it.
 - **Search and actions** separate global commands (Command-K) from container search (Command-F). Search and filters are 36 px high. The primary action is 40 px high.
 - **[Project identity](crates/marsa-gui/src/screens/containers/list/reference.rs)** uses the project name to select one of four tile and glyph pairs. Standalone containers have a fifth pair. Tide blends the tile into the workspace at 23% in light mode and 16% in dark mode. Keep the name visible because colours repeat.
 - **[Lifecycle](crates/marsa-gui/src/screens/containers/list/lifecycle.rs)** counts each container once across five states. Unhealthy is a separate filter that can overlap Running. Count labels accompany ring colours and tabs.

@@ -612,12 +612,11 @@ pub(crate) async fn capture(
                     window.refresh();
                     window.draw(cx).clear(cx);
                     if PREVIEW && case.ends_with("-toolbar") {
+                        pointer("brand", locale, window, cx);
                         pointer("toggle-hover", locale, window, cx);
                     } else if PREVIEW && case.ends_with("-layout") {
                         pointer(&case, locale, window, cx);
                     } else if PREVIEW && case.ends_with("-engine") {
-                        // All layouts put the engine at the start of navigation,
-                        // below the title bar, even with icon-only routes.
                         pointer("navigation-engine", locale, window, cx);
                     } else if PREVIEW
                         && matches!(
@@ -662,6 +661,15 @@ pub(crate) async fn capture(
                         return Err(format!(
                             "{case}-{name}: Appearance did not switch to Layout"
                         ));
+                    }
+                    if PREVIEW
+                        && case.ends_with("-toolbar")
+                        && window
+                            .context_stack()
+                            .iter()
+                            .any(|key| key.contains("PopupMenu"))
+                    {
+                        return Err(format!("{case}-{name}: brand opened an environment menu"));
                     }
                     if PREVIEW
                         && case.ends_with("-engine")
@@ -737,6 +745,33 @@ pub(crate) async fn capture(
                         window.draw(cx).clear(cx);
                         assert_eq!(root.read(cx).options.design, WorkspaceDesign::Harbor);
                     }
+                    if PREVIEW
+                        && matches!(
+                            case.as_str(),
+                            "harbor-min"
+                                | "studio-min"
+                                | "lagoon-min"
+                                | "tide-min"
+                                | "tide-large-text"
+                        )
+                    {
+                        // Forced icon mode must never overwrite the saved preference.
+                        let saved = root.read(cx).options;
+                        root.read(cx).focus.clone().focus(window, cx);
+                        window.draw(cx).clear(cx);
+                        press("cmd-b", window, cx)?;
+                        if root.read(cx).options != saved {
+                            return Err(format!(
+                                "{case}-{name}: shortcut changed hidden label preference"
+                            ));
+                        }
+                        pointer("toggle-labels", locale, window, cx);
+                        if root.read(cx).options != saved {
+                            return Err(format!(
+                                "{case}-{name}: constrained toggle changed preference"
+                            ));
+                        }
+                    }
                     if PREVIEW && case.ends_with("-toolbar") {
                         for _ in 0..2 {
                             for target in ["command-start", "command-end"] {
@@ -750,9 +785,7 @@ pub(crate) async fn capture(
                             let start = root.read(cx).collapsed;
                             pointer("toggle-labels", locale, window, cx);
                             if start == root.read(cx).collapsed {
-                                return Err(format!(
-                                    "{case}-{name}: toolbar did not toggle navigation"
-                                ));
+                                return Err(format!("{case}-{name}: navigation toggle missed"));
                             }
                         }
                         pointer("open-styles", locale, window, cx);
@@ -925,7 +958,7 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
     let logical = |x: f32, y: f32| {
         point(
             px(if locale == Locale::Arabic {
-                1440. - x
+                f32::from(window.viewport_size().width) - x
             } else {
                 x
             }),
@@ -941,7 +974,23 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
         1416.
     };
     let position = match case {
-        "toggle-hover" | "toggle-labels" => logical(end - 280., y),
+        // In either direction, the same point must collapse and expand navigation.
+        "navigation-engine" | "toggle-hover" | "toggle-labels" if style.horizontal => {
+            let inset = if locale == Locale::Arabic { 114. } else { 36. };
+            let offset = if case == "navigation-engine" { 48. } else { 0. };
+            logical(
+                f32::from(window.viewport_size().width) - inset - offset,
+                33.,
+            )
+        }
+        "navigation-engine" | "toggle-hover" | "toggle-labels" => {
+            let offset = if case == "navigation-engine" { 44. } else { 0. };
+            let padding = if style.full_bleed { 0. } else { 8. };
+            logical(
+                41. + padding,
+                f32::from(window.viewport_size().height) - 36. - padding - offset,
+            )
+        }
         "open-styles" => logical(end - 198., y),
         "open-inspector" => logical(end - 68., y),
         "command-start" | "command-end" => {
@@ -953,12 +1002,12 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
             };
             logical(body + if case == "command-start" { 18. } else { 318. }, y)
         }
-        "navigation-engine" if style.horizontal => {
+        "brand" if style.horizontal => {
             logical(if locale == Locale::Arabic { 48. } else { 124. }, 33.)
         }
         "tide-layout" => logical(1330., 283.),
         "harbor-layout" => logical(1330., 235.),
-        "navigation-engine" => logical(48., 100.),
+        "brand" => logical(48., 100.),
         "lagoon-running" => logical(1290., 420.),
         "studio-running" => logical(440., 156.),
         "choose-cards" => logical(1075., 242.),
@@ -1081,7 +1130,7 @@ fn tour(window: &mut Window, cx: &mut Context<Desktop>) {
                                     "onboarding" => shell.select_style(true, window, cx),
                                     "styles" => shell.select_style(false, window, cx),
                                     "colors" => shell.style_personalize(window, cx),
-                                    "rail" => shell.toggle_navigation(cx),
+                                    "rail" => shell.toggle_navigation(window, cx),
                                     "editor" => shell.edit_appearance(window, cx),
                                     "table" | "cards" => {
                                         o.containers.cards = step == "cards";

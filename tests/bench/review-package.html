@@ -16,13 +16,13 @@ figure{margin:0;min-width:0}img,video{display:block;width:100%;height:auto;borde
 @media(max-width:840px){main{grid-template-columns:1fr}}
 </style>
 <header><h1>Marsa · مرسى</h1><strong>Desktop review &nbsp; / &nbsp; M6-17 &nbsp; / &nbsp; V3</strong></header>
-<p>Compare native GPUI renders. Choose the release and scene on each side. Open a capture at its original resolution by clicking the image.</p>
+<p>Compare native GPUI renders. V3 and its macOS windows show the current preview. Archived builds preserve earlier layouts, including the former logo status line. Open a capture at its original resolution by clicking the image.</p>
 <nav aria-label="Comparisons">
 <button data-pair="windows lagoon windows harbor">Lagoon / Harbor</button>
 <button data-pair="windows studio windows tide">Studio / Tide</button>
-<button data-pair="original main v3 harbor">Original / Harbor</button>
-<button data-pair="v1 main v2 studio">V1 / V2</button>
-<button data-pair="v2 studio v3 studio">Stop control</button>
+<button data-pair="original main v3 harbor">Archive · Original / Harbor</button>
+<button data-pair="v1 main v2 studio">Archive · V1 / V2</button>
+<button data-pair="v2 studio v3 studio">Stop · V2 / current</button>
 <button data-pair="v3 harbor v3 harbor-cards">Table / Cards</button>
 <button data-pair="v3 harbor v3 harbor-compact">Density</button>
 <button data-pair="v3 onboarding v3 style-selector">Style picker</button>
@@ -33,12 +33,12 @@ figure{margin:0;min-width:0}img,video{display:block;width:100%;height:auto;borde
 <a href="#recording">Recording</a></nav>
 <main></main>
 <h2 id="recording">One window, two workflows</h2>
-<p>Scripted native interaction with synthetic services. Follow onboarding, search, hidden selection, a workspace change, Cards, language, density and a reset preview.</p>
-<video controls preload="metadata" src="tour.mp4" aria-label="Native desktop walkthrough"></video>
+<p>Scripted native interaction with synthetic services. The tour covers onboarding, search, selection, workspace switching and saved preferences. Use the comparisons above to inspect individual states.</p>
+<video controls preload="auto" src="tour.mp4" aria-label="Native desktop walkthrough"></video>
 <footer><a href="onboarding-native.png">Arabic onboarding</a><a href="restored.png">Saved choices after relaunch</a><a href="tour.mp4">Open video</a><a href="#">Back to comparisons</a></footer>
 <script>
 const index=/*DATA*/{};
-const versions={windows:"V3 · macOS window",original:"Original",v1:"V1",v2:"V2",v3:"V3",pass1:"First pass",pass2:"Second pass",pass3:"Third pass"};
+const versions={windows:"V3 · macOS window",original:"Archive · Original",v1:"Archive · V1",v2:"Archive · V2",v3:"V3 · Current",pass1:"Archive · First pass",pass2:"Archive · Second pass",pass3:"Archive · Third pass"};
 const variants={"en-light":"English · Light","en-dark":"English · Dark","ar-light":"العربية · فاتح","ar-dark":"العربية · داكن"};
 function panel(side){
  const figure=document.createElement("figure");
