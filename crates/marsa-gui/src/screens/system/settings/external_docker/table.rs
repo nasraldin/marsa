@@ -364,16 +364,29 @@ impl SystemView {
             EditorTarget::Add => return div(),
         };
         let (name, chosen_icon) = self.editor_presentation(target);
+        use crate::screens::external_inventory::{engine_mark, provider_mark, workspace_mark};
+        let fallback = super::icon_path(chosen_icon);
+        let mark = if !crate::screens::workspace::PREVIEW {
+            fallback
+        } else if matches!(target, EditorTarget::Builtin) {
+            marsa_ui::MARSA_MARK
+        } else if let Some(w) = workspace {
+            workspace_mark(w, &name, chosen_icon)
+        } else {
+            provider_mark(&name, None, false, fallback)
+        };
         let label = row(locale)
             .gap_2()
             .items_center()
-            .child(
-                marsa_ui::gpui::svg()
-                    .path(super::icon_path(chosen_icon))
-                    .size(px(18.))
-                    .flex_shrink_0()
-                    .text_color(color(screen.palette, ColorToken::AccentDefault)),
-            )
+            .child(engine_mark(
+                mark,
+                if crate::screens::workspace::PREVIEW {
+                    24.
+                } else {
+                    18.
+                },
+                Some(color(screen.palette, ColorToken::AccentDefault)),
+            ))
             .child(
                 div()
                     .flex()

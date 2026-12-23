@@ -24,7 +24,7 @@ pub(super) use activity::Activity;
 
 pub(super) struct Identity<'a> {
     pub name: SharedString,
-    pub glyph: EnvironmentIcon,
+    pub mark: &'static str,
     pub version: Option<&'a str>,
     pub platform: Option<String>,
     pub connection_type: Option<&'static str>,
@@ -412,7 +412,7 @@ impl Desktop {
         let l = s.locale;
         let Identity {
             name,
-            glyph,
+            mark,
             version,
             platform,
             status_state,
@@ -539,8 +539,18 @@ impl Desktop {
                     .items_center()
                     .justify_center()
                     .rounded(px(14.))
-                    .bg(color(s.palette, C::AccentSubtle))
-                    .child(icon(s, environment_icon_path(glyph), C::AccentDefault).size(px(24.))),
+                    .when(!marsa_ui::is_brand_mark(mark), |v| {
+                        v.bg(color(s.palette, C::AccentSubtle))
+                    })
+                    .child(crate::screens::external_inventory::engine_mark(
+                        mark,
+                        if marsa_ui::is_brand_mark(mark) {
+                            38.
+                        } else {
+                            24.
+                        },
+                        Some(color(s.palette, C::AccentDefault)),
+                    )),
             )
             .child(info)
             .children(inline)

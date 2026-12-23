@@ -217,6 +217,16 @@ pub(crate) async fn capture(
                 "lagoon",
                 "studio",
                 "tide",
+                "lagoon-notifications",
+                "studio-notifications",
+                "harbor-notifications",
+                "tide-notifications",
+                "studio-notifications-large-text",
+                "harbor-notifications-warnings",
+                "lagoon-notifications-commands",
+                "harbor-notifications-empty",
+                "tide-notifications-failed",
+                "lagoon-notifications-stopped",
                 "lagoon-engine",
                 "studio-engine",
                 "tide-engine",
@@ -365,7 +375,8 @@ pub(crate) async fn capture(
         let engine = match case.as_str() {
             "failed" => EngineState::Failed,
             "loading" => EngineState::Starting,
-            "tide-overview-stopped"
+            "lagoon-notifications-stopped"
+            | "tide-overview-stopped"
             | "stopped"
             | "harbor-stopped"
             | "studio-stopped"
@@ -389,7 +400,9 @@ pub(crate) async fn capture(
             snapshot(data, engine)
         };
         let (width, height) = match case.as_str() {
-            "harbor-overview-expanded-min"
+            "tide-notifications-failed"
+            | "studio-notifications-large-text"
+            | "harbor-overview-expanded-min"
             | "harbor-overview-min"
             | "studio-overview-min"
             | "lagoon-overview-min"
@@ -578,7 +591,10 @@ pub(crate) async fn capture(
                                 o.background = Some([146, 104, 255]);
                             }
                             shell.editor = None;
-                            if case.contains("-overview") {
+                            if case.contains("-notifications") {
+                                shell.notifications.review(&case);
+                            }
+                            if case.contains("-overview") || case.contains("-notifications") {
                                 shell.route = Route::Overview;
                                 o.overview = Default::default();
                                 if case.contains("-expanded") {
@@ -588,7 +604,7 @@ pub(crate) async fn capture(
                                 o.overview.compact = case.ends_with("-compact");
                             }
                             shell.apply_options(o, window, cx);
-                            if case.contains("-overview") {
+                            if case.contains("-overview") || case.contains("-notifications") {
                                 shell.review_overview(cx);
                                 shell.overview.resources_collapsed = case.ends_with("-folded");
                                 if case.contains("-expanded") {
@@ -736,6 +752,8 @@ pub(crate) async fn capture(
                         pointer("route-hover", locale, window, cx);
                     } else if PREVIEW && case.ends_with("-layout") {
                         pointer(&case, locale, window, cx);
+                    } else if PREVIEW && case.contains("-notifications") {
+                        pointer("open-bell", locale, window, cx);
                     } else if PREVIEW && case.ends_with("-engine") {
                         pointer("navigation-engine", locale, window, cx);
                     } else if PREVIEW && case.ends_with("-style-menu") {
@@ -816,6 +834,13 @@ pub(crate) async fn capture(
                         );
                         assert_eq!(shell.options.theme, Theme::System);
                         assert_eq!(shell.locale, locale);
+                    }
+                    if PREVIEW && case.ends_with("-notifications-warnings") {
+                        pointer("notifications-warnings", locale, window, cx);
+                        window.draw(cx).clear(cx);
+                        if root.read(cx).notifications.filter != notifications::Filter::Warnings {
+                            return Err(format!("{case}-{name}: filter did not select warnings"));
+                        }
                     }
                     let pixels = window.render_snapshot().map_err(|e| e.to_string())?;
                     // Sample the four edges of each command face. A compact
@@ -1106,11 +1131,69 @@ pub(crate) async fn capture(
                                 && root.read(cx).options.soft_gradient
                         );
                     }
+                    if PREVIEW && case.contains("-notifications") {
+                        if !root.read(cx).notifications.open || root.read(cx).notifications.unseen {
+                            return Err(format!(
+                                "{case}-{name}: bell did not open and acknowledge warnings"
+                            ));
+                        }
+                        if case.ends_with("-notifications-commands") {
+                            assert!(
+                                root.read(cx).notifications.filter
+                                    == notifications::Filter::Containers
+                            );
+                            pointer("notifications-all", locale, window, cx);
+                            window.draw(cx).clear(cx);
+                            assert!(
+                                root.read(cx).notifications.filter == notifications::Filter::All
+                            );
+                        }
+                        if case.ends_with("-notifications") {
+                            for (action, warnings) in [
+                                ("notifications-warnings", true),
+                                ("notifications-all", false),
+                            ] {
+                                pointer(action, locale, window, cx);
+                                window.draw(cx).clear(cx);
+                                if (root.read(cx).notifications.filter
+                                    == notifications::Filter::Warnings)
+                                    != warnings
+                                {
+                                    return Err(format!(
+                                        "{case}-{name}: notification filter missed"
+                                    ));
+                                }
+                            }
+                        }
+                        if case.ends_with("-notifications-warnings") {
+                            pointer("notifications-activity", locale, window, cx);
+                            window.draw(cx).clear(cx);
+                            if root.read(cx).route != Route::Activity {
+                                return Err(format!("{case}-{name}: missed Open Activity"));
+                            }
+                        } else {
+                            press("escape", window, cx)?;
+                            window.draw(cx).clear(cx);
+                        }
+                        if root.read(cx).notifications.open {
+                            return Err(format!(
+                                "{case}-{name}: Escape did not dismiss notifications"
+                            ));
+                        }
+                    }
+                    if PREVIEW && case == "harbor-engine" {
+                        pointer("manage-environments", locale, window, cx);
+                        window.draw(cx).clear(cx);
+                        if root.read(cx).route != Route::Settings {
+                            return Err(format!("{case}-{name}: missed Manage environments"));
+                        }
+                        root.update(cx, |shell, cx| shell.navigate(Route::Containers, cx));
+                    }
                     if PREVIEW && case == "view-options" {
                         pointer("choose-cards", locale, window, cx);
                     }
                     if PREVIEW
-                        && (case.ends_with("-engine")
+                        && ((case.ends_with("-engine") && case != "harbor-engine")
                             || matches!(
                                 case.as_str(),
                                 "menu" | "context" | "advanced" | "harbor-cards-menu"
@@ -1321,7 +1404,12 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
                 f32::from(window.viewport_size().height) - 36. - padding - offset,
             )
         }
-        "open-styles" => logical(end - 198., y),
+        "notifications-warnings" => logical(end - 110., y + 113.),
+        "notifications-all" => logical(end - 305., y + 113.),
+        "notifications-activity" => logical(end - 205., y + 315.),
+        "manage-environments" => logical(100., f32::from(window.viewport_size().height) - 135.),
+        "open-bell" => logical(end - 20., y),
+        "open-styles" => logical(end - 116., y),
         "open-inspector" => logical(end - 68., y),
         // Hit the chevron as well as the name and thumbnail within the same row.
         "style-trigger" => {

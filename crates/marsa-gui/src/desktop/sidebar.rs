@@ -2,7 +2,7 @@
 
 use crate::screens::workspace::{self, PREVIEW, controls};
 use marsa_ui::{
-    ColorToken, brand_mark_for_source,
+    ColorToken,
     direction::{LogicalStyle as _, POPOVER_BOTTOM_START},
     gpui::StatefulInteractiveElement as _,
     gpui::{
@@ -21,14 +21,15 @@ use marsa_ui::{gui_keys as gui, tokens::typography::ui_size};
 
 use crate::screens::{
     common::{align, color, row},
-    external_inventory::ExternalWorkspace,
-    system::{SystemView, environment_icon_path},
+    external_inventory::{engine_mark, workspace_mark},
 };
 
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 
 use super::{Desktop, Environment, navigation::Route, status};
 use workspace::layouts::{Navigation, layout};
+
+mod picker;
 
 // A critically damped spring preserves velocity on rapid reversals. The
 // rail and toolbar spacer follow the same target, including under Reduce Motion.
@@ -319,40 +320,30 @@ pub(super) fn render(
                     .child(div().text_size(ui_size(13.)).child("⌘K")),
             )
             .on_click(cx.listener(|shell, _, window, cx| shell.open_palette(window, cx)));
-        let action =
-            |id: &'static str, icon: &'static str, label: &'static str, hint: &'static str| {
-                controls::action(Button::new(id).custom(toolbar))
-                    .px_3()
-                    .accessibility_label(hint)
-                    .tooltip(hint)
-                    .child(
-                        row(locale)
-                            .gap_2()
-                            .text_color(foreground_ink)
-                            .child(Icon::default().path(icon).size(px(19.)))
-                            .child(label),
-                    )
-            };
+        let action = |id: &'static str, icon: &'static str, hint: String| {
+            controls::icon_action(Button::new(id).custom(toolbar), hint)
+                .child(Icon::default().path(icon).size(px(21.)))
+        };
         let choose = action(
             "workspace-style",
             "icons/layers.svg",
-            style.name.text(locale),
-            gui::GUI_STYLE_TITLE.text(locale),
+            format!(
+                "{} · {}",
+                gui::GUI_STYLE_TITLE.text(locale),
+                style.name.text(locale)
+            ),
         )
-        .w(ui_size(108.))
         .on_click(cx.listener(|desktop, _, window, cx| desktop.select_style(false, window, cx)));
-        let appearance = gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(locale);
         let edit = action(
             "edit-appearance",
             "icons/palette.svg",
-            appearance,
-            appearance,
+            gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(locale).into(),
         )
-        .w(ui_size(136.))
         .when(desktop.editor.is_some(), |b| {
             b.bg(color(palette, ColorToken::Workspace))
         })
         .on_click(cx.listener(|desktop, _, window, cx| desktop.edit_appearance(window, cx)));
+        let bell = desktop.bell(Button::new("notifications").custom(toolbar), window, cx);
         // Search follows the sheet, inset 8 px from its leading edge. Native
         // window controls share the navigation area, never the search field.
         let spacer = if horizontal_nav { 0. } else { width };
@@ -366,7 +357,8 @@ pub(super) fn render(
             .child(search)
             .child(div().flex_1())
             .child(choose)
-            .child(edit);
+            .child(edit)
+            .child(bell);
         let top = div().flex().flex_col().flex_shrink_0();
         if horizontal_nav {
             // Tide has no rail. Reserve native titlebar space on the routes
@@ -514,47 +506,10 @@ fn context_card(
     let locale = desktop.locale;
     let engine = desktop.context_engine(cx);
     let current = desktop.environment.read(cx).clone();
-    let workspace = desktop
-        .external_inventory
-        .iter()
-        .find(|workspace| current.includes_external(workspace));
-    let context = if current.includes_marsa() || workspace.is_some() {
-        let (name, _) = desktop
-            .system
-            .read(cx)
-            .environment_presentation(workspace.map(AsRef::as_ref));
-        if PREVIEW && current.includes_marsa() && name == "Marsa" {
-            gui::GUI_DESKTOP_MARSA.text(locale).into()
-        } else {
-            crate::screens::common::technical(&name)
-        }
-    } else {
-        current.display()
-    };
+    let (context, active_icon) = desktop.environment_identity(cx);
     let label = gui::GUI_DESKTOP_DOCKER_CONTEXT.text(locale);
     let state_text = desktop.context_status_text(engine, cx);
     let description = format!("{label}: {context} · {state_text}");
-    let system = desktop.system.read(cx);
-    let active_icon = if current.includes_marsa() {
-        marsa_ui::MARSA_MARK
-    } else {
-        workspace.map_or("icons/server.svg", |workspace| {
-            context_icon(system, workspace)
-        })
-    };
-    let mut local_name = system.environment_presentation(None).0;
-    if PREVIEW && local_name == "Marsa" {
-        local_name = gui::GUI_DESKTOP_MARSA.text(locale).into();
-    }
-    let choices = std::iter::once((Environment::Marsa, local_name, marsa_ui::MARSA_MARK))
-        .chain(desktop.external_inventory.iter().map(|workspace| {
-            (
-                Environment::from(workspace.as_ref()),
-                system.environment_presentation(Some(workspace)).0,
-                context_icon(system, workspace),
-            )
-        }))
-        .collect::<Vec<_>>();
     let desktop_entity = cx.entity().downgrade();
     let button = Button::new("sidebar-engine-state")
         .ghost()
@@ -574,17 +529,7 @@ fn context_card(
     let (status_text, status_surface) = status::themes(engine);
     let button = if PREVIEW {
         let ink = color(palette, ColorToken::TextPrimary);
-        let builtin = current.includes_marsa();
-        let icon = if builtin {
-            status::engine_symbol(engine).unwrap_or("icons/arrow-down-up.svg")
-        } else {
-            active_icon
-        };
-        let title = if builtin && context == gui::GUI_DESKTOP_MARSA.text(locale) {
-            gui::GUI_SETTINGS_ENVIRONMENTS.text(locale).into()
-        } else {
-            context.clone()
-        };
+        let title = context.clone();
         let item = row(locale)
             .w_full()
             .gap_2()
@@ -592,10 +537,10 @@ fn context_card(
             .when(short, |r| r.justify_center())
             .child(
                 row(locale)
-                    .w(px(24.))
+                    .w(px(28.))
                     .flex_shrink_0()
                     .justify_center()
-                    .child(engine_mark(icon, 19., Some(ink))),
+                    .child(engine_mark(active_icon, 26., Some(ink))),
             )
             .when(!short, |r| {
                 r.child(align(div().min_w_0().flex_1().truncate(), locale).child(title))
@@ -658,49 +603,83 @@ fn context_card(
             )
         }
     };
-    button.dropdown_menu_with_anchor(
-        if horizontal {
-            marsa_ui::direction::POPOVER_TOP_START
-        } else {
-            POPOVER_BOTTOM_START
-        },
-        move |menu, _, _| {
-            let menu = choices.iter().fold(menu, |menu, (choice, name, icon)| {
-                let picked = choice.clone();
-                let desktop = desktop_entity.clone();
-                let label = crate::screens::common::technical(name);
-                let path = *icon;
-                // Brand marks keep authored colors; monochrome glyphs use Icon tinting.
-                let item = if is_brand_mark(path) {
-                    PopupMenuItem::element(move |_, _| {
-                        row(locale)
-                            .gap_2()
-                            .items_center()
-                            .child(img(path).size(px(16.)).flex_shrink_0())
-                            .child(label.clone())
-                    })
+    if PREVIEW {
+        let button = marsa_ui::components::menu_trigger(
+            button.track_focus(&desktop.picker_focus),
+            &desktop.picker_focus,
+        );
+        return button
+            .dropdown_menu_with_anchor(
+                if horizontal {
+                    marsa_ui::direction::POPOVER_TOP_END
                 } else {
-                    PopupMenuItem::new(label).icon(Icon::default().path(path))
-                };
-                menu.item(
-                    item.checked(choice.same_identity(&current))
-                        .on_click(move |_, _, cx| {
+                    POPOVER_BOTTOM_START
+                },
+                move |menu, window, cx| {
+                    let Some(owner) = desktop_entity.upgrade() else {
+                        return menu;
+                    };
+                    picker::menu(owner, menu, window, cx)
+                },
+            )
+            .into_any_element();
+    }
+    let system = desktop.system.read(cx);
+    let choices = std::iter::once((
+        Environment::Marsa,
+        system.environment_presentation(None).0,
+        marsa_ui::MARSA_MARK,
+    ))
+    .chain(desktop.external_inventory.iter().map(|workspace| {
+        let (name, icon) = system.environment_presentation(Some(workspace));
+        let path = workspace_mark(workspace, &name, icon);
+        (Environment::from(workspace.as_ref()), name, path)
+    }))
+    .collect::<Vec<_>>();
+    button
+        .dropdown_menu_with_anchor(
+            if horizontal {
+                marsa_ui::direction::POPOVER_TOP_START
+            } else {
+                POPOVER_BOTTOM_START
+            },
+            move |menu, _, _| {
+                let menu = choices.iter().fold(menu, |menu, (choice, name, icon, ..)| {
+                    let picked = choice.clone();
+                    let desktop = desktop_entity.clone();
+                    let label = crate::screens::common::technical(name);
+                    let path = *icon;
+                    // Brand marks keep authored colors; monochrome glyphs use Icon tinting.
+                    let item = if is_brand_mark(path) {
+                        PopupMenuItem::element(move |_, _| {
+                            row(locale)
+                                .gap_2()
+                                .items_center()
+                                .child(img(path).size(px(16.)).flex_shrink_0())
+                                .child(label.clone())
+                        })
+                    } else {
+                        PopupMenuItem::new(label).icon(Icon::default().path(path))
+                    };
+                    menu.item(item.checked(choice.same_identity(&current)).on_click(
+                        move |_, _, cx| {
                             let _ = desktop.update(cx, |desktop, cx| {
                                 desktop.select_environment(picked.clone(), cx)
                             });
-                        }),
+                        },
+                    ))
+                });
+                let desktop = desktop_entity.clone();
+                menu.separator().item(
+                    PopupMenuItem::new(gui::GUI_ENVIRONMENT_MANAGE.text(locale)).on_click(
+                        move |_, _, cx| {
+                            let _ = desktop.update(cx, |desktop, cx| desktop.open_contexts(cx));
+                        },
+                    ),
                 )
-            });
-            let desktop = desktop_entity.clone();
-            menu.separator().item(
-                PopupMenuItem::new(gui::GUI_ENVIRONMENT_MANAGE.text(locale)).on_click(
-                    move |_, _, cx| {
-                        let _ = desktop.update(cx, |desktop, cx| desktop.open_contexts(cx));
-                    },
-                ),
-            )
-        },
-    )
+            },
+        )
+        .into_any_element()
 }
 
 fn workspace_brand(
@@ -727,32 +706,4 @@ fn workspace_brand(
         .role(marsa_ui::gpui::accesskit::Role::Image)
         .aria_label(gui::GUI_DESKTOP_MARSA.text(locale))
         .aria_description(status::text(locale, state))
-}
-
-/// Render a context glyph. Brand SVGs/PNGs use `img` so theme tinting cannot recolor them.
-fn engine_mark(path: &'static str, size: f32, tint: Option<marsa_ui::gpui::Hsla>) -> AnyElement {
-    if is_brand_mark(path) {
-        img(path).size(px(size)).flex_shrink_0().into_any_element()
-    } else {
-        let mut glyph = svg().path(path).size(px(size));
-        if let Some(tint) = tint {
-            glyph = glyph.text_color(tint);
-        }
-        glyph.into_any_element()
-    }
-}
-
-fn context_icon(system: &SystemView, workspace: &ExternalWorkspace) -> &'static str {
-    let (name, icon) = system.environment_presentation(Some(workspace));
-    if let Some(mark) =
-        brand_mark_for_source(&name).or_else(|| brand_mark_for_source(&workspace.source))
-    {
-        return mark;
-    }
-    let lima_like =
-        workspace.endpoint.lima_instance().is_some() || workspace.source.starts_with("Colima · ");
-    if lima_like && workspace.endpoint.managed_id().is_none() {
-        return "icons/laptop.svg";
-    }
-    environment_icon_path(icon)
 }

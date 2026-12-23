@@ -73,6 +73,9 @@ pub fn align_column_to_end(element: Div, locale: Locale) -> Div {
 /// Top-start anchor for a component popover. GPUI Kit resolves it for the current direction.
 pub const POPOVER_TOP_START: Anchor = Anchor::TopLeft;
 
+/// Top-end anchor for popovers attached to trailing toolbar actions.
+pub const POPOVER_TOP_END: Anchor = Anchor::TopRight;
+
 /// Bottom-start anchor for a component popover. GPUI Kit resolves it for the current direction.
 pub const POPOVER_BOTTOM_START: Anchor = Anchor::BottomLeft;
 
@@ -294,6 +297,7 @@ mod tests {
             (LayoutDirection::Rtl, Anchor::TopRight, Anchor::BottomRight),
         ] {
             assert_eq!(logical_anchor(POPOVER_TOP_START, direction), top);
+            assert_ne!(logical_anchor(POPOVER_TOP_END, direction), top);
             assert_eq!(logical_anchor(POPOVER_BOTTOM_START, direction), bottom);
         }
     }

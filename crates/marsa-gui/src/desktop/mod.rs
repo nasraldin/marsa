@@ -12,6 +12,7 @@ pub(crate) mod review;
 
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 mod navigation;
+mod notifications;
 mod onboarding;
 mod palette;
 mod session;
@@ -97,6 +98,7 @@ pub(crate) struct Desktop {
     route: Route,
     overview: overview::Overview,
     health_alerts: environment_health::HealthAlerts,
+    notifications: notifications::Notifications,
     focus: FocusHandle,
     collapsed: bool,
     intro: Option<status::Intro>,
@@ -127,6 +129,8 @@ pub(crate) struct Desktop {
     system: Entity<SystemView>,
     query: Entity<InputState>,
     palette_open: bool,
+    bell_focus: FocusHandle,
+    picker_focus: FocusHandle,
     palette_focus: FocusHandle,
     palette_previous_focus: Option<WeakFocusHandle>,
     palette_index: usize,
@@ -186,6 +190,7 @@ impl Desktop {
             cx.observe_window_visibility(window, |this, visible, _, cx| {
                 if !visible.is_visible() {
                     this.suspend_overview(cx);
+                    this.monitor_environment_health(false, cx);
                 }
                 cx.notify();
             })
@@ -213,6 +218,7 @@ impl Desktop {
             if !isolated {
                 environment.read(cx).save();
             }
+            this.notifications = Default::default();
             let selection = environment.read(cx).clone();
             this.resources
                 .update(cx, |view, _| view.switch_environment());
@@ -354,6 +360,7 @@ impl Desktop {
             route: Route::Overview,
             overview: overview::Overview::default(),
             health_alerts: environment_health::HealthAlerts::default(),
+            notifications: Default::default(),
             focus,
             collapsed: false,
             intro,
@@ -384,6 +391,8 @@ impl Desktop {
             system,
             query,
             palette_open: false,
+            bell_focus: cx.focus_handle(),
+            picker_focus: cx.focus_handle(),
             palette_focus: cx.focus_handle(),
             palette_previous_focus: None,
             palette_index: 0,
@@ -541,6 +550,7 @@ impl Desktop {
         ) {
             self.resources.update(cx, |view, _| view.leave());
         }
+        self.notifications.open = false;
         self.route = route;
         self._inventory_refresh = self
             .services
@@ -665,6 +675,8 @@ impl Render for Desktop {
         if PREVIEW && let Some(selector) = self.style_selector(window, cx) {
             self.intro = None;
             self.suspend_overview(cx);
+            self.notifications.open = false;
+            self.monitor_environment_health(false, cx);
             return div()
                 .id("style-preview")
                 .size_full()
@@ -686,7 +698,7 @@ impl Render for Desktop {
         } else {
             self.prepare_overview(cx);
         }
-        self.monitor_environment_health(cx);
+        self.monitor_environment_health(window.is_visible(), cx);
         let route = self.route;
         let local = self.environment.read(cx).includes_marsa();
         let failed = local

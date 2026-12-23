@@ -649,7 +649,7 @@ impl Desktop {
                 gui::GUI_DASHBOARD_OFF
             } else if !self.overview.plan.activity {
                 gui::GUI_ENVIRONMENT_MONITORING_ACTIVITY_DISABLED
-            } else if self.overview.disk_pending {
+            } else if self.notifications.pending {
                 gui::GUI_OVERVIEW_MEASURING
             } else {
                 gui::GUI_DASHBOARD_EVENTS_UNAVAILABLE

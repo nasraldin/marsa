@@ -4,6 +4,7 @@ mod choices;
 mod inspector;
 mod preview;
 mod selector;
+pub(super) use selector::selection_mark;
 
 use super::*;
 use crate::screens::common::{align, resource_input};

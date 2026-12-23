@@ -55,6 +55,7 @@ impl Desktop {
         if self.palette_open {
             return;
         }
+        self.notifications.open = false;
         self.palette_previous_focus = window.focused(cx).map(|focus| focus.downgrade());
         self.palette_open = true;
         self.palette_index = 0;

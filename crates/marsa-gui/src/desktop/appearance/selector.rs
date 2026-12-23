@@ -550,7 +550,7 @@ impl Desktop {
 }
 
 /// A fixed success colour separates the current style from hover and theme accents.
-pub(super) fn selection_mark(p: Palette) -> Div {
+pub(in crate::desktop) fn selection_mark(p: Palette) -> Div {
     div()
         .size(px(20.))
         .flex_shrink_0()

@@ -80,8 +80,7 @@ impl Viewport {
             .when(!style.horizontal, |r| r.child(div().w(px(rail))))
             .child(bar(21., muted))
             .child(div().flex_1())
-            .child(bar(5., muted))
-            .child(bar(5., muted));
+            .children((0..3).map(|_| bar(3., muted)));
         let page = div()
             .flex()
             .flex_col()
@@ -192,9 +191,8 @@ impl Viewport {
             )
             .child(div().flex_1())
             .child(glyph("icons/layers.svg"))
-            .child(style.name.text(l))
             .child(glyph("icons/palette.svg"))
-            .child(gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(l));
+            .child(glyph("icons/bell.svg"));
         let nav = if horizontal {
             row(l).w_full().justify_between().h(px(24.))
         } else {
@@ -236,9 +234,10 @@ impl Viewport {
                 row(l)
                     .gap_1()
                     .px(px(4.))
-                    .child(glyph("icons/arrow-down-up.svg"))
+                    .child(img(marsa_ui::MARSA_MARK).size(px(16.)))
                     .when(!horizontal && !collapsed, |r| {
-                        r.child(gui::GUI_ENVIRONMENT_MANAGE.text(l))
+                        r.child(gui::GUI_DESKTOP_MARSA.text(l))
+                            .child(glyph("icons/chevrons-up-down.svg"))
                     }),
             )
             .child(

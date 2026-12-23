@@ -20,23 +20,7 @@ pub(super) struct Event {
 }
 impl Event {
     pub(super) fn label(&self, l: Locale) -> SharedString {
-        let key = match self.action.as_str() {
-            "start" => gui::GUI_DASHBOARD_START,
-            "stop" => gui::GUI_DASHBOARD_STOP,
-            "die" => gui::GUI_DASHBOARD_DIE,
-            "restart" => gui::GUI_DASHBOARD_RESTART,
-            "pull" => gui::GUI_DASHBOARD_PULL,
-            "build" => gui::GUI_DASHBOARD_BUILD,
-            "create" => gui::GUI_DASHBOARD_CREATE,
-            "destroy" => gui::GUI_DASHBOARD_DESTROY,
-            "pause" => gui::GUI_DASHBOARD_PAUSE,
-            "unpause" => gui::GUI_DASHBOARD_UNPAUSE,
-            "health_status" => gui::GUI_DASHBOARD_HEALTH,
-            "exec" => gui::GUI_DASHBOARD_EXEC,
-            "failed" | "fail" | "error" => gui::GUI_DASHBOARD_FAILED,
-            _ => return technical(&self.action),
-        };
-        key.text(l).into()
+        crate::desktop::notifications::action_label(&self.action, l)
     }
     pub(super) fn subject(&self, l: Locale) -> SharedString {
         if self.probes > 0 {
@@ -61,7 +45,9 @@ impl Event {
 }
 
 impl Activity {
-    pub(in crate::desktop::overview) fn project(events: Vec<DockerActivity>) -> Self {
+    pub(in crate::desktop::overview) fn project<'a>(
+        events: impl Iterator<Item = &'a DockerActivity>,
+    ) -> Self {
         let mut result = Self::default();
         let mut probes = 0;
         let mut last = 0;
@@ -97,8 +83,8 @@ impl Activity {
                 result.rows.push(Event {
                     route,
                     warning: e.is_unhealthy() || failed,
-                    action: e.action,
-                    subject: e.subject,
+                    action: e.action.clone(),
+                    subject: e.subject.clone(),
                     timestamp: e.timestamp,
                     probes: 0,
                 });

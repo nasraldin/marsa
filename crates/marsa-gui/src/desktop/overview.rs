@@ -186,6 +186,25 @@ impl Overview {
         self.sample = Some(next);
     }
 
+    pub(super) fn wants_events(&self) -> bool {
+        self.plan.activity
+    }
+
+    pub(super) fn update_events(
+        &mut self,
+        events: Option<&[marsa_client::docker::DockerActivity]>,
+        now: i64,
+    ) {
+        // The dashboard represents one hour even when the bell requests a longer interval.
+        self.events = events.map(|events| {
+            dashboard::Activity::project(
+                events
+                    .iter()
+                    .filter(|event| event.timestamp >= now.saturating_sub(3600)),
+            )
+        });
+    }
+
     pub(super) fn disconnected(&self) -> bool {
         self.missed >= 2 && matches!(self.target, Some(Target::External(_)))
     }
@@ -360,12 +379,12 @@ impl Desktop {
                 }
             }));
         }
-        if (plan.storage || plan.activity) && !matches!(target, Target::Checking(_)) {
+        if plan.storage && !matches!(target, Target::Checking(_)) {
             let storage_target = target.clone();
             let storage_services = services.clone();
             let storage_executor = executor.clone();
             self.overview.disk_task = Some(cx.spawn(async move |this, cx| {
-                if plan.storage && matches!(&storage_target, Target::Marsa(_)) {
+                if matches!(&storage_target, Target::Marsa(_)) {
                     let mut request = storage_services.request(|client| async move {
                         Ok(OverviewClient::Marsa(client).disk_cached().await)
                     });
@@ -381,17 +400,7 @@ impl Desktop {
                     }
                 }
                 loop {
-                    let activity = plan.activity.then(|| {
-                        storage_services.engine_activity(
-                            match &storage_target {
-                                Target::External(ep) => Some(ep.as_ref().clone()),
-                                _ => None,
-                            },
-                            1,
-                        )
-                    });
                     let disk = match &storage_target {
-                        _ if !plan.storage => None,
                         Target::Marsa(_) => {
                             let mut request = storage_services.request(|client| async move {
                                 Ok(OverviewClient::Marsa(client).disk().await)
@@ -406,12 +415,7 @@ impl Desktop {
                         }
                         Target::Checking(_) => return,
                     };
-                    let events = if let Some(mut pending) = activity {
-                        pending.result().await.and_then(Result::ok)
-                    } else {
-                        None
-                    };
-                    let interval = if !plan.storage || disk.is_some() {
+                    let interval = if disk.is_some() {
                         DISK_INTERVAL
                     } else {
                         DISK_RETRY
@@ -421,7 +425,6 @@ impl Desktop {
                             if this.overview.target.as_ref() != Some(&storage_target) {
                                 return false;
                             }
-                            this.overview.events = events.map(dashboard::Activity::project);
                             this.publish_overview_disk(&storage_target, disk, cx)
                         })
                         .ok()
@@ -774,14 +777,19 @@ impl Desktop {
             .external_inventory
             .iter()
             .find(|workspace| selection.includes_external(workspace));
-        let (name, glyph) = if local || workspace.is_some() {
+        let (name, mark) = if PREVIEW {
+            self.environment_identity(cx)
+        } else if local || workspace.is_some() {
             let (name, icon) = self
                 .system
                 .read(cx)
                 .environment_presentation(workspace.map(AsRef::as_ref));
-            (technical(&name), icon)
+            (technical(&name), environment_icon_path(icon))
         } else {
-            (selection.display(), EnvironmentIcon::Server)
+            (
+                selection.display(),
+                environment_icon_path(EnvironmentIcon::Server),
+            )
         };
         let version = data.and_then(|data| data.version.as_ref());
         let version_text = version.map(|details| details.version.as_str()).or_else(|| {
@@ -859,13 +867,18 @@ impl Desktop {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(color(screen.palette, ColorToken::AccentSubtle))
-                        .child(
-                            svg()
-                                .path(environment_icon_path(glyph))
-                                .size(px(36.))
-                                .text_color(color(screen.palette, ColorToken::AccentDefault)),
-                        ),
+                        .when(!marsa_ui::is_brand_mark(mark), |v| {
+                            v.bg(color(screen.palette, ColorToken::AccentSubtle))
+                        })
+                        .child(crate::screens::external_inventory::engine_mark(
+                            mark,
+                            if marsa_ui::is_brand_mark(mark) {
+                                60.
+                            } else {
+                                36.
+                            },
+                            Some(color(screen.palette, ColorToken::AccentDefault)),
+                        )),
                 )
                 .child(
                     screen
@@ -985,7 +998,7 @@ impl Desktop {
                 window,
                 dashboard::Identity {
                     name,
-                    glyph,
+                    mark,
                     version: version_text,
                     platform,
                     status_state,
@@ -1011,11 +1024,7 @@ impl Desktop {
                             .items_center()
                             .justify_center()
                             .bg(color(screen.palette, ColorToken::AccentSubtle))
-                            .child(icon(
-                                screen,
-                                environment_icon_path(glyph),
-                                ColorToken::AccentDefault,
-                            )),
+                            .child(icon(screen, mark, ColorToken::AccentDefault)),
                     )
                     .child(
                         align(div().flex_1().min_w_0().flex().flex_col().gap_2(), locale)
