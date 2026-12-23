@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const PROTOC_VERSION: &str = "libprotoc 36.2";
+const PROTOC_VERSION: &str = "libprotoc 37.1";
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=proto");
@@ -40,7 +40,7 @@ fn verify_protoc(protoc: &Path) -> io::Result<()> {
         .map_err(|error| {
             io::Error::new(
                 error.kind(),
-                format!("protoc 36.2 is required; see crates/marsa-proto/PROTOCOL.md: {error}"),
+                format!("protoc 37.1 is required; see crates/marsa-proto/PROTOCOL.md: {error}"),
             )
         })?;
     if version.status.success() && String::from_utf8_lossy(&version.stdout).trim() == PROTOC_VERSION

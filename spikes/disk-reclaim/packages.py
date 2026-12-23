@@ -4,22 +4,22 @@ import hashlib
 import pathlib
 import subprocess
 
-ISO_SHA256 = "cf88d8ba67389d20d9ed307366b52e487c15d7d3ee3233b62b95f709daa1d430"
-REPOSITORY = "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64"
+ISO_SHA256 = "cf1d3e11b10a910f56c09f5c72209f895ad568cc1bf05518958c3d1675bd4ebd"
+REPOSITORY = "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64"
 
 ISO_PACKAGES = (
     "e2fsprogs-1.47.4-r0",
     "e2fsprogs-extra-1.47.4-r0",
     "e2fsprogs-libs-1.47.4-r0",
-    "libblkid-2.42.3-r1",
+    "libblkid-2.42.4-r3",
     "libcom_err-1.47.4-r0",
-    "libeconf-0.8.3-r0",
-    "libuuid-2.42.3-r1",
-    "musl-1.2.6-r3",
+    "libeconf-0.8.8-r0",
+    "libuuid-2.42.4-r3",
+    "musl-1.2.6-r7",
 )
 REPOSITORY_PACKAGES = {
-    "fstrim-2.42.3-r1": "2a8f896aec5059e80c3e57bbb678d38470cdaaa6a0926ce631baf3bc70d7e92d",
-    "libmount-2.42.3-r1": "a2a6fc6aab7a59c70ec060f5fb8c950be42d1a017934bf32e5dd6984eaab15cc",
+    "fstrim-2.42.4-r3": "679afa49485125bd1d2a5c841ca4e67ba7275f601297b4b795e381c072276489",
+    "libmount-2.42.4-r3": "1bf855470db4d8d7c2e0ecc64481fee827b84b4f690a9d249a7b87ef4b96a2cf",
 }
 
 

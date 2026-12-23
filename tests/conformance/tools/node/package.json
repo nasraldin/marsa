@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@devcontainers/cli": "0.91.0",
-    "testcontainers": "12.2.2"
+    "@devcontainers/cli": "0.93.0",
+    "testcontainers": "12.2.3"
   }
 }

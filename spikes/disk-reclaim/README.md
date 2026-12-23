@@ -2,7 +2,7 @@
 
 Use the [direct Rust boot harness](../vz-boot/README.md) on a physical Apple
 silicon Mac. Build it without the Swift feature and sign it as described
-there. Prepare the stock boot fixtures with the verified Alpine 3.24.4 ARM64
+there. Prepare the stock boot fixtures with the verified Alpine 3.25.1 ARM64
 virt ISO. Reuse that ISO for the storage tools.
 
 From the repository root, use a fresh directory on APFS.

@@ -48,11 +48,11 @@ gpui-pre-scheduler = { path = "third-party/gpui/gpui-pre-scheduler-0.3.13" }
 gpui-pre-macos = { path = "third-party/gpui/gpui-pre-macos-0.3.13" }
 hashbrown-old = { package = "hashbrown", path = "third-party/gpui/hashbrown-0.15.5" }
 flume = { path = "third-party/gpui/flume-0.12.0" }
-tonic = { path = "third-party/gpui/tonic-0.14.9" }
+tonic = { path = "third-party/gpui/tonic-0.14.11" }
 png = { path = "third-party/gpui/png-0.18.1" }
 exr = { path = "third-party/gpui/exr-1.74.3" }
-accesskit_consumer = { path = "third-party/gpui/accesskit_consumer-0.39.2" }
-accesskit_macos = { path = "third-party/gpui/accesskit_macos-0.27.2" }
+accesskit_consumer = { path = "third-party/gpui/accesskit_consumer-0.39.3" }
+accesskit_macos = { path = "third-party/gpui/accesskit_macos-0.27.3" }
 gpui-component = { path = "third-party/gpui/gpui-component-0.10.0" }
 gpui-base = { path = "third-party/gpui/gpui-base-0.10.0" }
 gpui-kit-assets = { path = "third-party/gpui/gpui-kit-assets-0.10.0" }

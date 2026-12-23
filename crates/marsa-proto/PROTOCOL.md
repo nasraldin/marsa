@@ -6,17 +6,17 @@ Cargo generates the bindings in its build output from the `proto/` directory.
 The host feature is enabled by default. The guest agent disables it so its
 static Linux binary only uses the guest messages and codec.
 
-Install the compiler for the **build host** from the upstream v36.2 release.
+Install the compiler for the **build host** from the upstream v37.1 release.
 Verify the archive's SHA-256 digest, unpack it, then add its `bin` directory
 to `PATH` or set `PROTOC` to the absolute path of `bin/protoc`.
 Cross-compiling the guest from macOS uses the macOS compiler.
-[Protocol Buffers v36.2 release](https://github.com/protocolbuffers/protobuf/releases/tag/v36.2)
+[Protocol Buffers v37.1 release](https://github.com/protocolbuffers/protobuf/releases/tag/v37.1)
 
 | Build host | Archive | SHA-256 |
 |---|---|---|
-| Apple silicon macOS | `protoc-36.2-osx-aarch_64.zip` | `9cd98a532c5c5e0c4161314de0225de27e4c8a323917b6ea7b1b714d3ae23466` |
-| Linux amd64 | `protoc-36.2-linux-x86_64.zip` | `121f6c7afe1d4d0e3ea6aab9432038599250134cbf4474cb1167d2c7decd4278` |
-| Linux arm64 | `protoc-36.2-linux-aarch_64.zip` | `8b8f18bd2b30346efbc698dd5a73dd7c805f3ef8380f6dfc95c768f3f1852f6a` |
+| Apple silicon macOS | `protoc-37.1-osx-aarch_64.zip` | `54960dc0dd71d714d653ec2050bd3f3b0e8393f4c3f174dffc89445e5cee601f` |
+| Linux amd64 | `protoc-37.1-linux-x86_64.zip` | `46f17ec11a31c78aee697c1e588924b8a3c85d72ffbd10690f6b617a331e4bd8` |
+| Linux arm64 | `protoc-37.1-linux-aarch_64.zip` | `9a7af4dd2e1fbfd72d84cf8c98733198d0aae28966871e57dca5e90236cc7462` |
 
 ```sh
 cargo build --locked -p marsa-proto

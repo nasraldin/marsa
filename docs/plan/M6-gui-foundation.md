@@ -332,3 +332,12 @@ context. CLI link management and four-variant acceptance remain open.
   - The replacement graph builds using native Apple text and Metal and the evidence states which interactive tests remain.
   - The same unmodified policy reports the exact blockers for the complete workspace and Apple target before and after the experiment.
 - **Evidence:** The [remediation report](../spikes/M6-14-gpui-dependency-remediation.md) records the replacements, native rendering and protocol results, and the strict dependency checks. The production GUI integration remains M6-01.
+
+### M6-15 Upgrade the native GPUI and Component releases together
+
+- **Status:** todo
+- **Depends on:** M0-11, M6-01, M6-04
+- **Docs:** [Framework version policy](../08-gui.md#framework-version-policy), [Upgrade procedure](../reference/gpui-upgrade.md)
+- **Do:** Refresh the paired engine and component pins, port the window lifecycle and native rendering tests, and retire patches superseded by upstream. Update the isolated framework probe.
+- **Deliver:** Verified source checksums, matching native packages, localized components and reviewed snapshots.
+- **Accept when:** The macOS workspace and patched package audits pass. The native tests cover keyboard dismissal, typography and direction, the component references pass in all four variants, and the standalone probe builds with its new window API.

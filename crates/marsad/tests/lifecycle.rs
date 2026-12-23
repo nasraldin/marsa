@@ -401,7 +401,7 @@ async fn pinned_cli_sees_the_context_and_retains_user_selection() {
     assert!(
         String::from_utf8(version.stdout)
             .unwrap()
-            .contains("Docker version 29.10.0")
+            .contains("Docker version 29.10.2")
     );
     let home = tempfile::Builder::new()
         .prefix("m4=, \"")

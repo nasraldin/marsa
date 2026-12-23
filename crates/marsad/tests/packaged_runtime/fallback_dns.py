@@ -123,8 +123,8 @@ def main(scratch, docker_socket, rootfs):
 
     for container, began in zip(containers, started, strict=True):
         assert run("inspect", "-f", "{{.State.StartedAt}} {{.State.Running}}", container) == f"{began} true"
-    assert run("version", "--format", "{{.Server.Version}}") == "29.10.0"
-    print("The same containers stayed running and Docker Engine 29.10.0 responded after the change")
+    assert run("version", "--format", "{{.Server.Version}}") == "29.10.2"
+    print("The same containers stayed running and Docker Engine 29.10.2 responded after the change")
 
 
 if __name__ == "__main__":

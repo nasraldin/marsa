@@ -31,7 +31,7 @@ use tokio_rustls::{
     TlsAcceptor,
     rustls::{
         ServerConfig,
-        crypto::ring,
+        crypto::aws_lc_rs,
         pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject as _},
     },
 };
@@ -142,7 +142,7 @@ impl EdgeEndpoint {
                     .map_err(io::Error::other)?;
                 let key = PrivateKeyDer::from_pem_slice(&key).map_err(io::Error::other)?;
                 let config =
-                    ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+                    ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
                         .with_safe_default_protocol_versions()
                         .map_err(io::Error::other)?
                         .with_no_client_auth()

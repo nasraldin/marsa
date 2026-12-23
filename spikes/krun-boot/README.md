@@ -12,7 +12,7 @@ test "$(git -C "$marsa_krun_scratch/source" rev-parse HEAD)" = \
   c4d283c233bc0ae1993c289ec2a1b4da2242f1f8 || exit 1
 (
   cd "$marsa_krun_scratch/source" &&
-  MACOSX_DEPLOYMENT_TARGET=27.0 cargo +1.100.0 build --locked \
+  MACOSX_DEPLOYMENT_TARGET=27.0 cargo +1.100.1 build --locked \
     -p libkrun --no-default-features --features blk,net
 ) || exit 1
 

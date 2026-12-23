@@ -1,6 +1,6 @@
 # Documentation checks
 
-Use Node.js 26.13.1 and a stable Google Chrome installation. From the repository root, run the checks with the Chrome executable for your platform.
+Use Node.js 26.15.1 and a stable Google Chrome installation. From the repository root, run the checks with the Chrome executable for your platform.
 
 ```sh
 npm --prefix xtask/docs-check ci --ignore-scripts

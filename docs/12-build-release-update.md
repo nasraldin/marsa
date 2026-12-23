@@ -15,9 +15,11 @@ How Marsa is built, packaged, signed, shipped and kept up to date on macOS.
 | Lint and format | `rustfmt`, `clippy` with warnings denied in CI | Proposed |
 | Dependency policy | `cargo-deny` (licences, bans, advisories), `cargo-audit` | Proposed |
 
-The guest agent TLS provider builds its freestanding ARM64 code with Clang
-and uses the pinned Rust toolchain's `llvm-tools` component for its ELF
-archives. The static guest programs link to the pinned Rust musl target.
+The host and guest configure Rustls with the AWS-LC provider. The guest build
+exports checksum-pinned ARM64 musl and Linux headers from the
+[builder](../guest/Dockerfile) using BuildKit. Clang uses that temporary sysroot
+on both macOS and Linux. The pinned Rust toolchain supplies the musl target
+and `llvm-tools` archiver. The headers stay out of the final guest image.
 
 ## Build graph
 

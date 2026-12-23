@@ -16,7 +16,7 @@ guest server key and must stay private.
 ```sh
 fixture=$(mktemp -d)
 sh crates/marsad/tests/packaged_runtime/proxy_fixture/prepare.sh \
-  "$PWD/target/guest" "$PWD/target/guest/alpine-minirootfs-3.24.4-aarch64.tar.gz" "$fixture"
+  "$PWD/target/guest" "$PWD/target/guest/alpine-minirootfs-3.25.1-aarch64.tar.gz" "$fixture"
 
 MARSA_VZ_PROXY_FIXTURE_DIR="$fixture/guest-fixture" \
 MACOSX_DEPLOYMENT_TARGET=27.0 cargo test --locked -p marsad --test packaged_runtime \
@@ -47,7 +47,7 @@ an assertion fails before revocation.
 ```sh
 fixture=$(mktemp -d)
 sh crates/marsad/tests/packaged_runtime/proxy_fixture/prepare.sh \
-  "$PWD/target/guest" "$PWD/target/guest/alpine-minirootfs-3.24.4-aarch64.tar.gz" \
+  "$PWD/target/guest" "$PWD/target/guest/alpine-minirootfs-3.25.1-aarch64.tar.gz" \
   "$fixture" --intercept
 MARSA_VZ_INTERCEPT_FIXTURE_DIR="$fixture/guest-fixture" \
 MARSA_TEST_DISPOSABLE_TRUST_DRIVER="$PWD/crates/marsad/tests/packaged_runtime/proxy_fixture/disposable_trust.sh" \

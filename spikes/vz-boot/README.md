@@ -28,7 +28,7 @@ target/debug/marsa-vz-spike rust "$scratch/fixtures" "$scratch/rust-console.log"
 target/debug/marsa-vz-spike swift "$scratch/fixtures" "$scratch/swift-console.log"
 ```
 
-`fixtures.py --iso <path>` reuses a downloaded Alpine 3.24.4 ARM64 virt ISO.
+`fixtures.py --iso <path>` reuses a downloaded Alpine 3.25.1 ARM64 virt ISO.
 Preparation copies a supplied ISO to a private temporary directory and
 verifies that copy and its decompressed kernel before use. The archive and generated guest image belong in the
 temporary directory. The macOS command opens no host listener. The guest echo

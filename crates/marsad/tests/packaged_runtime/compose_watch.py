@@ -165,9 +165,9 @@ def test_watch(root, docker_socket, rootfs, archive):
         return result.stdout.strip()
 
     compose_version = run("version", "--short", command=compose)
-    assert compose_version.removeprefix("v") == "5.8.0", compose_version
+    assert compose_version.removeprefix("v") == "5.8.1", compose_version
     engine_version = run("version", "--format", "{{.Server.Version}}")
-    assert engine_version == "29.10.0", engine_version
+    assert engine_version == "29.10.2", engine_version
     image = root / "watch-image.tar"
     make_image(image, rootfs, archive)
     run("import", str(image), IMAGE)
