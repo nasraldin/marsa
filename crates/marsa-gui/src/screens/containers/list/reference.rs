@@ -299,3 +299,38 @@ pub(super) fn project_filter(
             )
         })
 }
+
+/// Project identity is stable across sorting, filtering and presentation changes.
+pub(super) fn project_tile(
+    palette: Palette,
+    project: Option<&str>,
+    density: Density,
+    card: bool,
+) -> Div {
+    let [tile, ink, _] = palette.project_mark(project).map(Hsla::from);
+    let size = match (density, card) {
+        (Density::Compact, false) => 27.,
+        (Density::Compact, true) | (_, false) => 34.,
+        (_, true) => 44.,
+    };
+    div()
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .justify_center()
+        .size(px(size))
+        .rounded(px(size * 0.32))
+        .bg(tile)
+        .child(
+            Icon::empty()
+                .path(if card {
+                    "icons/box.svg"
+                } else if project.is_some() {
+                    "icons/layers.svg"
+                } else {
+                    "icons/boxes.svg"
+                })
+                .size(px(size * 0.57))
+                .text_color(ink),
+        )
+}

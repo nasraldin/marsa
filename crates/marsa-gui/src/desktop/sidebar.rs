@@ -284,15 +284,21 @@ pub(super) fn render(
         }
         let top = row(locale)
             .w_full()
-            .h(px(72.))
+            .h(px(if tide { 58. } else { 72. }))
             .padding_start(px(86.), cx)
             .padding_end(px(18.), cx)
             .gap_4()
-            .child(div().w(px(195.)).child(footer))
+            .child(div().w(px(214.)).child(footer))
             .child(search)
             .child(div().flex_1())
             .child(edit)
-            .child(collapse);
+            .children(
+                (!tide
+                    || window.viewport_size().width >= px(1340.)
+                        && desktop.display.ui_font_size
+                            == marsa_ui::preferences::UiFontSize::Default)
+                    .then_some(collapse),
+            );
         let top = div()
             .flex()
             .flex_col()

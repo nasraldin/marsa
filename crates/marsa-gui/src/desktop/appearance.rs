@@ -41,11 +41,55 @@ pub(super) fn background(palette: Palette, options: Options) -> gpui::Background
         BackgroundStyle::Solid => gpui::solid_background(neutral),
         BackgroundStyle::Tint => gpui::solid_background(tint),
         BackgroundStyle::Gradient => linear_gradient(
-            164.,
+            if options.design == WorkspaceDesign::Tide {
+                106.
+            } else {
+                164.
+            },
             linear_color_stop(tint, 0.),
             linear_color_stop(neutral, 1.),
         ),
     }
+}
+
+/// A single vector contour behind the horizontal navigation. Fixed paint
+/// complexity, no animation, no texture and no interference with hit testing.
+pub(super) fn wave(p: Palette, o: Options) -> Option<impl IntoElement> {
+    use gpui::{PathBuilder, canvas, point};
+    (o.design == WorkspaceDesign::Tide && o.style == BackgroundStyle::Gradient).then(|| {
+        canvas(
+            |_, _, _| (),
+            move |area, _, window, _| {
+                let pt = |x: f32, y: f32| {
+                    point(area.origin.x + area.size.width * x, area.origin.y + px(y))
+                };
+                for (delta, role) in [(0., ColorToken::AccentSubtle), (20., ColorToken::Workspace)]
+                {
+                    let mut path = PathBuilder::fill();
+                    path.move_to(pt(0., 85. + delta));
+                    path.cubic_bezier_to(
+                        pt(0.58, 53. + delta),
+                        pt(0.24, 12. + delta),
+                        pt(0.32, 151. + delta),
+                    );
+                    path.cubic_bezier_to(
+                        pt(1., 64. + delta),
+                        pt(0.82, -36. + delta),
+                        pt(0.82, 85. + delta),
+                    );
+                    path.line_to(pt(1., 160.));
+                    path.line_to(pt(0., 160.));
+                    path.close();
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, color(p, role).opacity(0.48));
+                    }
+                }
+            },
+        )
+        .absolute()
+        .w_full()
+        .h(px(160.))
+    })
 }
 
 impl Desktop {
@@ -429,7 +473,11 @@ impl Desktop {
             .child(
                 line()
                     .justify_between()
-                    .child(title(gui::GUI_WORKSPACE_SIDEBAR))
+                    .child(title(if o.design == WorkspaceDesign::Tide {
+                        gui::GUI_WORKSPACE_NAV_LABELS
+                    } else {
+                        gui::GUI_WORKSPACE_SIDEBAR
+                    }))
                     .child(
                         marsa_ui::gpui_component::checkbox::Checkbox::new("appearance-sidebar")
                             .checked(o.collapsed)

@@ -247,6 +247,15 @@ pub(crate) fn capture(
             app.update(|cx| {
                 cx.update_window(handle.into(), |_, window, cx| -> Result<(), String> {
                     window.set_scale_factor(2.);
+                    if PREVIEW && !bench {
+                        window.dispatch_event(
+                            gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                                position: gpui::point(px(4.), px(4.)),
+                                ..Default::default()
+                            }),
+                            cx,
+                        );
+                    }
                     if PREVIEW {
                         use marsa_ui::tokens::workspace::Density;
                         workspace::set_density(
@@ -527,14 +536,18 @@ fn press(key: &'static str, window: &mut Window, cx: &mut App) -> Result<(), Str
 
 fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
     use gpui::{MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point};
-    let x = if locale == Locale::Arabic { 66. } else { 1374. };
+    let x = if locale == Locale::Arabic {
+        316.
+    } else {
+        1124.
+    };
     let position = match case {
         "advanced" => point(
-            px(if locale == Locale::Arabic { 690. } else { 750. }),
-            px(104.),
+            px(if locale == Locale::Arabic { 860. } else { 580. }),
+            px(176.),
         ),
-        "context" => point(px(728.), px(241.)),
-        _ => point(px(x), px(241.)),
+        "context" => point(px(728.), px(316.)),
+        _ => point(px(x), px(316.)),
     };
     let button = if case == "context" {
         gpui::MouseButton::Right
@@ -594,6 +607,11 @@ fn tour(window: &mut Window, cx: &mut Context<Desktop>) {
             "multi",
             "clear",
             "rail",
+            "studio",
+            "studio-cards",
+            "tide",
+            "main",
+            "lagoon",
             "editor",
             "ocean",
             "dark",
@@ -620,7 +638,13 @@ fn tour(window: &mut Window, cx: &mut Context<Desktop>) {
                                     "narrow" => window.resize(size(px(1000.), px(620.))),
                                     "wide" => window.resize(size(px(1440.), px(900.))),
                                     "scroll" => shell.containers.read(cx).review_scroll(7),
-                                    "rail" => shell.collapsed = true,
+                                    "rail" => shell.collapsed = !shell.collapsed,
+                                    "studio" | "tide" | "lagoon" => {
+                                        let mut next = shell.options;
+                                        next.design = design(step);
+                                        next.collapsed = next.design == WorkspaceDesign::Lagoon;
+                                        shell.apply_options(next, window, cx);
+                                    }
                                     "editor" => shell.edit_appearance(window, cx),
                                     "ocean" | "dark" | "arabic" => {
                                         let mut settings = shell.options;

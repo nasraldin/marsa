@@ -71,15 +71,15 @@ impl Totals {
             .child(paint.absolute().size_full())
             .child(
                 div()
-                    .text_size(ui_size(34.))
+                    .text_size(ui_size(if total < 100 { 28. } else { 16. }))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(42.))
-                    .child(total.to_string()),
+                    .child(format!("{}/{}", self.states[0], total)),
             )
             .child(
                 div()
                     .text_size(ui_size(13.))
-                    .child(gui::GUI_DESKTOP_CONTAINERS.text(locale)),
+                    .child(gui::GUI_DESKTOP_RUNNING.text(locale)),
             )
     }
 
@@ -138,7 +138,11 @@ impl Totals {
             }
             let active = filter == view.filter;
             let warning = filter == StatusFilter::Unhealthy;
-            let label = filter.label(locale);
+            let label = if vertical && warning {
+                gui::GUI_WORKSPACE_WATCH.text(locale)
+            } else {
+                filter.label(locale)
+            };
             let fg = color(
                 p,
                 if warning {
@@ -149,14 +153,18 @@ impl Totals {
                     ColorToken::TextPrimary
                 },
             );
+            if warning && vertical {
+                block = block.child(div().flex_1());
+            }
             let button = Button::new(("engine-filter", index))
                 .ghost()
-                .h(px(40.))
+                .h(px(if vertical { 48. } else { 40. }))
                 .px_2()
                 .when(vertical, |b| {
                     b.w_full()
                         .rounded(px(14.))
                         .when(active, |b| b.bg(color(p, ColorToken::Workspace)))
+                        .when(warning, |b| b.bg(color(p, ColorToken::StatusErrorBg)))
                 })
                 .accessibility_label(format!("{label} {count}"))
                 .child(
@@ -194,6 +202,9 @@ impl Totals {
             block = block.child(
                 div()
                     .when(!vertical && active, |el| el.border_b_2().border_color(fg))
+                    .when(vertical && warning, |el| {
+                        el.rounded(px(14.)).bg(color(p, ColorToken::StatusErrorBg))
+                    })
                     .child(button),
             );
         }

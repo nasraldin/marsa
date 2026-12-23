@@ -375,12 +375,24 @@ pub(super) fn render(
     let available = f32::from(window.viewport_size().width) - if docked { 368. } else { 0. };
     let overview = PREVIEW
         && options.design == WorkspaceDesign::Lagoon
-        && available >= 1320.
+        && available >= if options.collapsed { 1320. } else { 1580. }
+        && !matches!(
+            screen.display.ui_font_size,
+            marsa_ui::preferences::UiFontSize::Large
+                | marsa_ui::preferences::UiFontSize::ExtraLarge
+        )
         && window.viewport_size().height >= px(720.)
         && status == states::TableState::Rows
         && !options.show_id
         && !docked;
     let studio = PREVIEW && options.design == WorkspaceDesign::Studio;
+    let tabs = studio
+        && available >= 1160.
+        && !matches!(
+            screen.display.ui_font_size,
+            marsa_ui::preferences::UiFontSize::Large
+                | marsa_ui::preferences::UiFontSize::ExtraLarge
+        );
     let mut layout = Columns::for_width(available, density);
     if overview && available < 1420. {
         layout.state = 164;
@@ -429,6 +441,11 @@ pub(super) fn render(
     let toolbar = status.can_create().then(|| {
         let filter_view = entity.downgrade();
         let current = view.filter;
+        let filter_label = if (tabs || overview) && current == StatusFilter::All {
+            gui::GUI_WORKSPACE_FILTERS.text(locale)
+        } else {
+            current.label(locale)
+        };
         let filters = row(cx)
             .items_center()
             .flex_wrap()
@@ -466,10 +483,10 @@ pub(super) fn render(
                 .child(
                     row(cx)
                         .gap_2()
-                        .child(current.label(locale))
+                        .child(filter_label)
                         .child(Icon::new(IconName::ChevronDown).size(px(14.))),
                 )
-                .accessibility_label(current.label(locale))
+                .accessibility_label(filter_label)
                 .dropdown_menu(move |menu, _, _| {
                     let menu = menu.check_side(Side::Right);
                     StatusFilter::ALL.into_iter().fold(menu, |menu, filter| {
@@ -605,11 +622,11 @@ pub(super) fn render(
         .size_full()
         .min_h_0()
         .gap_3()
+        .when(PREVIEW && options.design == WorkspaceDesign::Tide, |b| {
+            b.gap_2()
+        })
         .child(header)
-        .children(
-            (studio && status.can_create() && available >= 1160.)
-                .then(|| totals.controls(view, false, cx)),
-        )
+        .children((tabs && status.can_create()).then(|| totals.controls(view, false, cx)))
         .children(toolbar)
         .children((!PREVIEW && selected_actions).then(|| bulk_toolbar(view, summary, &screen, cx)));
 
@@ -743,7 +760,17 @@ pub(super) fn render(
                 .map(|index| {
                     let start = card_columns * index;
                     let entries = rows.iter().skip(start).take(card_columns);
-                    let mut cards = row(cx).h(px(150.)).w_full().gap_3().pb_3();
+                    let mut cards = row(cx)
+                        .h(px(if !PREVIEW {
+                            150.
+                        } else if density == Density::Compact {
+                            158.
+                        } else {
+                            192.
+                        }))
+                        .w_full()
+                        .gap_3()
+                        .pb_3();
                     let mut count = 0;
                     for row in entries {
                         if let Some(card) = render_entry(
@@ -1076,7 +1103,7 @@ fn group_row(
     let project = project.as_deref();
     let group_size = count;
     let design = workspace::columns(cx).0.design;
-    let [tile, ink, wash] = palette.project_mark(project).map(Hsla::from);
+    let wash = Hsla::from(palette.project_mark(project)[2]);
     let count = if PREVIEW && project.is_some() {
         let ratio = isolate_technical_text(&format!("{running}/{count}"));
         let state = gui::GUI_DESKTOP_RUNNING.text(locale);
@@ -1143,27 +1170,12 @@ fn group_row(
                 }),
         )
         .when(PREVIEW, |line| {
-            let small = presentation.density == Density::Compact;
-            line.child(
-                div()
-                    .flex()
-                    .flex_shrink_0()
-                    .items_center()
-                    .justify_center()
-                    .size(px(if small { 27. } else { 34. }))
-                    .rounded(px(11.))
-                    .bg(tile)
-                    .child(
-                        Icon::empty()
-                            .path(if project.is_some() {
-                                "icons/layers.svg"
-                            } else {
-                                "icons/boxes.svg"
-                            })
-                            .size(px(if small { 16. } else { 19. }))
-                            .text_color(ink),
-                    ),
-            )
+            line.child(reference::project_tile(
+                palette,
+                project,
+                presentation.density,
+                false,
+            ))
         })
         .when(!PREVIEW, |line| {
             line.child(
@@ -1467,6 +1479,81 @@ fn container_row(
         source.map_or("marsa", |source| source.as_ref()),
         id.as_str()
     );
+    if mode == ViewMode::Cards && PREVIEW {
+        let project = entry.compose_project();
+        let wash = Hsla::from(palette.project_mark(project)[2]);
+        let design = workspace::columns(cx).0.design;
+        let title = row(cx)
+            .items_center()
+            .gap_2()
+            .child(reference::project_tile(
+                palette,
+                project,
+                presentation.density,
+                true,
+            ))
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(name_cell())
+                    .child(
+                        tiny_image()
+                            .text_size(ui_size(12.))
+                            .line_height(px(19.))
+                            .h(px(19.)),
+                    ),
+            )
+            .children(check);
+        return div()
+            .id(SharedString::from(row_id))
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .p_4()
+            .rounded(px(20.))
+            .bg(if checked {
+                color(palette, row_background)
+            } else if design == WorkspaceDesign::Tide {
+                wash
+            } else {
+                color(palette, ColorToken::WorkspaceRail)
+            })
+            .hover(|s| s.bg(color(palette, ColorToken::BgHover)))
+            .child(title)
+            .child(
+                row(cx)
+                    .gap_2()
+                    .items_center()
+                    .child(reference::status(entry, presentation, cx))
+                    .child(div().flex_1())
+                    .child(ports),
+            )
+            .child(
+                row(cx)
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .truncate()
+                            .text_color(color(palette, ColorToken::TextMuted))
+                            .child(project.map(isolate_technical_text).unwrap_or_else(|| {
+                                gui::GUI_DESKTOP_STANDALONE.text(locale).into()
+                            })),
+                    )
+                    .child(lifecycle)
+                    .child(more),
+            )
+            .into_any_element();
+    }
     if mode == ViewMode::Cards {
         return div()
             .id(SharedString::from(row_id))
@@ -1479,7 +1566,6 @@ fn container_row(
             .gap_2()
             .p_3()
             .rounded_lg()
-            .when(PREVIEW, |r| r.rounded(px(18.)))
             .bg(color(palette, row_background))
             .border_1()
             .border_color(color(palette, ColorToken::BorderSubtle))

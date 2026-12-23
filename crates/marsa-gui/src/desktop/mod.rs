@@ -564,6 +564,10 @@ impl Render for Desktop {
                 system.prepare_lima_machine(lima, window, cx)
             });
         }
+        if PREVIEW && self.collapsed != self.options.collapsed {
+            self.options.collapsed = self.collapsed;
+            workspace::set_columns(self.options, cx);
+        }
         let (top, sidebar) = sidebar::render(self, window, cx);
         let studio =
             PREVIEW && self.options.design == marsa_ui::preferences::WorkspaceDesign::Studio;
@@ -824,6 +828,7 @@ impl Render for Desktop {
             })
             .when(PREVIEW, |page| {
                 page.bg(appearance::background(palette, self.options))
+                    .children(appearance::wave(palette, self.options))
             })
             .text_color(color(palette, ColorToken::TextPrimary))
             .child(if self.onboarding.is_some() {
