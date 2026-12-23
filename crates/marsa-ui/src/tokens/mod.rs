@@ -9,6 +9,7 @@ pub mod scale;
 #[cfg(test)]
 mod tests;
 pub mod typography;
+pub mod workspace;
 
 pub use color::{ColorToken, DIALOG_ELEVATION, Elevation, Rgb, accent_swatch};
 

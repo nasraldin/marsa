@@ -31,6 +31,8 @@ fn text_and_status_colors_meet_aa() {
 
     let accents = [MarsaBlue, Ocean, Fern, Coral, Amber, Violet];
     let text_surfaces = [
+        Workspace,
+        WorkspaceRail,
         BgCanvas,
         BgSurface,
         BgSidebar,

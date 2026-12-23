@@ -1,4 +1,4 @@
-//! Resolve GPUI Component control states from the Figma semantic palette.
+//! Resolve GPUI Component control states from the semantic palette.
 
 use gpui::{App, Hsla, px};
 use gpui_component::{Theme, ThemeMode};

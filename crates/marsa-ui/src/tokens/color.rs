@@ -31,6 +31,12 @@ impl From<Rgb> for gpui::Hsla {
 /// Foreground, surface, control, and data visualization roles.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ColorToken {
+    /// Flat workspace behind resource rows.
+    Workspace,
+    /// Persistent navigation and group headings.
+    WorkspaceRail,
+    /// Fine rules between adjacent data rows.
+    WorkspaceRule,
     /// `bg/canvas`
     BgCanvas,
     /// `bg/surface`
@@ -47,11 +53,11 @@ pub enum ColorToken {
     BgPressed,
     /// `bg/code`
     BgCode,
-    /// `glass/rail` in the Figma workspace shell.
+    /// `glass/rail`.
     GlassRail,
-    /// `glass/control` in the Figma workspace shell.
+    /// `glass/control`.
     GlassControl,
-    /// `glass/edge` in the Figma workspace shell.
+    /// `glass/edge`.
     GlassEdge,
     /// `text/primary`
     TextPrimary,
@@ -213,6 +219,9 @@ impl Palette {
             }
         }
         let (light, dark) = match role {
+            ColorToken::Workspace => (0xfcfcfd, 0x141922),
+            ColorToken::WorkspaceRail => (0xf2f4f7, 0x1d232e),
+            ColorToken::WorkspaceRule => (0xe2e6eb, 0x2c3441),
             ColorToken::BgCanvas => (0xe2eaf6, 0x0b1220),
             ColorToken::BgSurface => (0xf4f7fc, 0x101827),
             ColorToken::BgSidebar => (0xedf3fc, 0x192337),
