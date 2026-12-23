@@ -12,7 +12,8 @@ mod preferences;
 mod vm;
 mod workspace;
 pub use workspace::{
-    BackgroundStyle, ContainerPreferences, LayoutKey, WorkspaceDesign, WorkspacePreferences,
+    BackgroundStyle, ContainerPreferences, LayoutKey, PageCorners, WorkspaceDesign,
+    WorkspacePreferences,
 };
 
 pub use network::{NetworkMode, NetworkSettings, ProxySettings};

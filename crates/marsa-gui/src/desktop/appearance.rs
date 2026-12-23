@@ -12,8 +12,11 @@ use marsa_ui::{
     direction::{self, LogicalStyle as _},
     gpui::{Div, FontWeight, linear_color_stop, linear_gradient},
     gpui_component::{Disableable as _, Selectable as _, input::InputEvent},
-    preferences::{BackgroundStyle, WorkspacePreferences as Options},
-    tokens::{typography::ui_size, workspace::Density},
+    preferences::{BackgroundStyle, PageCorners, WorkspacePreferences as Options},
+    tokens::{
+        typography::ui_size,
+        workspace::{Density, page_radius},
+    },
 };
 use workspace::{controls, layouts::layout};
 

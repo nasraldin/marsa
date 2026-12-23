@@ -98,7 +98,6 @@ pub(crate) struct Desktop {
     health_alerts: environment_health::HealthAlerts,
     focus: FocusHandle,
     collapsed: bool,
-    glide: sidebar::Glide,
     options: marsa_ui::preferences::WorkspacePreferences,
     editor: Option<appearance::Editor>,
     profile_notice: Option<marsa_ui::TextKey>,
@@ -160,14 +159,6 @@ impl Desktop {
     ) -> Self {
         let accent = AccentColor::default();
         let palette = palette_for(window, Theme::System).with_accent(accent);
-        if PREVIEW {
-            // A hidden window has no scheduled glide. Re-evaluate when its
-            // visibility or activation changes, even without any engine event.
-            cx.observe_window_visibility(window, |_, _, _, cx| cx.notify())
-                .detach();
-            cx.observe_window_activation(window, |_, _, cx| cx.notify())
-                .detach();
-        }
         let _appearance_subscription = cx.observe_window_appearance(window, |this, window, cx| {
             if this.appearance_preference == Theme::System {
                 this.sync_appearance(window, cx);
@@ -312,7 +303,6 @@ impl Desktop {
             health_alerts: environment_health::HealthAlerts::default(),
             focus,
             collapsed: false,
-            glide: sidebar::Glide::default(),
             options: Default::default(),
             editor: None,
             profile_notice: None,
@@ -354,12 +344,6 @@ impl Desktop {
             setup_task: None,
             setup_complete: false,
             auto_start_pending: true,
-        }
-    }
-
-    fn resume_motion(&mut self, cx: &mut Context<Self>) {
-        if self.glide.interact(std::time::Instant::now()) {
-            cx.notify();
         }
     }
 
@@ -634,7 +618,6 @@ impl Render for Desktop {
             services: self.services.as_ref(),
         };
         let layout = workspace::layouts::layout(self.options.design);
-        let edge = PREVIEW && layout.full_bleed;
         let panel = self.appearance_panel(cx);
         let docked = panel.is_some() && window.viewport_size().width >= px(1350.);
         if PREVIEW {
@@ -803,9 +786,11 @@ impl Render for Desktop {
             .pb_4()
             .when(PREVIEW, |main| {
                 main.px(px(workspace::density(cx).inset()))
-                    .pt(px(if edge { 12. } else { 18. }))
+                    .pt(px(18.))
                     .when(layout.page.dense_header, |el| el.pt_2().pb_1())
-                    .rounded(px(if edge { 0. } else { 26. }))
+                    .rounded(px(marsa_ui::tokens::workspace::page_radius(
+                        self.options.corners,
+                    )))
                     .overflow_hidden()
                     .bg(color(palette, ColorToken::Workspace))
             })
@@ -817,11 +802,6 @@ impl Render for Desktop {
             .track_focus(&self.focus)
             .key_context("MarsaDesktop")
             .tab_group()
-            .when(PREVIEW && self.glide.enabled(), |page| {
-                page.on_mouse_move(cx.listener(|this, _, _, cx| this.resume_motion(cx)))
-                    .on_scroll(cx.listener(|this, _, _, cx| this.resume_motion(cx)))
-                    .capture_key_down(cx.listener(|this, _, _, cx| this.resume_motion(cx)))
-            })
             .when(PREVIEW, |page| {
                 page.on_action(cx.listener(|this, _: &ChooseWorkspace, window, cx| {
                     this.select_style(false, window, cx)
@@ -931,7 +911,7 @@ impl Render for Desktop {
                     .size_full()
                     .flex()
                     .flex_col()
-                    .when(!edge, |frame| frame.p_2())
+                    .p_2()
                     .children(top)
                     .child(
                         row(self.locale)

@@ -12,7 +12,6 @@ pub(crate) struct Layout {
     pub description: TextKey,
     pub collapsed: bool,
     pub horizontal: bool,
-    pub full_bleed: bool,
     pub summary: bool,
     pub tabs: bool,
     pub wave: bool,
@@ -48,7 +47,6 @@ impl Layout {
             description,
             collapsed: id.recommends_icons(),
             horizontal: false,
-            full_bleed: false,
             summary: false,
             tabs: false,
             wave: false,
@@ -99,8 +97,9 @@ const STUDIO: Layout = {
         gui::GUI_STYLE_STUDIO_DESCRIPTION,
     );
     style.navigation = Navigation::Sidebar;
-    style.full_bleed = true;
     style.tabs = true;
+    // Keep all ten sample services visible at 1440 × 900 with the inset sheet.
+    style.page.dense_header = true;
     style.page.raised_cards = true;
     style.page.status_chip = true;
     style

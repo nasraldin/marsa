@@ -1,6 +1,17 @@
 //! Shared logical geometry for the proposed shell and resource views.
 //! Keep hit regions stable while trading spare vertical space for more rows.
 use super::scale::Space;
+use crate::preferences::PageCorners;
+
+/// Outer radius of the workspace page in logical pixels. Scale this same
+/// geometry down for the style picker, without changing control radii.
+pub const fn page_radius(corners: PageCorners) -> f32 {
+    match corners {
+        PageCorners::Subtle => 14.,
+        PageCorners::Balanced => 26.,
+        PageCorners::Soft => 36.,
+    }
+}
 
 /// Session-wide resource spacing. Airy is the first design study.
 #[derive(Debug, Default, PartialEq, Eq, Clone, Copy)]

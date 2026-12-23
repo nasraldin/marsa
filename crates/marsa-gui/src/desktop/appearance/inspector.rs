@@ -241,6 +241,11 @@ impl Desktop {
             )
             .child(
                 section(p)
+                    .child(label(l, gui::GUI_WORKSPACE_CORNERS.text(l)))
+                    .child(self.corner_choices(o, cx)),
+            )
+            .child(
+                section(p)
                     .child(self.reset_heading(
                         gui::GUI_WORKSPACE_NAVIGATION,
                         gui::GUI_STYLE_RESET_CURRENT,

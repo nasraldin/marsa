@@ -46,49 +46,97 @@ impl Desktop {
             }))
     }
 
-    pub(super) fn theme_choices(&self, o: Options, cx: &Context<Self>) -> Div {
-        let (l, p) = (self.locale, self.palette);
+    fn illustrated_choice(
+        &self,
+        key: TextKey,
+        active: bool,
+        next: Options,
+        illustration: impl IntoElement,
+        cx: &Context<Self>,
+    ) -> Button {
+        let p = self.palette;
         let accent = color(p, ColorToken::AccentDefault);
-        row(l).w_full().gap_2().children(THEMES.map(|(key, theme)| {
-            let active = theme == o.theme;
-            let icon = match theme {
-                Theme::Light => "icons/sun.svg",
-                Theme::Dark => "icons/moon.svg",
-                Theme::System => "icons/monitor.svg",
-            };
-            let mut next = o;
-            next.theme = theme;
-            self.option_control(key, Some(active), next, cx)
-                .flex_1()
-                .min_w_0()
-                .h(px(60.))
-                .rounded(px(14.))
-                .p_0()
-                .border_1()
-                .border_color(if active {
-                    accent
-                } else {
-                    color(p, ColorToken::BorderSubtle)
-                })
-                .when(active, |b| b.bg(color(p, ColorToken::AccentSubtle)))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap_1()
-                        .text_size(ui_size(13.))
-                        .when(active, |d| {
-                            d.text_color(accent).font_weight(FontWeight::SEMIBOLD)
-                        })
-                        .child(svg().path(icon).size(px(18.)).text_color(if active {
-                            accent
+        self.option_control(key, Some(active), next, cx)
+            .flex_1()
+            .min_w_0()
+            .h(px(60.))
+            .rounded(px(14.))
+            .p_0()
+            .border_1()
+            .border_color(if active {
+                accent
+            } else {
+                color(p, ColorToken::BorderSubtle)
+            })
+            .when(active, |b| b.bg(color(p, ColorToken::AccentSubtle)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1()
+                    .text_size(ui_size(13.))
+                    .when(active, |d| {
+                        d.text_color(accent).font_weight(FontWeight::SEMIBOLD)
+                    })
+                    .child(illustration)
+                    .child(key.text(self.locale)),
+            )
+    }
+
+    pub(super) fn theme_choices(&self, o: Options, cx: &Context<Self>) -> Div {
+        row(self.locale)
+            .w_full()
+            .gap_2()
+            .children(THEMES.map(|(key, theme)| {
+                let active = theme == o.theme;
+                let icon = match theme {
+                    Theme::Light => "icons/sun.svg",
+                    Theme::Dark => "icons/moon.svg",
+                    Theme::System => "icons/monitor.svg",
+                };
+                let mut next = o;
+                next.theme = theme;
+                let glyph = svg().path(icon).size(px(18.)).text_color(color(
+                    self.palette,
+                    if active {
+                        ColorToken::AccentDefault
+                    } else {
+                        ColorToken::TextMuted
+                    },
+                ));
+                self.illustrated_choice(key, active, next, glyph, cx)
+            }))
+    }
+
+    pub(super) fn corner_choices(&self, o: Options, cx: &Context<Self>) -> Div {
+        let choices = [
+            (gui::GUI_WORKSPACE_CORNERS_SUBTLE, PageCorners::Subtle),
+            (gui::GUI_WORKSPACE_CORNERS_BALANCED, PageCorners::Balanced),
+            (gui::GUI_WORKSPACE_CORNERS_SOFT, PageCorners::Soft),
+        ];
+        row(self.locale)
+            .w_full()
+            .gap_2()
+            .children(choices.map(|(key, corners)| {
+                let mut next = o;
+                next.corners = corners;
+                let active = corners == o.corners;
+                let shape = div()
+                    .w(px(32.))
+                    .h(px(20.))
+                    .rounded(px(page_radius(corners) * 0.25))
+                    .border_2()
+                    .border_color(color(
+                        self.palette,
+                        if active {
+                            ColorToken::AccentDefault
                         } else {
-                            color(p, ColorToken::TextMuted)
-                        }))
-                        .child(key.text(l)),
-                )
-        }))
+                            ColorToken::TextMuted
+                        },
+                    ));
+                self.illustrated_choice(key, active, next, shape, cx)
+            }))
     }
 
     pub(super) fn preset_choices(&self, o: Options, cx: &Context<Self>) -> Div {

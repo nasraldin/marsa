@@ -194,20 +194,29 @@ impl Desktop {
         defaults.select(Default::default());
         defaults.reset_workspace();
         defaults.reset_appearance();
+        defaults.corners = PageCorners::default();
         defaults.compact = false;
         let options = if personalize {
             let style = layout(o.design);
+            let scaled = rem_size(self.display.ui_font_size) > 16.;
             let section = |key, controls: Div| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        note(key)
-                            .text_color(color(p, ColorToken::TextPrimary))
-                            .font_weight(FontWeight::SEMIBOLD),
-                    )
-                    .child(controls)
+                let heading = note(key)
+                    .text_color(color(p, ColorToken::TextPrimary))
+                    .font_weight(FontWeight::SEMIBOLD);
+                if short && !scaled {
+                    // Use the available width before letting the middle scroll.
+                    row(l)
+                        .gap_2()
+                        .child(heading.w(px(90.)).flex_shrink_0())
+                        .child(controls.flex_1().min_w_0())
+                } else {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(heading)
+                        .child(controls)
+                }
             };
             div()
                 .flex()
@@ -218,7 +227,7 @@ impl Desktop {
                 .child(
                     row(l)
                         .gap_3()
-                        .when(!short, |el| el.child(thumbnail(o, l, p)))
+                        .when(!short && !scaled, |el| el.child(thumbnail(o, l, p)))
                         .child(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
@@ -236,6 +245,10 @@ impl Desktop {
                 .child(section(
                     gui::GUI_WORKSPACE_PRESETS,
                     self.preset_choices(o, cx),
+                ))
+                .child(section(
+                    gui::GUI_WORKSPACE_CORNERS,
+                    self.corner_choices(o, cx),
                 ))
                 .child(section(
                     gui::GUI_WORKSPACE_DENSITY,
@@ -543,7 +556,7 @@ pub(super) fn thumbnail(o: Options, l: Locale, p: Palette) -> Div {
         .h_full()
         .flex_1()
         .min_w_0()
-        .when(!style.full_bleed, |el| el.rounded(px(5.)))
+        .rounded(px(page_radius(o.corners) * 0.2))
         .child(
             row(l)
                 .justify_between()
@@ -650,7 +663,7 @@ fn sample(o: Options, l: Locale, p: Palette, narrow: bool, short: bool, cx: &App
         .min_w_0()
         .p_3()
         .bg(surface)
-        .when(!style.full_bleed, |el| el.rounded(px(16.)))
+        .rounded(px(page_radius(o.corners) * 0.6))
         .child(
             row(l)
                 .justify_between()

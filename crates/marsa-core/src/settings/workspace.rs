@@ -122,6 +122,19 @@ pub enum BackgroundStyle {
     Tint,
 }
 
+/// The main content sheet has the same corners in every composition.
+#[derive(Clone, Copy, Default, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PageCorners {
+    /// A tighter curve for dense workspaces.
+    Subtle,
+    /// The original Harbor curve.
+    #[default]
+    Balanced,
+    /// A more pronounced curve, bounded to keep the content clear.
+    Soft,
+}
+
 /// Appearance and column choices only. Environment data is session-scoped.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
@@ -148,6 +161,8 @@ pub struct WorkspacePreferences {
     pub reverse_gradient: bool,
     /// Reduce distance between the two endpoints.
     pub soft_gradient: bool,
+    /// Shape of the main content sheet, independent of row density.
+    pub corners: PageCorners,
     /// Tighter rows.
     pub compact: bool,
     /// Keep navigation accessible by icon.
@@ -175,6 +190,7 @@ impl Default for WorkspacePreferences {
             style: BackgroundStyle::default(),
             reverse_gradient: false,
             soft_gradient: false,
+            corners: PageCorners::default(),
             compact: false,
             collapsed: false,
             show_id: false,
@@ -395,6 +411,28 @@ impl WorkspacePreferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_corners_are_bounded_and_shared_across_layouts() {
+        for name in ["subtle", "balanced", "soft"] {
+            let input = serde_json::json!({"version":3, "corners":name});
+            let mut o = WorkspacePreferences::decode(input.to_string().as_bytes()).unwrap();
+            o.select(WorkspaceDesign::Studio);
+            o.select(WorkspaceDesign::Harbor);
+            o.reset_appearance();
+            let saved: serde_json::Value = serde_json::from_slice(&o.encode().unwrap()).unwrap();
+            assert_eq!(saved["corners"], name);
+        }
+        for raw in [
+            br#"{"version":3,"corners":90,"compact":true}"#.as_slice(),
+            br#"{"version":3,"corners":"unknown","compact":true}"#,
+        ] {
+            assert!(WorkspacePreferences::decode(raw).is_none());
+            let legacy = WorkspacePreferences::decode(br#"{"version":3,"compact":true}"#).unwrap();
+            assert_eq!(WorkspacePreferences::recover(raw), Some(legacy));
+            assert_eq!(serde_json::to_value(legacy).unwrap()["corners"], "balanced");
+        }
+    }
 
     #[test]
     fn old_and_invalid_documents_have_predictable_results() {

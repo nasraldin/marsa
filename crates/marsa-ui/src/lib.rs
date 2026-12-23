@@ -41,9 +41,9 @@ pub mod preferences {
         AccentColor, ActivityRetention, BackgroundStyle, ContainerPreferences, DisplaySettings,
         DownloadFormat, EnvironmentAppearance, EnvironmentIcon, EnvironmentMonitoring, Language,
         LayoutKey, LogBufferSize, LogSettings, MaintenanceReview, NetworkMode,
-        NotificationSettings, OperateApproval, ReviewCadence, ReviewTarget, Settings, TerminalFont,
-        Theme, TimeFormat, UiFont, UiFontSize, UpdateChannel, VmBackend, WorkspaceDesign,
-        WorkspacePreferences, valid_compose_template,
+        NotificationSettings, OperateApproval, PageCorners, ReviewCadence, ReviewTarget, Settings,
+        TerminalFont, Theme, TimeFormat, UiFont, UiFontSize, UpdateChannel, VmBackend,
+        WorkspaceDesign, WorkspacePreferences, valid_compose_template,
     };
 }
 

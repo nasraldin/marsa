@@ -21,7 +21,7 @@ The [shared picker](../../../crates/marsa-gui/src/desktop/sidebar.rs) and the na
 
 In a native placement trial, the button beside the logo moved to a second row at icon width. The footer keeps the same point clickable in both states and leaves the engine menu independent of the brand. Use ⌘B when labels fit. At narrower widths, the button and keyboard shortcut preserve the saved choice until labels fit again. The old build failed both the footer click and the narrow-window shortcut regression checks. At 1340 px the first Tide trial clipped Settings. Adjusting route spacing and reserving the control pair fixed the fit.
 
-Expanded navigation uses the [English or Arabic artwork](../../../assets/brand/logo) for the current theme. [Icon mode](captures/current-harbor-collapsed-en-dark.jpg) keeps the mark. During active use with the local engine running, [the Manta glides in place](captures/current-manta-glide.gif) and the lettering stays still. The loop is a crop of a native Tide recording. The motion settles after ten seconds without input and resumes during interaction. Reduce Motion keeps the color and stops the glide. A [stopped engine](captures/current-harbor-stopped-ar-dark.jpg) has a still grayscale mark. Hover over Environments for the active connection and status. The logo has no hover treatment or menu.
+Expanded navigation uses the [English or Arabic artwork](../../../assets/brand/logo) for the current theme. [Icon mode](captures/current-harbor-collapsed-en-dark.jpg) keeps the mark. The logo stays still. The local engine state determines whether it appears in color or [grayscale](captures/current-harbor-stopped-ar-dark.jpg). Hover over Environments for the active connection and status. The logo has no hover treatment or menu.
 
 ## Same data, same task
 
@@ -34,9 +34,18 @@ Each workspace shows the same ten synthetic services at 1440 × 900 with comfort
 | **Tide** | [![Tide en-light](captures/current-tide-en-light.jpg)](captures/current-tide-en-light.jpg) | [![Tide en-dark](captures/current-tide-en-dark.jpg)](captures/current-tide-en-dark.jpg) | [![Tide ar-light](captures/current-tide-ar-light.jpg)](captures/current-tide-ar-light.jpg) | [![Tide ar-dark](captures/current-tide-ar-dark.jpg)](captures/current-tide-ar-dark.jpg) |
 | **Harbor** | [![Harbor en-light](captures/current-harbor-en-light.jpg)](captures/current-harbor-en-light.jpg) | [![Harbor en-dark](captures/current-harbor-en-dark.jpg)](captures/current-harbor-en-dark.jpg) | [![Harbor ar-light](captures/current-harbor-ar-light.jpg)](captures/current-harbor-ar-light.jpg) | [![Harbor ar-dark](captures/current-harbor-ar-dark.jpg)](captures/current-harbor-ar-dark.jpg) |
 
+## Page corners · زوايا الصفحة
+
+Open Appearance → Layout and choose a shape. Preview it on the current page, press Escape to cancel or Apply to keep it across all four workspaces. Existing profiles start with Balanced. Controls retain their own shape and hit area.
+
+These crops show the same Studio page at the same scale. In reading order, compare [Subtle · خفيفة · 14 px](captures/current-studio-subtle-en-dark.jpg), [Balanced · متوسطة · 26 px](captures/current-studio-en-dark.jpg) and [Soft · كبيرة · 36 px](captures/current-studio-soft-en-dark.jpg).
+
+![Subtle, Balanced and Soft page corners in English](captures/studio-page-corners-en-dark.png)
+![زوايا الصفحة في الاستوديو من اليمين إلى اليسار، خفيفة ومتوسطة وكبيرة](captures/studio-page-corners-ar-dark.png)
+
 ## Shared controls
 
-Use ⌥⌘A to open the Colors and Layout tabs, ⌥⌘S for workspace style, and ⌘K for search. Onboarding and Appearance share the same theme, preset and row spacing controls. Primary actions use the selected accent’s deeper stop with white text on light surfaces and its brighter stop with ink text on dark surfaces.
+Use ⌥⌘A to open the Colors and Layout tabs, ⌥⌘S for workspace style, and ⌘K for search. Onboarding and Appearance share the same theme, preset, page corner and row spacing controls. Primary actions use the selected accent’s deeper stop with white text on light surfaces and its brighter stop with ink text on dark surfaces.
 
 | Screen | English · Light | English · Dark | العربية · فاتح | العربية · داكن |
 |---|---|---|---|---|
@@ -58,7 +67,7 @@ The first reference suggested the inset work surface, soft surround and selectiv
 
 ## Make Marsa yours · اجعل مرسى على ذوقك
 
-The [Arabic dark window](captures/current-onboarding-ar-dark.jpg) shows the same four named choices. Pick a miniature or use ↑ and ↓ or 1–4. Continue, skip, restore the recommendations or enter Colors and spacing for System, Light, Dark, accent and density. Return without losing the draft. No account or live engine is involved.
+The [Arabic dark window](captures/current-onboarding-ar-dark.jpg) shows the same four named choices. Pick a miniature or use ↑ and ↓ or 1–4. Continue, skip, restore the recommendations or choose Customize appearance to set the theme, accent, page corners and density. Return without losing the draft. No account or live engine is involved.
 
 In Settings → Appearance, choose Workspace style. ⌥⌘A opens [Appearance](captures/current-tide-appearance-en-light.jpg) and ⌥⌘S opens [the picker](captures/current-style-selector-en-light.jpg) directly. Try a different style, then Previous style, Back to Appearance, Apply or Escape. ⌘Enter confirms valid edits. ⌘B toggles labels. Inspect [the minimum selector](captures/current-style-min-ar-dark.jpg), [custom colors](captures/current-custom-editor-ar-dark.jpg), [a saved profile after relaunch](captures/current-restored.jpg) and [view options](captures/current-view-options-en-dark.jpg).
 
@@ -110,7 +119,7 @@ To reproduce the package, collect the historical galleries as `original-images`,
 
 ## Verification and next gate
 
-For the navigation and controls update, the locked preview build, default GUI check, formatting, preview Clippy, 105 library tests and the 664-frame native gallery passed locally. The native host initially took keyboard focus after creating the desktop. Restoring desktop focus after mount made the shortcuts available before the first click. The review tour checks both navigation states, Appearance, style selection and Escape. The initial continuously animated version used 3.955% of a core in one five-second active Harbor sample. The final version lets the mark settle after ten seconds without input and never schedules its animation while hidden, inactive, editing, searching commands or using Reduce Motion. Native captures showed movement in all four layouts. In Harbor the mark settled and then resumed after a key event. A six-second sample starting 12 seconds after activation measured 0.004% of one core on this busy machine. This single observation cannot qualify the idle budget. The earlier timing series does not qualify the updated controls.
+The page corner and static logo revision passed 104 preview library tests, the default GUI check, preview Clippy, formatting, asset checks and 704 gallery cases with four additional switch captures. The gallery samples the rendered page boundary for all 48 combinations of layout, corner size, language and appearance. It also clicks the preset buttons and verifies that Escape restores the previous draft. In a separate native Harbor session, the accessibility actions for Appearance, Layout, Soft and Apply saved `soft`. The page corner matched pixel for pixel after relaunch. The logo has no timer or input handlers. Earlier timing samples cover a different implementation and do not qualify this revision.
 
 In the earlier V3 review, the locked release desktop build, qualification executable, formatting, workspace check, both Clippy configurations, brand validation, preview library tests and workspace tests passed locally. A concurrent build first consumed an outdated compiled core. A later run lacked a port-owner result under load. The owner lookup has a one-second deadline. The isolated retry and full rerun passed without changing that check. Platform-dependent ignored tests remain outside this evidence.
 

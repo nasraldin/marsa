@@ -9,7 +9,7 @@ use marsa_ui::{
 };
 use std::{path::PathBuf, time::Instant};
 
-use marsa_ui::preferences::WorkspaceDesign;
+use marsa_ui::preferences::{PageCorners, WorkspaceDesign};
 
 #[cfg(feature = "design-preview")]
 mod v3;
@@ -186,6 +186,16 @@ pub(crate) async fn capture(
                 "harbor-toolbar",
                 "tide-layout",
                 "harbor-layout",
+                "studio-layout",
+                "lagoon-layout",
+                "studio-subtle",
+                "studio-soft",
+                "lagoon-subtle",
+                "lagoon-soft",
+                "tide-subtle",
+                "tide-soft",
+                "harbor-subtle",
+                "harbor-soft",
                 "tide-appearance-min",
                 "harbor-appearance-large-text",
                 "custom-editor",
@@ -439,6 +449,11 @@ pub(crate) async fn capture(
                                 Language::English
                             };
                             o.theme = theme;
+                            if case.ends_with("-subtle") {
+                                o.corners = PageCorners::Subtle;
+                            } else if case.ends_with("-soft") {
+                                o.corners = PageCorners::Soft;
+                            }
                             o.select(if bench {
                                 design(&std::env::var("MARSA_REVIEW_DESIGN").unwrap_or_default())
                             } else {
@@ -516,6 +531,8 @@ pub(crate) async fn capture(
                                     | "tide-appearance"
                                     | "tide-layout"
                                     | "harbor-layout"
+                                    | "studio-layout"
+                                    | "lagoon-layout"
                                     | "tide-appearance-min"
                                     | "harbor-appearance-large-text"
                                     | "reset"
@@ -693,10 +710,59 @@ pub(crate) async fn capture(
                         assert_eq!(shell.locale, locale);
                     }
                     let pixels = window.render_snapshot().map_err(|e| e.to_string())?;
+                    if PREVIEW
+                        && matches!(
+                            case.split_once('-').unwrap_or((&case, "")),
+                            (
+                                "studio" | "harbor" | "tide" | "lagoon",
+                                "" | "subtle" | "soft"
+                            )
+                        )
+                    {
+                        // Sample the diagonal of the bottom trailing corner. All
+                        // four pages end 8 logical pixels inside the frame.
+                        let scale = pixels.width() as f32 / width;
+                        let sample = |inset: f32| {
+                            let d = ((8. + inset) * scale) as u32;
+                            let x = if locale == Locale::Arabic {
+                                d
+                            } else {
+                                pixels.width() - 1 - d
+                            };
+                            pixels.get_pixel(x, pixels.height() - 1 - d)
+                        };
+                        let inside = [2., 5.5, 9.].map(|d| sample(d) == sample(12.5));
+                        let expected = if case.ends_with("-subtle") {
+                            [false, true, true]
+                        } else if case.ends_with("-soft") {
+                            [false, false, false]
+                        } else {
+                            [false, false, true]
+                        };
+                        if inside != expected {
+                            return Err(format!(
+                                "{case}-{name}: unexpected sheet corner {inside:?}"
+                            ));
+                        }
+                    }
                     println!("{case},{name},{},{}", pixels.width(), pixels.height());
                     pixels
                         .save(folder.join(format!("{case}-{name}.png")))
                         .map_err(|e| e.to_string())?;
+                    if PREVIEW && case.ends_with("-layout") {
+                        let previous = root.read(cx).options;
+                        for (target, corners) in [
+                            ("corners-subtle", PageCorners::Subtle),
+                            ("corners-soft", PageCorners::Soft),
+                        ] {
+                            pointer(target, locale, window, cx);
+                            if root.read(cx).options.corners != corners {
+                                return Err(format!("{case}-{name}: {target} did not preview"));
+                            }
+                        }
+                        press("escape", window, cx)?;
+                        assert_eq!(root.read(cx).options, previous);
+                    }
                     if PREVIEW
                         && matches!(
                             case.as_str(),
@@ -985,7 +1051,7 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
         }
         "navigation-engine" | "toggle-hover" | "toggle-labels" => {
             let offset = if case == "navigation-engine" { 44. } else { 0. };
-            let padding = if style.full_bleed { 0. } else { 8. };
+            let padding = 8.;
             logical(
                 41. + padding,
                 f32::from(window.viewport_size().height) - 36. - padding - offset,
@@ -998,7 +1064,7 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
                 8.
             } else {
                 let rail = if options.collapsed { 82. } else { 232. };
-                rail + if style.full_bleed { 0. } else { 8. }
+                rail + 8.
             };
             logical(body + if case == "command-start" { 18. } else { 318. }, y)
         }
@@ -1006,10 +1072,12 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
             logical(if locale == Locale::Arabic { 48. } else { 124. }, 33.)
         }
         "tide-layout" => logical(1330., 283.),
-        "harbor-layout" => logical(1330., 235.),
+        "harbor-layout" | "studio-layout" | "lagoon-layout" => logical(1330., 235.),
+        "corners-subtle" => logical(1138., y + 354.),
+        "corners-soft" => logical(1354., y + 354.),
         "brand" => logical(48., 100.),
         "lagoon-running" => logical(1290., 420.),
-        "studio-running" => logical(440., 156.),
+        "studio-running" => logical(440., 142.),
         "choose-cards" => logical(1075., 242.),
         "view-options" => logical(1060., 176.),
         "harbor-cards-menu" => logical(438., 289.),

@@ -6,9 +6,9 @@ use marsa_ui::{
     direction::{LogicalStyle as _, POPOVER_BOTTOM_START},
     gpui::StatefulInteractiveElement as _,
     gpui::{
-        Animation, AnimationExt, AnyElement, Context, Div, FontWeight, InteractiveElement,
-        IntoElement, ParentElement, SpringAnimation, SpringConfig, Styled, StyledImage, Window,
-        div, img, prelude::FluentBuilder, px, svg,
+        AnimationExt, AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement,
+        ParentElement, SpringAnimation, SpringConfig, Styled, StyledImage, Window, div, img,
+        prelude::FluentBuilder, px, svg,
     },
     gpui_component::{
         Disableable as _, Icon, IconName, Selectable,
@@ -18,7 +18,6 @@ use marsa_ui::{
     is_brand_mark,
 };
 use marsa_ui::{gui_keys as gui, tokens::typography::ui_size};
-use std::time::{Duration, Instant};
 
 use crate::screens::{
     common::{align, color, row},
@@ -46,13 +45,12 @@ fn width_transition(id: &'static str, node: Div, width: f32) -> AnyElement {
 }
 
 pub(super) fn render(
-    desktop: &mut Desktop,
-    window: &marsa_ui::gpui::Window,
+    desktop: &Desktop,
+    window: &Window,
     cx: &mut Context<Desktop>,
 ) -> (Option<Div>, Option<AnyElement>) {
     let locale = desktop.locale;
     let style = layout(desktop.options.design);
-    let edge = PREVIEW && style.full_bleed;
     let horizontal_nav = PREVIEW && style.horizontal;
     // On shorter titlebars reserve room for native controls before hiding labels.
     let tight = horizontal_nav && window.viewport_size().width < px(1512.);
@@ -276,7 +274,7 @@ pub(super) fn render(
         cx,
     );
     if PREVIEW {
-        let brand = workspace_brand(desktop, collapsed, window, cx);
+        let brand = workspace_brand(desktop, collapsed);
         let command = gui::GUI_DESKTOP_SEARCH_COMMANDS.text(locale);
         let search = controls::action(Button::new("workspace-commands").custom(quiet))
             .w(px(320.))
@@ -331,13 +329,7 @@ pub(super) fn render(
         // Search follows the sheet, inset 8 px from its leading edge. Native
         // window controls share the navigation area, never the search field.
         let rtl = locale == marsa_ui::Locale::Arabic;
-        let spacer = if horizontal_nav {
-            0.
-        } else if edge {
-            width - 8.
-        } else {
-            width
-        };
+        let spacer = if horizontal_nav { 0. } else { width };
         let actions = row(locale)
             .w_full()
             .flex_shrink_0()
@@ -349,11 +341,7 @@ pub(super) fn render(
             .child(div().flex_1())
             .child(choose)
             .child(edit);
-        let top = div()
-            .flex()
-            .flex_col()
-            .flex_shrink_0()
-            .when(edge, |el| el.pt_2().px_2());
+        let top = div().flex().flex_col().flex_shrink_0();
         if horizontal_nav {
             // Tide has no rail. Reserve native titlebar space on the routes
             // row and keep the same command row immediately above its page.
@@ -385,9 +373,7 @@ pub(super) fn render(
         }
         let top = top.child(actions);
         let top = top
-            .when(!edge && style.navigation == Navigation::Header, |el| {
-                el.pb_4()
-            })
+            .when(style.navigation == Navigation::Header, |el| el.pb_4())
             .when(style.navigation == Navigation::Integrated, |el| {
                 el.pb(px(2.))
             });
@@ -686,139 +672,37 @@ fn context_card(
     )
 }
 
-// A capped GPUI animation still schedules a window redraw. Only keep it
-// alive during use. Input extends the glide without restarting its phase.
-#[derive(Default)]
-pub(super) struct Glide {
-    last_activity: Option<Instant>,
-}
-
-impl Glide {
-    const COAST: Duration = Duration::from_secs(10);
-
-    pub(super) fn enabled(&self) -> bool {
-        self.last_activity.is_some()
-    }
-
-    fn amplitude(&mut self, enabled: bool, now: Instant) -> f32 {
-        if !enabled {
-            self.last_activity = None;
-            return 0.;
-        }
-        let elapsed = now.duration_since(*self.last_activity.get_or_insert(now));
-        Self::COAST.saturating_sub(elapsed).as_secs_f32().min(1.)
-    }
-
-    pub(super) fn interact(&mut self, now: Instant) -> bool {
-        let Some(last) = self.last_activity.as_mut() else {
-            return false;
-        };
-        let settled = now.duration_since(*last) >= Self::COAST;
-        *last = now;
-        settled
-    }
-}
-
-// Both supplied lockups are 848 × 210. The Manta occupies the first 326
-// units in reading order. Two clipped views of the original SVG keep the
-// lettering completely still, including when the engine is stopped.
 const LOGO_WIDTH: f32 = 136.;
 
-fn swim_offset(progress: f32) -> (f32, f32) {
-    let phase = progress * std::f32::consts::TAU;
-    // A small glide follows the downstroke. The return is slower.
-    (
-        1.2 * phase.cos(),
-        -3.5 * phase.sin() - 0.7 * (2. * phase).sin(),
-    )
-}
-
-fn workspace_brand(
-    desktop: &mut Desktop,
-    short: bool,
-    window: &Window,
-    cx: &Context<Desktop>,
-) -> impl IntoElement + use<> {
+// One static SVG at its original aspect ratio. Rendering the brand needs
+// no timer, input listener or animation frame, even while the engine runs.
+fn workspace_brand(desktop: &Desktop, short: bool) -> impl IntoElement + use<> {
     let locale = desktop.locale;
-    let (image, width, height, mark) = if short {
-        (marsa_ui::MARSA_MARK, 44., 44., 44.)
+    let (image, width, height) = if short {
+        (marsa_ui::MARSA_MARK, 44., 44.)
     } else {
         (
             marsa_ui::workspace_logo(locale, desktop.palette.is_dark()),
             LOGO_WIDTH,
             LOGO_WIDTH * 210. / 848.,
-            LOGO_WIDTH * 326. / 848.,
         )
     };
-    let active = status::engine_symbol(desktop.engine()).is_none();
-    let swim = active
-        && !cx.reduce_motion()
-        && window.is_window_active()
-        && window.is_visible()
-        && desktop.editor.is_none()
-        && !desktop.palette_open;
-    let amplitude = desktop.glide.amplitude(swim, Instant::now());
-    let artwork = || img(image).w(px(width)).h(px(height)).flex_shrink_0();
-    let ray = row(locale)
-        .absolute()
-        .inset_start(px(0.), cx)
-        .top_0()
-        .w(px(width))
-        .h_full()
-        .justify_center()
-        .child(artwork().grayscale(!active));
-    let frame = row(locale)
+    let state = desktop.engine();
+    row(locale)
+        .id("workspace-brand")
+        .role(marsa_ui::gpui::accesskit::Role::Image)
+        .aria_label(gui::GUI_DESKTOP_MARSA.text(locale))
+        .aria_description(status::text(locale, state))
         .w(px(width))
         .h(px(44.))
         .flex_shrink_0()
         .child(
-            div()
-                .relative()
-                .w(px(mark))
-                .h_full()
-                .overflow_hidden()
-                .child(if amplitude > 0. {
-                    ray.with_animation(
-                        "manta-swim",
-                        Animation::new(Duration::from_millis(3400))
-                            .repeat()
-                            .with_max_fps(12.),
-                        move |ray, progress| {
-                            let (dx, dy) = swim_offset(progress);
-                            // Center the rigid artwork in the moving crop. Its
-                            // dimensions never change and the wordmark stays fixed.
-                            ray.w(px(width + 2. * amplitude * dx))
-                                .top(px(amplitude * dy))
-                        },
-                    )
-                    .into_any_element()
-                } else {
-                    ray.into_any_element()
-                }),
+            img(image)
+                .w(px(width))
+                .h(px(height))
+                .flex_shrink_0()
+                .grayscale(status::engine_symbol(state).is_some()),
         )
-        .when(!short, |r| {
-            r.child(
-                div()
-                    .relative()
-                    .w(px(width - mark))
-                    .h_full()
-                    .overflow_hidden()
-                    .child(
-                        row(locale)
-                            .absolute()
-                            .inset_start(px(-mark), cx)
-                            .top_0()
-                            .w(px(width))
-                            .h_full()
-                            .child(artwork()),
-                    ),
-            )
-        });
-    frame
-        .id("workspace-brand")
-        .role(marsa_ui::gpui::accesskit::Role::Image)
-        .aria_label(gui::GUI_DESKTOP_MARSA.text(locale))
-        .aria_description(status::text(locale, desktop.engine()))
 }
 
 /// Render a context glyph. Brand SVGs/PNGs use `img` so theme tinting cannot recolor them.
@@ -847,36 +731,4 @@ fn context_icon(system: &SystemView, workspace: &ExternalWorkspace) -> &'static 
         return "icons/laptop.svg";
     }
     environment_icon_path(icon)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn glide_coasts_to_rest_and_only_resumes_when_enabled() {
-        let mut glide = Glide::default();
-        let start = Instant::now();
-        let end = start + Glide::COAST;
-        assert_eq!(glide.amplitude(true, start), 1.);
-        assert_eq!(glide.amplitude(true, end - Duration::from_millis(500)), 0.5);
-        assert_eq!(glide.amplitude(true, end), 0.);
-        assert!(glide.interact(end));
-        assert_eq!(glide.amplitude(true, end), 1.);
-        assert!(!glide.interact(end + Duration::from_secs(1)));
-        assert_eq!(glide.amplitude(false, end + Glide::COAST), 0.);
-        assert!(!glide.interact(end + Glide::COAST));
-        assert!(!glide.enabled());
-    }
-
-    #[test]
-    fn manta_stays_in_its_clip_through_a_seamless_cycle() {
-        for step in 0..=100 {
-            let (x, y) = swim_offset(step as f32 / 100.);
-            assert!(x.abs() <= 1.2 && y.abs() < 4.);
-        }
-        let (x, y) = swim_offset(1.);
-        assert!((x - swim_offset(0.).0).abs() < 0.001 && y.abs() < 0.001);
-        assert!(swim_offset(0.25).1 < -3. && swim_offset(0.75).1 > 3.);
-    }
 }
