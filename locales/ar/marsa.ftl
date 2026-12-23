@@ -713,14 +713,14 @@ gui-desktop-running = قيد التشغيل
 gui-desktop-stopped = متوقف
 gui-desktop-paused = متوقف مؤقتًا
 
-### Figma accent choices
+### Desktop accent choices
 
 gui-accent-title = لون التمييز
 gui-accent-description = استخدم هذا اللون للأزرار والروابط والتحديدات في أي مظهر.
-gui-accent-marsa-blue = أزرق مرسى
+gui-accent-marsa-blue = أزرق
 gui-accent-ocean = محيط
 gui-accent-fern = سرخس
-gui-accent-coral = مرجاني
+gui-accent-coral = مرسى المرجاني (الافتراضي)
 gui-accent-amber = كهرماني
 gui-accent-violet = بنفسجي
 

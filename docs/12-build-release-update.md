@@ -139,7 +139,7 @@ requires the complete notice set. Use new output paths under a private workspace
 
 Verify the checksums in the [font asset inventory](../assets/fonts/README.md) before copying the native fonts and their original notice into the bundle.
 
-Copy the verified [Harbor icon](../assets/icons/README.md) into `Contents/Resources/Marsa.icns` and set `CFBundleIconFile` to `Marsa.icns`.
+The bundle task checks the [Manta app icon](../assets/icons/README.md) against `assets/icons/SHA256SUMS` and copies it to `Contents/Resources/Marsa.icns`. Keep `CFBundleIconFile` set to `Marsa.icns`. Run the [brand checks](reference/brand.md#verification) before packaging. Only the app icon belongs in the bundle resources. The desktop embeds its own small transparent mark. Keep documentation images, platform exports and generation tools out of the package.
 
 Verify the checksums in the [font asset inventory](../assets/fonts/README.md) before copying the native fonts and their original notice into the bundle.
 

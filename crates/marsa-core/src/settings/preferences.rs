@@ -34,25 +34,19 @@ pub enum Theme {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccentColor {
-    /// The default Marsa blue.
-    #[default]
+    /// Original blue accent, retained for saved preferences.
     MarsaBlue,
     /// Cool cyan accent.
     Ocean,
     /// Green accent.
     Fern,
-    /// Warm rose accent.
+    /// Marsa's default coral accent.
+    #[default]
     Coral,
     /// Amber accent.
     Amber,
     /// Purple accent.
     Violet,
-}
-
-impl AccentColor {
-    fn is_default(&self) -> bool {
-        *self == Self::MarsaBlue
-    }
 }
 
 /// Maximum UTF-8 byte length of a saved Compose template.
@@ -216,7 +210,7 @@ pub struct UiSettings {
     /// Appearance preference applied on all screens.
     pub theme: Theme,
     /// Tint used by interactive desktop controls.
-    #[serde(skip_serializing_if = "AccentColor::is_default")]
+    /// Persist the selected value even when a different version has a different default.
     pub accent_color: AccentColor,
     /// Typography and time display for the desktop.
     #[serde(skip_serializing_if = "DisplaySettings::is_default")]

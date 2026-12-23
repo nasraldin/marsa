@@ -6,6 +6,15 @@ Instructions for AI coding agents (and people) working in this repository. Read 
 
 Marsa is a fast, open-source, Docker-compatible container desktop for macOS on Apple silicon. The design is in [`docs/`](docs/README.md). The work is broken into tasks in [`docs/plan/`](docs/plan/README.md).
 
+## Product identity
+
+The owner approved **Manta** as the primary Marsa (مرسى) mark in [D-041](docs/15-decisions.md#d-041-adopt-the-manta-identity). This applies to the app, its local environment, documentation and distribution. Read the [brand guide](docs/reference/brand.md) before changing any of them.
+
+- Use [the vector source](assets/brand/manta.svg) and [supplied logos](assets/brand/logo). Older screenshots and Figma exports can show Harbor or blue. Follow the current guide for artwork and default accent.
+- In GPUI use `img(marsa_ui::MARSA_MARK)`. Never flip, tint, stretch or retype a logo. Keep other providers’ marks intact.
+- Use the [semantic tokens](crates/marsa-ui/src/tokens/color.rs). Coral, Apricot and Ink are fixed artwork colours. Resolve controls through the saved accent, defaulting to Marsa Coral. Keep status, destructive actions, ANSI colours and charts independent.
+- Edit the source vectors or [palette](assets/brand/colors.json) first. Keep the Rust tokens in sync. Run `node assets/brand/export.mjs --write` after source changes, then `node assets/brand/export.mjs --check` and `cargo test --locked -p marsa-ui -p marsa-core`. Review both languages and appearances and include regenerated files and inventories together.
+
 ## Before you start any task
 
 1. Read [`docs/README.md`](docs/README.md) and [`docs/02-architecture-overview.md`](docs/02-architecture-overview.md).

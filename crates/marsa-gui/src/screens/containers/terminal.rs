@@ -723,7 +723,7 @@ fn ansi_color(color_value: Color, palette: Palette, fallback: ColorToken) -> Hsl
                 1 => ColorToken::StatusError,
                 2 => ColorToken::StatusRunning,
                 3 => ColorToken::StatusWarning,
-                4 => ColorToken::AccentDefault,
+                4 => ColorToken::TerminalBlue,
                 5 => ColorToken::ChartMemory,
                 6 => ColorToken::ChartNetwork,
                 _ => ColorToken::TextPrimary,

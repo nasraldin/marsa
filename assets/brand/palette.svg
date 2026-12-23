@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="912" height="108" viewBox="0 0 912 108">
+  <title>Coral, Apricot and Ink</title>
+  <g transform="translate(0 0)">
+    <rect width="296" height="108" rx="12" fill="#FE7550"/>
+    <g fill="#08152A">
+      <text x="24" y="43" font-family="sans-serif" font-weight="600" font-size="21">Coral</text>
+      <text x="24" y="79" font-family="monospace" font-size="20">#FE7550</text>
+    </g>
+  </g>
+  <g transform="translate(308 0)">
+    <rect width="296" height="108" rx="12" fill="#FECC8B"/>
+    <g fill="#08152A">
+      <text x="24" y="43" font-family="sans-serif" font-weight="600" font-size="21">Apricot</text>
+      <text x="24" y="79" font-family="monospace" font-size="20">#FECC8B</text>
+    </g>
+  </g>
+  <g transform="translate(616 0)">
+    <rect width="296" height="108" rx="12" fill="#08152A"/>
+    <g fill="#FFFFFF">
+      <text x="24" y="43" font-family="sans-serif" font-weight="600" font-size="21">Ink</text>
+      <text x="24" y="79" font-family="monospace" font-size="20">#08152A</text>
+    </g>
+  </g>
+</svg>

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/brand/logo/en-dark.svg">
+    <img src="../assets/brand/logo/en-light.svg" alt="Marsa" width="200">
+  </picture>
+</p>
+
 # Marsa documentation
 
 This folder is the single source of truth for what Marsa is, how it is built and in what order. It was written from the planning sessions that fixed the architecture, and it is meant to be read by both people and coding agents.
@@ -8,6 +15,7 @@ This folder is the single source of truth for what Marsa is, how it is built and
 |---|---|
 | Understand the product and its limits | [01 Vision and scope](01-vision-and-scope.md) |
 | See the whole system on one page | [02 Architecture overview](02-architecture-overview.md) |
+| Use the logo, palette or icons | [Manta identity and exports](reference/brand.md) · [Desktop design tokens](08-gui.md#design-tokens) |
 | Work on a specific part | The component doc for that part (03 to 12) |
 | Know why something was chosen | [15 Decision records](15-decisions.md) |
 | Know what is still uncertain | [16 Risks and open questions](16-risks-and-open-questions.md) |

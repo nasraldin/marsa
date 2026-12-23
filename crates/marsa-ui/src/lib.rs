@@ -23,7 +23,7 @@ rust_i18n::i18n!("../../locales/components");
 mod assets;
 
 #[cfg(target_os = "macos")]
-pub use assets::{brand_mark_for_source, is_brand_mark};
+pub use assets::{MARSA_MARK, brand_mark_for_source, is_brand_mark};
 
 #[cfg(target_os = "macos")]
 pub use {

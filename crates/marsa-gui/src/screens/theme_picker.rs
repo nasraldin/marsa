@@ -10,6 +10,7 @@ use marsa_ui::{
     gpui_component::{Disableable as _, button::Button},
     gui_keys as gui,
     preferences::Theme,
+    tokens::Appearance,
 };
 
 use super::common::{color, row};
@@ -45,13 +46,13 @@ pub(crate) fn theme_picker<T: 'static>(
             (
                 Theme::Light,
                 gui::GUI_DESKTOP_LIGHT,
-                Palette::Light,
+                palette.with_appearance(Appearance::Light),
                 "icons/sun.svg",
             ),
             (
                 Theme::Dark,
                 gui::GUI_DESKTOP_DARK,
-                Palette::Dark,
+                palette.with_appearance(Appearance::Dark),
                 "icons/moon.svg",
             ),
         ]

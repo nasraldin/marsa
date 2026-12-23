@@ -37,7 +37,7 @@ use marsa_ui::{
         scroll::ScrollableElement as _,
     },
     gui_keys as gui,
-    preferences::DisplaySettings,
+    preferences::{AccentColor, DisplaySettings},
     tokens::{
         scale::{Radius, Space},
         typography::{Role, rem_size},
@@ -61,13 +61,15 @@ pub(super) fn run() -> ExitCode {
     };
     marsa_ui::run(move |window, cx, system_locale| {
         let locale = locale.unwrap_or(system_locale);
-        let palette = appearance.unwrap_or_else(|| {
-            if Theme::global(cx).is_dark() {
-                Palette::Dark
-            } else {
-                Palette::Light
-            }
-        });
+        let palette = appearance
+            .unwrap_or_else(|| {
+                if Theme::global(cx).is_dark() {
+                    Palette::Dark
+                } else {
+                    Palette::Light
+                }
+            })
+            .with_accent(AccentColor::default());
         let display = DisplaySettings::default();
         set_locale(locale, cx);
         palette.apply_to_components(locale, display, cx);

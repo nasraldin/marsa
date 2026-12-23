@@ -224,9 +224,8 @@ impl SystemView {
     pub(crate) fn accent(&self) -> AccentColor {
         self.settings
             .as_ref()
-            .map_or(AccentColor::MarsaBlue, |(settings, _)| {
-                settings.ui.accent_color
-            })
+            .map(|(settings, _)| settings.ui.accent_color)
+            .unwrap_or_default()
     }
 
     /// Return the saved Compose template, or the built-in one if settings are available.

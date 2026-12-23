@@ -1,0 +1,27 @@
+{
+  "brand": {
+    "coral": "#FE7550",
+    "apricot": "#FECC8B",
+    "ink": "#08152A"
+  },
+  "light": {
+    "surface": "#F4F7FC",
+    "text": "#171C2B",
+    "accent": "#A4361D",
+    "hover": "#93301A",
+    "pressed": "#832B17",
+    "focus": "#A4361D",
+    "subtle": "#FFEDE6",
+    "on-accent": "#FFFFFF"
+  },
+  "dark": {
+    "surface": "#101827",
+    "text": "#EFF2FA",
+    "accent": "#FFA385",
+    "hover": "#FFB097",
+    "pressed": "#F19275",
+    "focus": "#FFA385",
+    "subtle": "#473C46",
+    "on-accent": "#06203A"
+  }
+}

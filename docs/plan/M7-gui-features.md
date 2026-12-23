@@ -166,7 +166,7 @@ The desktop route wires lifecycle controls, resource preferences, boot details a
   - About lists the versions from the guest manifest and the upstream binaries.
   - Sharing shows exact pending bind paths and offers once, always and deny. An approved static share displays the restart requirement and preserves workloads until the owner explicitly applies it.
 
-General settings includes the Figma accent choices, desktop appearance, language,
+General settings includes six accent choices with Marsa Coral as the default, desktop appearance, language,
 launch at login, and notification preferences. Network settings use guarded
 proxy activation. LAN exposure (Q-07), the global Docker socket (Q-08), and
 unsupported host-tool integration remain open.
@@ -831,10 +831,10 @@ English and Arabic copy cover the history card, disk card, resources label, and 
 - **Status:** done
 - **Depends on:** M7-43
 - **Docs:** [08 Screens](../08-gui.md#screens)
-- **Do:** Use the Marsa harbor mark for the Marsa environment entry; resolve Lima/Colima and other contexts via engine brand marks (Docker, Podman, …). Replace Images trailing actions with icon buttons for refresh, pull, load-from-tar, and a prune menu (unused vs dangling) backed by Docker `/images/prune`.
+- **Do:** Use the [Manta mark](../reference/brand.md) for the Marsa environment entry and resolve Lima/Colima and other contexts via engine brand marks (Docker, Podman, …). Replace Images trailing actions with icon buttons for refresh, pull, load-from-tar, and a prune menu (unused vs dangling) backed by Docker `/images/prune`.
 - **Deliver:** Sidebar icon fix, `prune_images` client route, Images icon rail, English and Arabic copy.
 - **Accept when:**
-  - Environment menu shows harbor for Marsa and the correct engine logo for Lima·docker / Podman-style sources.
+  - Environment menu shows Manta for Marsa and the correct engine logo for Lima·docker / Podman-style sources.
   - Images toolbar offers refresh, pull, load tar, and both prune confirms.
   - Verify English/Arabic and light/dark.
 

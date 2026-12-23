@@ -1,4 +1,13 @@
-# Marsa
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo/bilingual-dark.svg">
+    <img src="assets/brand/logo/bilingual-light.svg" alt="Marsa · مرسى" width="248">
+  </picture>
+</h1>
+
+<p align="center">
+  <a href="docs/user/README.md">User guide</a> · <a href="docs/user/ar/README.md">دليل الاستخدام</a> · <a href="docs/reference/brand.md">Brand assets</a>
+</p>
 
 Marsa (Arabic: مرسى, "harbour") is a fast, lightweight, open-source desktop app for running Docker containers. It replaces the heavy parts of Docker Desktop (the Electron GUI and the general-purpose VM stack) and keeps the open-source Docker engine unmodified.
 
@@ -19,7 +28,7 @@ Marsa (Arabic: مرسى, "harbour") is a fast, lightweight, open-source desktop 
 | Container images | Native linux/arm64 and translated linux/amd64 (M4-14 qualification in progress) |
 | Hypervisor | Apple Virtualization.framework (libkrun evaluated as a second backend) |
 | Guest | Alpine-based minimal root filesystem, read-only, with a separate data disk |
-| GUI | GPUI with gpui-component, gated by a right-to-left spike |
+| GUI | GPUI with gpui-component and [Marsa’s design tokens](docs/08-gui.md#design-tokens) |
 | Licence | [MIT](LICENSE) |
 
 Windows (WSL2) and Linux (native engine) follow after the macOS release, on the same daemon.
@@ -28,7 +37,7 @@ Windows (WSL2) and Linux (native engine) follow after the macOS release, on the 
 
 Start with [docs/README.md](docs/README.md). It indexes the architecture, every component design, the decision records and the task-by-task implementation plan.
 
-Coding agents: read [AGENTS.md](AGENTS.md) before doing anything.
+Read [AGENTS.md](AGENTS.md) before picking up a task. The [Manta identity guide](docs/reference/brand.md) covers the official artwork, accessible coral controls and reusable exports.
 
 See the [contribution guide](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md), and [security policy](SECURITY.md).
 

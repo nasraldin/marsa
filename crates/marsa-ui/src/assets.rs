@@ -8,6 +8,9 @@ use std::borrow::Cow;
 use gpui::{AssetSource, Global, SharedString};
 use gpui_kit_assets::AllAssets;
 
+/// Untinted, unmirrored Marsa mark for product and local environment slots.
+pub const MARSA_MARK: &str = "marsa/manta.png";
+
 const MARSA_ASSETS: &[(&str, &[u8])] = &[
     (
         "marsa/docker.svg",
@@ -41,10 +44,7 @@ const MARSA_ASSETS: &[(&str, &[u8])] = &[
         "marsa/mcp.png",
         include_bytes!("../../../assets/ui/mcp.png"),
     ),
-    (
-        "marsa/harbor.png",
-        include_bytes!("../../../assets/ui/harbor.png"),
-    ),
+    (MARSA_MARK, include_bytes!("../../../assets/ui/manta.png")),
     (
         "marsa/workspace-light.png",
         include_bytes!("../../../assets/ui/workspace-light.png"),
@@ -224,6 +224,7 @@ mod tests {
 
     #[test]
     fn brand_marks_are_never_workspace_backdrops() {
+        assert!(is_brand_mark(super::MARSA_MARK));
         assert!(is_brand_mark("marsa/docker.svg"));
         assert!(is_brand_mark("marsa/podman.svg"));
         assert!(!is_brand_mark("marsa/workspace-light.png"));

@@ -56,6 +56,8 @@ fn text_and_status_colors_meet_aa() {
     for base in [Palette::Light, Palette::Dark] {
         for accent in accents {
             let palette = base.with_accent(accent);
+            assert_eq!(palette.color(TerminalBlue), base.color(AccentDefault));
+            assert_contrast(palette, TerminalBlue, BgCode, 4.5);
             for background in text_surfaces {
                 for foreground in [
                     TextPrimary,
@@ -69,6 +71,12 @@ fn text_and_status_colors_meet_aa() {
                 ] {
                     assert_contrast(palette, foreground, background, 4.5);
                 }
+                if accent == Coral {
+                    for link in [AccentDefault, AccentHover, AccentPressed] {
+                        assert_contrast(palette, link, background, 4.5);
+                    }
+                    assert_contrast(palette, AccentFocus, background, 3.);
+                }
             }
             for (foreground, background) in status_pairs {
                 assert_contrast(palette, foreground, background, 4.5);
@@ -81,6 +89,24 @@ fn text_and_status_colors_meet_aa() {
             for background in [StatusWarning, StatusRunning, StatusStarting] {
                 assert_contrast(palette, TextOnAccent, background, 4.5);
             }
+        }
+    }
+}
+
+#[test]
+fn appearance_previews_keep_the_chosen_accent_and_brand_colors() {
+    for accent in [
+        AccentColor::default(),
+        AccentColor::MarsaBlue,
+        AccentColor::Fern,
+    ] {
+        let light = Palette::Light.with_accent(accent);
+        let dark = Palette::Dark.with_accent(accent);
+        assert_eq!(light.with_appearance(Appearance::Dark), dark);
+        assert_eq!(dark.with_appearance(Appearance::Light), light);
+        for token in [BrandCoral, BrandApricot, BrandInk] {
+            assert_eq!(light.color(token), Palette::Light.color(token));
+            assert_eq!(dark.color(token), Palette::Light.color(token));
         }
     }
 }
@@ -234,4 +260,44 @@ fn luminance(color: Rgb) -> f64 {
         }
     });
     0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+#[test]
+fn exported_colors_match_the_default_desktop() {
+    let css = include_str!("../../../../assets/brand/colors.css");
+    for (base, selector) in [
+        (Palette::Light, "[data-theme=\"light\"]"),
+        (Palette::Dark, "[data-theme=\"dark\"]"),
+    ] {
+        let palette = base.with_accent(AccentColor::default());
+        let section = css
+            .split_once(selector)
+            .unwrap()
+            .1
+            .split('}')
+            .next()
+            .unwrap();
+        for (property, role) in [
+            ("brand-coral", BrandCoral),
+            ("brand-apricot", BrandApricot),
+            ("brand-ink", BrandInk),
+            ("surface", BgSurface),
+            ("text", TextPrimary),
+            ("accent", AccentDefault),
+            ("hover", AccentHover),
+            ("pressed", AccentPressed),
+            ("focus", AccentFocus),
+            ("subtle", AccentSubtle),
+            ("on-accent", TextOnAccent),
+        ] {
+            let scope = if property.starts_with("brand-") {
+                css.split('}').next().unwrap()
+            } else {
+                section
+            };
+            let [r, g, b] = palette.color(role).srgb();
+            let declaration = format!("--marsa-{property}: #{r:02X}{g:02X}{b:02X};");
+            assert!(scope.contains(&declaration), "{base:?}: {declaration}");
+        }
+    }
 }

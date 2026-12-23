@@ -1,0 +1,38 @@
+/* Generated from colors.json. */
+:root {
+  --marsa-brand-coral: #FE7550;
+  --marsa-brand-apricot: #FECC8B;
+  --marsa-brand-ink: #08152A;
+}
+:root, [data-theme="light"] {
+  --marsa-surface: #F4F7FC;
+  --marsa-text: #171C2B;
+  --marsa-accent: #A4361D;
+  --marsa-hover: #93301A;
+  --marsa-pressed: #832B17;
+  --marsa-focus: #A4361D;
+  --marsa-subtle: #FFEDE6;
+  --marsa-on-accent: #FFFFFF;
+}
+[data-theme="dark"] {
+  --marsa-surface: #101827;
+  --marsa-text: #EFF2FA;
+  --marsa-accent: #FFA385;
+  --marsa-hover: #FFB097;
+  --marsa-pressed: #F19275;
+  --marsa-focus: #FFA385;
+  --marsa-subtle: #473C46;
+  --marsa-on-accent: #06203A;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --marsa-surface: #101827;
+    --marsa-text: #EFF2FA;
+    --marsa-accent: #FFA385;
+    --marsa-hover: #FFB097;
+    --marsa-pressed: #F19275;
+    --marsa-focus: #FFA385;
+    --marsa-subtle: #473C46;
+    --marsa-on-accent: #06203A;
+  }
+}

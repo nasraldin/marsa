@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/brand/logo/en-dark.svg">
+    <img src="../../assets/brand/logo/en-light.svg" alt="Marsa" width="200">
+  </picture>
+</p>
+
 # Marsa user guide
 
 [العربية](ar/README.md) · [Agent setup](agents.md)
@@ -7,6 +14,8 @@
 Marsa requires an Apple silicon Mac with macOS 27 or later. Download the signed release DMG through your browser, open it, and drag Marsa into Applications. Open Marsa in Finder. Follow the standard first-open confirmation if macOS displays it. If macOS blocks the app, check that the download came from the project’s release page and obtain a fresh copy.
 
 Open **Machine** and start the engine. Wait for **Ready** before running a container. You can change the language and appearance under **Settings → General**. The desktop app follows the macOS appearance when the theme is set to **System**.
+
+Marsa Coral is the default for buttons, links and selections. To change it, open **Settings → General → Accent color**. The manta keeps its own colors so you can recognize the Marsa engine alongside other providers. If your previous settings omitted the old blue default, choose **Blue** to restore it.
 
 ## Use Docker
 

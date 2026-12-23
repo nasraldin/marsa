@@ -10,6 +10,7 @@ The Marsa GUI is a native window rendered on the GPU. It is a client of `marsad`
 | Framework gate | The owner selected GPUI after the RTL and desktop qualification spikes | Closed in [D-023](15-decisions.md#d-023-choose-gpui-for-the-desktop) |
 | Languages | English (US) and Arabic (Modern Standard) | Decided |
 | Directions | Full left-to-right and right-to-left, mirrored layouts | Decided |
+| Product identity | Manta with Marsa Coral as the default accent | [D-041](15-decisions.md#d-041-adopt-the-manta-identity) |
 | Themes | Light and dark, following the system by default | Decided |
 | Optional | The window can be closed with nothing left running but the daemon | Decided |
 
@@ -126,16 +127,23 @@ Rules:
 
 Everything visual goes through `marsa-ui`. Screens never use raw colours, raw pixel values or left and right.
 
+### Product identity
+
+Use the [Manta guide](reference/brand.md) for source art, exports and four visual references. Render `marsa_ui::MARSA_MARK` through `img` in the sidebar, local environment, setup and About. Keep its orientation in both directions and preserve each external provider’s mark. Historical Figma captures may show the previous Harbor icon or a blue accent. The current brand decision governs these two details.
+
 ### Design tokens
 
 | Token group | Examples | Notes |
 |---|---|---|
+| Brand artwork | `BrandCoral`, `BrandApricot`, `BrandInk` | Fixed sRGB values for the mark across themes |
 | Colour (semantic) | `bg.surface`, `bg.elevated`, `text.primary`, `text.muted`, `border.subtle`, `accent`, `status.running`, `status.stopped`, `status.error` | Each has a light and a dark value |
 | Typography | `font.ui.latin`, `font.ui.arabic`, `font.mono`, size and weight scales | One Latin UI face, one Arabic UI face, one monospace face, all bundled |
 | Spacing | 4-point scale | Used for padding, gaps, row heights |
 | Radius, elevation, motion | Small fixed scales | Motion respects the system "reduce motion" setting |
 
 The Figma Foundations use IBM Plex Sans and IBM Plex Mono. Use the script-specific IBM Plex Sans Arabic face for Arabic text and mixed-script fallback. The [pinned font assets](../assets/fonts/README.md) include regular, medium and semibold Sans and Sans Arabic and regular Mono. The native files ship with their shared SIL Open Font License 1.1 notice. See [D-032](15-decisions.md#d-032-use-ibm-plex-for-desktop-typography).
+
+Resolve the base appearance and call `with_accent` with the saved value or `AccentColor::default()`. The bare palettes retain the blue source used by the workspace glow and fixed gallery fixtures. The default Coral swatch supplies distinct light and dark control colours. Use `AccentDefault`, `AccentHover`, `AccentPressed`, `TextOnAccent`, `AccentFocus` and `AccentSubtle`. Keep status colours, chart series and ANSI blue independent of the accent.
 
 ### Themes
 
