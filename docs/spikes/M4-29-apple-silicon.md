@@ -1,7 +1,7 @@
 # M4-29 Apple silicon engineering report
 
 **2026-12-23 · PR #168 · macOS arm64 · VZ**
-The measured release builds support continued container qualification. They do not establish sustained 120 Hz presentation, a 72-hour stability result or release readiness. Independent VM hosting remains deferred under D-041.
+The measured release builds support continued container qualification. They do not establish sustained 120 Hz presentation, a 72-hour stability result or release readiness. Independent VM hosting remains deferred under D-042.
 
 [Run instructions](../../tests/bench/README.md) · [Raw measurements](../../tests/bench/results/2026-12-23-m3-max) · [Packaged tests](../../tests/bench/results/2026-12-23-m3-max/packaged-runtime.txt) · [Four-variant captures](../../tests/bench/results/2026-12-23-m3-max/variants)
 
@@ -12,6 +12,10 @@ The measured release builds support continued container qualification. They do n
 - Three runs per build. The order was baseline, intermediate, intermediate, baseline, baseline, intermediate, then three final runs. These are short matched workloads on one machine. There is no confidence claim or 30-pair release comparison. Each screen has one warm-up and 30 scroll requests per run. The reported draw percentiles use 90 observations per inventory case. Update comparisons discard iteration zero. Reopen includes all 100 windows per run. Raw data retains the slow cases.
 - The synthetic test feeds genuine client inventory summaries, not 50,000 live containers. Each record has two image tags. Containers span 20 Compose projects with running and stopped states. Each fixture uses actual GPUI views, 1,120 × 720 logical pixels at 2×, Marsa assets and reduced motion. Source inspection covered the pinned GPUI 0.3.16 Mac window, display link, list and snapshot paths, gpui-component 1.1.0 scrollbar support and active SDK process accounting headers. No dependency version changed. The native test uses the existing locked serde_json for Docker-shaped responses.
 - Synchronous draw includes GPUI layout and paint preparation. Snapshot texture readback is separate. Input starts at a programmatic scroll request. Neither includes a physical mouse, event queue or display scan-out. The visible trial is a separate native window. Measurements of the full GUI executable and the Docker VM are separate again.
+
+### Integration with Manta
+
+The paired timings and [original captures](../../tests/bench/results/2026-12-23-m3-max/variants) predate the merge of `e09c37e` from main. The release fixture now applies the product default accent. The [Coral captures](../../tests/bench/results/2026-12-23-m3-max/variants-coral) cover the container and image tables, selections, image list and mixed-script wrapped logs in English and Arabic with each appearance. The full native and bulk runs completed after integration, including 100 reopen cycles. These checks ran alongside builds and are excluded from the timing comparison. Manta keeps its published decision number D-041. The container-first decision moved to D-042 and the desktop proposal to D-043.
 
 ## Findings and fixes
 
@@ -123,6 +127,10 @@ The [short soak](../../tests/bench/results/2026-12-23-m3-max/runtime.jsonl) used
 | Daemon replaced | 92.3 / 127.3 | 6.9 / 15.4 | absent | absent |
 
 The worker and helper exited within 30.2 seconds of the empty observation. The GUI remained open and accepted connections appeared on the replacement daemon after 166 ms. No VZ worker reappeared during the two-second passive check. The shipping idle timeout is 300 seconds. Reconnection is measured by accepted Unix sockets, not by the first successful user action.
+
+A [second run at `c42d189`](../../tests/bench/results/2026-12-23-m3-max/runtime-720s.jsonl) exercised the regular five-minute Compose cycles for 720 seconds of workload and 781.3 seconds overall. Four Compose cycles passed, including DNS, loopback HTTP, log follow and volume marker checks. Across 24 steady samples the GUI held 20–21 descriptors, the daemon 33–36, the helper 9 and the VZ worker 17–18. Worker footprint was 454.7 MiB in the first steady sample and 455.9 MiB in the last. Idle stop took 30.3 seconds. The GUI connected to the replacement daemon after 1.14 seconds. The engine stayed stopped and no fixture processes remained after teardown. Other builds overlapped setup and the last cycles, so these are functional observations. Host disk changes could not be attributed solely to this test. These runs do not establish long-term stability.
+
+The [post-merge release smoke test](../../tests/bench/results/2026-12-23-m3-max/runtime-merged.jsonl) repeated the 45-second workload with the Manta integration. Two Compose cycles passed. The worker and helper were gone 30.31 s after the empty observation, and the GUI connected to the replacement daemon after 0.176 s. The engine remained stopped during the passive check.
 
 ## Release recommendation
 

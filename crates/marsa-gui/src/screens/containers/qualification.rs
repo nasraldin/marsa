@@ -75,6 +75,7 @@ impl Fixture {
         palette: Palette,
         images: bool,
     ) -> Result<Self, String> {
+        let palette = palette.with_accent(Default::default());
         direction::set_locale(locale, cx);
         palette.apply_to_components(locale, Default::default(), cx);
         let environment = cx.new(|_| Environment::Marsa);
@@ -428,7 +429,7 @@ async fn visible(cx: &mut AsyncApp, state: AppState) -> Result<(), String> {
     let timer = cx.background_executor().clone();
     let (handle, view) = cx.update(|cx| {
         let locale = Locale::EnglishUs;
-        let palette = Palette::Light;
+        let palette = Palette::Light.with_accent(Default::default());
         palette.apply_to_components(locale, Default::default(), cx);
         let environment = cx.new(|_| Environment::Marsa);
         let view = cx.new(|cx| ContainerView::new(None, locale, palette, environment, cx));

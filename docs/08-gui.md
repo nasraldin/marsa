@@ -502,7 +502,7 @@ The [store](../crates/marsa-gui/src/store.rs) rejects retired epochs both before
 
 GPUI can request a measurement row in addition to its viewport. Wrapped container output uses GPUI’s variable-height list over the latest 500 matching lines. Height hints size the scrollbar before measurement. Each source feeds a 64-item channel and a two-batch delivery channel. Each batch waits for the 16 ms deadline and contains at most 2,048 lines or 128 KiB of accounted payload. An oversized individual record travels alone. A full queue delays its producer.
 
-Overview compares borrowed rows once per inventory. A tag can have both fresh and outdated consumers. The Updates view uses exact container IDs from the selected engine and checks local tags separately. Environment changes retire registry results. The [native report](spikes/M4-29-apple-silicon.md) covers the [D-042 proposal](15-decisions.md#d-042-scope-desktop-work-to-the-current-inventory).
+Overview compares borrowed rows once per inventory. A tag can have both fresh and outdated consumers. The Updates view uses exact container IDs from the selected engine and checks local tags separately. Environment changes retire registry results. The [native report](spikes/M4-29-apple-silicon.md) covers the [D-043 proposal](15-decisions.md#d-043-scope-desktop-work-to-the-current-inventory).
 
 The 2 MiB limit excludes queue storage, allocator overhead, source labels, match indexes and lines pinned by a paused view or background scan. It is not a process memory limit. Measure CPU, rendering and memory separately with the [desktop stress checks](13-testing-and-benchmarks.md#desktop-inventory-and-streaming-stress).
 
