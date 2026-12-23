@@ -44,6 +44,38 @@ fn over_budget_inventory_revokes_every_listener_until_session_resync() {
     assert_eq!(ports.desired.borrow().bindings.len(), 1);
 }
 
+// A policy acknowledgement covers the first bind attempt. The service also
+// publishes each retry, even when the desired revision hasn't changed.
+async fn assert_bound(ports: &Ports, bus: &events::Bus, host: &str, port: u16) {
+    let mut applied = ports.applied.subscribe();
+    let wait = async {
+        loop {
+            let report = bus.forwarded_ports();
+            match (report.ports.as_slice(), report.failures.as_slice()) {
+                ([bound], []) => {
+                    assert_eq!(bound.host_address, host);
+                    assert_eq!(bound.host_port, u32::from(port));
+                    return;
+                }
+                ([], [conflict]) if conflict.message.contains("already in use") => {
+                    assert_eq!(conflict.host_address, host);
+                    assert_eq!(conflict.host_port, u32::from(port));
+                }
+                _ => panic!("unexpected report for {host}:{port}: {report:?}"),
+            }
+            applied.changed().await.unwrap();
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), wait)
+        .await
+        .unwrap_or_else(|_| {
+            panic!(
+                "timed out binding {host}:{port}: {:?}",
+                bus.forwarded_ports()
+            )
+        });
+}
+
 #[tokio::test]
 async fn wildcard_policy_rebinds_without_widening_explicit_addresses() {
     let ports = Ports::new(false);
@@ -52,57 +84,45 @@ async fn wildcard_policy_rebinds_without_widening_explicit_addresses() {
     let requested = event("0.0.0.0", number);
     let connect: Connector =
         Arc::new(|| Box::pin(async { Err(io::ErrorKind::NotConnected.into()) }));
-    let permits = Arc::new(Semaphore::new(1));
-    let mut live = BTreeMap::new();
+    let bus = events::Bus::new(Default::default()).unwrap();
+    ports.serve(connect, bus.clone());
     ports.event(&requested);
-    let desired = ports.desired.borrow().clone();
-    let mut report = reconcile(&desired, &mut live, &connect, &permits, MAX_LISTENERS).await;
+    ports.policy(false).await;
+
+    let mut report = bus.forwarded_ports();
     assert!(report.ports.is_empty());
-    assert_eq!(report.failures[0].host_address, "127.0.0.1");
-    assert!(report.failures[0].message.contains(&number.to_string()));
     owner::identify(&mut report.failures).await;
+    let [conflict] = report.failures.as_slice() else {
+        panic!("expected one loopback bind conflict: {report:?}");
+    };
+    assert_eq!(conflict.host_address, "127.0.0.1");
+    assert_eq!(conflict.host_port, u32::from(number));
+    assert!(conflict.message.contains("already in use"));
+    assert!(conflict.message.contains(&number.to_string()));
     #[cfg(target_os = "macos")]
     assert!(
-        report.failures[0]
+        conflict
             .owner
             .as_ref()
             .is_some_and(|owner| owner.contains(&std::process::id().to_string()))
     );
+
+    // Releasing the socket must restore the original request without a new guest event.
     drop(occupied);
-    assert_eq!(
-        reconcile(&desired, &mut live, &connect, &permits, MAX_LISTENERS)
-            .await
-            .ports[0]
-            .host_address,
-        "127.0.0.1"
-    );
+    assert_bound(&ports, &bus, "127.0.0.1", number).await;
     ports.policy(true).await;
-    let desired = ports.desired.borrow().clone();
-    assert_eq!(
-        reconcile(&desired, &mut live, &connect, &permits, MAX_LISTENERS)
-            .await
-            .ports[0]
-            .host_address,
-        "0.0.0.0"
-    );
+    assert_bound(&ports, &bus, "0.0.0.0", number).await;
     ports.policy(false).await;
-    let desired = ports.desired.borrow().clone();
-    assert_eq!(
-        reconcile(&desired, &mut live, &connect, &permits, MAX_LISTENERS)
-            .await
-            .ports[0]
-            .host_address,
-        "127.0.0.1"
-    );
+    assert_bound(&ports, &bus, "127.0.0.1", number).await;
     ports.clear();
-    let desired = ports.desired.borrow().clone();
+    ports.policy(false).await;
+    assert_eq!(bus.forwarded_ports(), ListForwardedPortsResponse::default());
     assert!(
-        reconcile(&desired, &mut live, &connect, &permits, MAX_LISTENERS)
+        tokio::net::TcpStream::connect((Ipv4Addr::LOCALHOST, number))
             .await
-            .ports
-            .is_empty()
+            .is_err()
     );
-    assert!(live.is_empty());
+
     let local = Binding::from_event(&event("127.0.0.1", number)).unwrap();
     assert_eq!(local.host_address(true).unwrap().ip(), Ipv4Addr::LOCALHOST);
     let specific = Binding::from_event(&event("192.0.2.1", number)).unwrap();
@@ -166,11 +186,11 @@ async fn disabling_lan_waits_for_wildcard_connections_to_close() {
     let address = reserve_test_port().local_addr().unwrap();
     ports.event(&event("0.0.0.0", address.port()));
     ports.policy(true).await;
-    assert_eq!(bus.forwarded_ports().ports[0].host_address, "0.0.0.0");
+    assert_bound(&ports, &bus, "0.0.0.0", address.port()).await;
     let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
     client.write_u8(42).await.unwrap();
     assert_eq!(client.read_u8().await.unwrap(), 42);
     ports.policy(false).await;
-    assert_eq!(bus.forwarded_ports().ports[0].host_address, "127.0.0.1");
     assert_eq!(client.read(&mut [0; 1]).await.unwrap(), 0);
+    assert_bound(&ports, &bus, "127.0.0.1", address.port()).await;
 }

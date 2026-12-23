@@ -47,6 +47,8 @@ cargo test --locked -p marsad --test typed_api overview::
 cargo test --locked -p marsa-dockerproxy --test proxy
 ```
 
+The forwarding tests use real host sockets. They hold a loopback port open, release it and require the daemon to recover without a new guest event. They also check the bound address and port after each LAN policy change and verify that disabling LAN access closes existing wildcard connections.
+
 The cache fixture submits 60 identical updates after the initial write and requires the same file and bytes, with an advanced live timestamp. It checks migration from the prior byte-array JSON format, concurrent sections, failed checkpoint retry and invalidation when a collection outgrows the cache. These assertions measure file replacement behavior. They do not estimate whole-app CPU or RAM savings.
 
 The paused-clock test models a ready engine for the first 300 seconds with no changes, immediate successful reads and no competing clients. It counts 21 scheduled sections over five passes, including one version request and zero disk scans. The burst test coalesces 1,000 signals. These are scheduler tests. For a host measurement, trace actual guest requests separately with Overview closed and open. Disconnect the event stream, check retry spacing and verify eventual reconciliation. Run factory reset tests only against disposable fixtures.
