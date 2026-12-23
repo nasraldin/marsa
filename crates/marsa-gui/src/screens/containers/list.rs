@@ -532,7 +532,7 @@ pub(super) fn render(
         Button::new("new-container")
             .primary()
             .h(px(Space::S36.pixels()))
-            .when(PREVIEW, |b| b.rounded(px(21.)).h(px(40.)).px_4())
+            .when(PREVIEW, workspace::controls::primary)
             .icon(IconName::Plus)
             .label(gui::GUI_DESKTOP_NEW_CONTAINER.text(locale))
             .disabled(
@@ -591,11 +591,7 @@ pub(super) fn render(
                     }))
                     .child(
                         resource_input(input)
-                            .when(PREVIEW, |i| {
-                                i.bg(color(palette, ColorToken::WorkspaceRail))
-                                    .rounded(px(18.))
-                                    .border_0()
-                            })
+                            .when(PREVIEW, |i| workspace::controls::field(i, palette))
                             .cleanable(true)
                             .prefix(IconName::Search)
                             .aria_label(gui::GUI_DESKTOP_SEARCH_CONTAINERS.text(locale)),
@@ -608,8 +604,8 @@ pub(super) fn render(
                     ElementId::from("state-filter")
                 })
                 .outline()
-                .when(PREVIEW, |b| b.ghost().rounded(px(18.)))
                 .h(px(Space::S36.pixels()))
+                .when(PREVIEW, workspace::controls::tool)
                 .child(
                     row(cx)
                         .gap_2()

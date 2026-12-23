@@ -96,3 +96,44 @@ pub(super) fn themes(state: Option<EngineState>) -> (ColorToken, ColorToken) {
         _ => (ColorToken::StatusStopped, ColorToken::StatusStoppedBg),
     }
 }
+
+// Only an available engine has an unadorned mark. Provide a shape as well
+// as a colour cue for every other state, including with Reduce Motion.
+pub(super) fn engine_symbol(state: Option<EngineState>) -> Option<&'static str> {
+    match state {
+        Some(EngineState::Ready | EngineState::Idle) => None,
+        Some(EngineState::Stopped) => Some("icons/circle-stop.svg"),
+        Some(EngineState::Starting | EngineState::Booting) => Some("icons/hourglass.svg"),
+        Some(EngineState::Paused) => Some("icons/circle-pause.svg"),
+        Some(EngineState::Stopping) => Some("icons/clock.svg"),
+        Some(EngineState::Failed) => Some("icons/circle-alert.svg"),
+        _ => Some("icons/unplug.svg"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_running_engines_show_the_unadorned_mark() {
+        use EngineState::*;
+        for state in [Ready, Idle] {
+            assert_eq!(engine_symbol(Some(state)), None);
+        }
+        for state in [
+            Stopped,
+            Starting,
+            Booting,
+            Paused,
+            Stopping,
+            Failed,
+            Unspecified,
+        ] {
+            assert!(engine_symbol(Some(state)).is_some(), "{state:?}");
+        }
+        assert!(engine_symbol(None).is_some());
+        assert_ne!(engine_symbol(Some(Paused)), engine_symbol(Some(Stopped)));
+        assert_ne!(engine_symbol(Some(Failed)), engine_symbol(None));
+    }
+}

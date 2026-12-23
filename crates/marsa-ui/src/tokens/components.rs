@@ -120,15 +120,14 @@ impl Palette {
             let c = &mut theme.colors;
             c.button_primary = face;
             c.button_primary_foreground = ink;
-            c.button_primary_hover = Hsla {
-                l: (face.l + 0.04).min(1.),
-                ..face
-            };
-            c.button_primary_active = Hsla {
-                l: face.l - 0.04,
-                ..face
-            };
+            c.button_primary_hover = self.color(ColorToken::AccentHover).into();
+            c.button_primary_active = self.color(ColorToken::AccentPressed).into();
             c.button = self.color(ColorToken::WorkspaceRail).into();
+            c.button_secondary = c.button;
+            // The thumb stays legible on both the neutral track and the
+            // active accent, including in the dark Appearance panel.
+            c.switch = self.color(ColorToken::BorderControl).into();
+            c.switch_thumb = ink;
         });
     }
 }

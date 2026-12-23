@@ -20,7 +20,8 @@ use marsa_ui::{
 
 use crate::screens::common::{align, color, row, technical};
 
-use super::Desktop;
+use super::{Desktop, PREVIEW, workspace::controls};
+use marsa_ui::gpui::{IntoElement as _, prelude::FluentBuilder as _};
 
 pub(super) fn observe_query(
     query: &Entity<InputState>,
@@ -122,7 +123,8 @@ impl Desktop {
             .prefix(IconName::Search)
             .w_full()
             .h(px(40.))
-            .bg(color(palette, ColorToken::BgCode));
+            .bg(color(palette, ColorToken::BgCode))
+            .when(PREVIEW, |input| controls::field(input, palette));
         let panel = div()
             .id("command-palette")
             .w(px(624.))
@@ -133,7 +135,14 @@ impl Desktop {
             .rounded(px(16.))
             .border_1()
             .border_color(border)
-            .bg(color(palette, ColorToken::BgElevated))
+            .bg(color(
+                palette,
+                if PREVIEW {
+                    ColorToken::Workspace
+                } else {
+                    ColorToken::BgElevated
+                },
+            ))
             .shadow(vec![marsa_ui::tokens::DIALOG_ELEVATION.shadow()])
             .flex()
             .flex_col()
@@ -173,6 +182,7 @@ impl Desktop {
                             .ghost()
                             .h(px(36.))
                             .rounded(px(6.))
+                            .when(PREVIEW, controls::tool)
                             .w_full()
                             .child(
                                 row(locale)
@@ -235,6 +245,10 @@ impl Desktop {
                             .size(px(36.))
                             .p_0()
                             .bg(color(palette, ColorToken::GlassControl))
+                            .when(PREVIEW, |b| {
+                                b.rounded_full()
+                                    .bg(color(palette, ColorToken::WorkspaceRail))
+                            })
                             .accessibility_label(gui::GUI_DESKTOP_CLOSE.text(locale))
                             .child(IconName::Close)
                             .on_click(
@@ -262,6 +276,10 @@ impl Desktop {
                         cx.listener(|this, _, window, cx| this.close_palette(window, cx)),
                     ),
             )
-            .child(panel)
+            .child(if PREVIEW {
+                controls::reveal(panel, "search-panel")
+            } else {
+                panel.into_any_element()
+            })
     }
 }

@@ -1,5 +1,6 @@
 //! Page contributions to the single Desktop shell. The route supplies only
 //! identity and actions. List state and its subscription stay with the page.
+pub(crate) mod controls;
 pub(crate) mod layouts;
 use super::common::{ScreenContext, color, row};
 use marsa_ui::{

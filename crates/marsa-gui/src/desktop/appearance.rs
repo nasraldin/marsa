@@ -1,5 +1,7 @@
 //! A live, reversible inspector for the opt-in workspace. It edits only the
 //! presentation record. Engine settings, credentials and selections stay put.
+mod choices;
+mod inspector;
 mod selector;
 
 use super::*;
@@ -13,7 +15,7 @@ use marsa_ui::{
     preferences::{BackgroundStyle, WorkspacePreferences as Options},
     tokens::{typography::ui_size, workspace::Density},
 };
-use workspace::layouts::layout;
+use workspace::{controls, layouts::layout};
 
 const THEMES: [(marsa_ui::TextKey, Theme); 3] = [
     (gui::GUI_DESKTOP_SYSTEM, Theme::System),
@@ -29,6 +31,7 @@ const PRESETS: [(marsa_ui::TextKey, AccentColor); 4] = [
 
 pub(super) struct Editor {
     selector: Option<selector::Selector>,
+    pub(super) show_layout: bool,
     original: Options,
     pub(super) inputs: [Entity<InputState>; 2],
     _subscriptions: [Subscription; 2],
@@ -251,10 +254,10 @@ impl Desktop {
         style_entry.focus(window, cx);
         self.editor = Some(Editor {
             selector: None,
+            show_layout: false,
             original,
             inputs,
             _subscriptions: subscriptions,
-
             style_entry,
             #[cfg(feature = "qualification")]
             reverse_focus: cx.focus_handle(),
@@ -337,7 +340,7 @@ impl Desktop {
     }
 
     // Preserve partially typed colours while adjusting unrelated controls.
-    fn option_button(
+    fn option_control(
         &self,
         key: marsa_ui::TextKey,
         active: Option<bool>,
@@ -353,17 +356,9 @@ impl Desktop {
         .contains(&key);
         Button::new(label)
             .ghost()
-            .h(px(32.))
-            .px_2()
-            .label(label)
             .accessibility_label(label)
             .disabled(self.editor_saving())
-            .when_some(active, |button, on| button.selected(on).toggled(on))
-            .when(active == Some(true), |b| {
-                b.icon(IconName::Check)
-                    .bg(color(self.palette, ColorToken::AccentSubtle))
-                    .text_color(color(self.palette, ColorToken::AccentDefault))
-            })
+            .when_some(active, |button, on| button.toggled(on))
             .on_click(cx.listener(move |this, _, window, cx| {
                 let Some(edit) = &this.editor else {
                     return;
@@ -388,6 +383,10 @@ impl Desktop {
             }))
     }
 
+    fn option_button(&self, key: marsa_ui::TextKey, next: Options, cx: &Context<Self>) -> Button {
+        controls::tool(self.option_control(key, None, next, cx)).label(key.text(self.locale))
+    }
+
     fn language_button(&self, mut next: Options, cx: &Context<Self>) -> Button {
         let label = if self.locale == Locale::Arabic {
             next.language = Language::English;
@@ -396,339 +395,7 @@ impl Desktop {
             next.language = Language::Arabic;
             gui::GUI_LANGUAGE_ARABIC_AUTONYM
         };
-        self.option_button(label, None, next, cx)
-    }
-
-    fn theme_choices(&self, o: Options, cx: &Context<Self>) -> Div {
-        row(self.locale)
-            .gap_2()
-            .flex_wrap()
-            .children(THEMES.map(|(key, theme)| {
-                let mut next = o;
-                next.theme = theme;
-                self.option_button(key, Some(o.theme == theme), next, cx)
-                    .w(px(96.))
-            }))
-    }
-
-    fn preset_choices(&self, o: Options, cx: &Context<Self>) -> Div {
-        row(self.locale)
-            .gap_2()
-            .flex_wrap()
-            .children(PRESETS.map(|(key, accent)| {
-                let mut next = o;
-                next.accent = accent;
-                next.custom_accent = None;
-                self.option_button(
-                    key,
-                    Some(o.accent == accent && o.custom_accent.is_none()),
-                    next,
-                    cx,
-                )
-                .w(px(148.))
-                .child(div().size(px(10.)).rounded_full().bg(color(
-                    self.palette.with_accent(accent),
-                    ColorToken::AccentDefault,
-                )))
-            }))
-    }
-
-    fn density_choices(&self, o: Options, cx: &Context<Self>) -> Div {
-        row(self.locale).gap_2().flex_wrap().children(
-            [
-                (
-                    gui::GUI_STYLE_COMFORTABLE,
-                    gui::GUI_WORKSPACE_COMFORTABLE,
-                    false,
-                ),
-                (gui::GUI_STYLE_COMPACT, gui::GUI_WORKSPACE_COMPACT, true),
-            ]
-            .map(|(key, accessible_name, compact)| {
-                let mut next = o;
-                next.compact = compact;
-                self.option_button(key, Some(o.compact == compact), next, cx)
-                    .accessibility_label(accessible_name.text(self.locale))
-                    .w(px(148.))
-            }),
-        )
-    }
-
-    pub(super) fn appearance_panel(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let edit = self.editor.as_ref()?;
-        if edit.selector.is_some() {
-            return None;
-        }
-        let l = self.locale;
-        let p = self.palette;
-        let o = self.current_options(cx);
-        let title = |key: marsa_ui::TextKey| {
-            align(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(ui_size(13.)),
-                l,
-            )
-            .child(key.text(l))
-        };
-        let note = |key: marsa_ui::TextKey| {
-            align(
-                div()
-                    .text_color(color(p, ColorToken::TextMuted))
-                    .text_size(ui_size(12.)),
-                l,
-            )
-            .child(key.text(l))
-        };
-        let line = || row(l).w_full().items_center().gap_2().flex_wrap();
-        let choice = |key, active, next| self.option_button(key, Some(active), next, cx);
-        let reset_button = |key, next| self.option_button(key, None, next, cx);
-        let mut styles = line();
-        for (key, style) in [
-            (gui::GUI_WORKSPACE_GRADIENT, BackgroundStyle::Gradient),
-            (gui::GUI_WORKSPACE_TINT, BackgroundStyle::Tint),
-            (gui::GUI_WORKSPACE_SOLID, BackgroundStyle::Solid),
-        ] {
-            let mut next = o;
-            next.style = style;
-            styles = styles.child(choice(key, o.style == style, next));
-        }
-        let mut reverse = o;
-        reverse.reverse_gradient = !o.reverse_gradient;
-        let mut softer = o;
-        softer.soft_gradient = !o.soft_gradient;
-        let pair_width = px(148.);
-        let mut reset = Options::default();
-        reset.language = o.language;
-        let mut rail = o;
-        rail.set_collapsed(!o.collapsed);
-        let mut columns = line();
-        for (i, key) in [
-            gui::GUI_DESKTOP_PORTS,
-            gui::GUI_DESKTOP_AGE,
-            gui::GUI_WORKSPACE_ID,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let mut next = o;
-            let value = match i {
-                0 => &mut next.show_ports,
-                1 => &mut next.show_age,
-                _ => &mut next.show_id,
-            };
-            let active = *value;
-            *value = !active;
-            columns = columns.child(choice(key, active, next));
-        }
-        let selected = layout(o.design);
-        let mut workspace_default = o;
-        workspace_default.reset_workspace();
-        let mut appearance_default = o;
-        appearance_default.reset_appearance();
-        let mut resource_default = o;
-        resource_default.reset_resource();
-        let invalid = edit.invalid(cx);
-        let fields = [gui::GUI_ACCENT_TITLE, gui::GUI_WORKSPACE_BACKGROUND]
-            .into_iter()
-            .enumerate()
-            .map(|(i, key)| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .flex_1()
-                    .min_w_0()
-                    .child(title(key))
-                    .child(
-                        resource_input(&edit.inputs[i])
-                            .rounded(px(10.))
-                            .bg(color(p, ColorToken::WorkspaceRail))
-                            .border_color(color(p, ColorToken::BorderSubtle))
-                            .disabled(edit.saving)
-                            .aria_label(key.text(l))
-                            .cleanable(true),
-                    )
-            });
-        let content = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .w_full()
-            .padding_end(px(12.), cx)
-            .child(
-                line()
-                    .justify_between()
-                    .child(title(gui::GUI_DESKTOP_SETTINGS_LANGUAGE))
-                    .child(self.language_button(o, cx)),
-            )
-            .child(title(gui::GUI_STYLE_TITLE))
-            .child(
-                line()
-                    .justify_between()
-                    .child(align(div().text_size(ui_size(15.)), l).child(selected.name.text(l)))
-                    .child(
-                        Button::new("choose-workspace")
-                            .ghost()
-                            .h(px(32.))
-                            .track_focus(&edit.style_entry)
-                            .label(gui::GUI_STYLE_CHANGE.text(l))
-                            .accessibility_label(format!(
-                                "{}. {}",
-                                gui::GUI_STYLE_CHANGE.text(l),
-                                selected.name.text(l)
-                            ))
-                            .text_color(color(p, ColorToken::AccentDefault))
-                            .disabled(edit.saving || invalid)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.select_style(false, window, cx)
-                            })),
-                    ),
-            )
-            .child(self.theme_choices(o, cx))
-            .child(title(gui::GUI_WORKSPACE_PRESETS))
-            .child(self.preset_choices(o, cx))
-            .child(line().children(fields))
-            .child(if invalid {
-                note(gui::GUI_WORKSPACE_INVALID).text_color(color(p, ColorToken::StatusError))
-            } else {
-                note(gui::GUI_WORKSPACE_ADJUSTED)
-            })
-            .child(styles)
-            .when(o.style == BackgroundStyle::Gradient, |el| {
-                let button =
-                    choice(gui::GUI_WORKSPACE_REVERSE, o.reverse_gradient, reverse).w(pair_width);
-                #[cfg(feature = "qualification")]
-                let button = button.track_focus(&edit.reverse_focus);
-                el.child(line().child(button).child(
-                    choice(gui::GUI_WORKSPACE_SOFTEN, o.soft_gradient, softer).w(pair_width),
-                ))
-            })
-            .child(title(gui::GUI_WORKSPACE_DENSITY))
-            .child(self.density_choices(o, cx))
-            .child(
-                line()
-                    .justify_between()
-                    .child(title(if selected.horizontal {
-                        gui::GUI_WORKSPACE_NAV_LABELS
-                    } else {
-                        gui::GUI_WORKSPACE_SIDEBAR
-                    }))
-                    .child(
-                        marsa_ui::gpui_component::checkbox::Checkbox::new("appearance-sidebar")
-                            .checked(o.collapsed)
-                            .disabled(edit.saving)
-                            .label(gui::GUI_WORKSPACE_RAIL.text(l))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.apply_options(rail, window, cx)
-                            })),
-                    ),
-            )
-            .when(selected.summary, |content| {
-                let mut summary = o;
-                summary.set_summary(!o.summary());
-                content.child(
-                    line()
-                        .justify_between()
-                        .child(
-                            marsa_ui::gpui_component::checkbox::Checkbox::new("appearance-summary")
-                                .checked(o.summary())
-                                .disabled(edit.saving)
-                                .label(gui::GUI_STYLE_SUMMARY.text(l))
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.apply_options(summary, window, cx)
-                                })),
-                        )
-                        .child(note(gui::GUI_STYLE_WIDE)),
-                )
-            })
-            .when(!selected.summary, |content| {
-                content.child(note(gui::GUI_STYLE_NO_SUMMARY))
-            })
-            .child(title(gui::GUI_WORKSPACE_COLUMNS))
-            .child(columns)
-            .child(note(gui::GUI_WORKSPACE_BREAKPOINT))
-            .child(
-                line()
-                    .border_t_1()
-                    .border_color(color(p, ColorToken::WorkspaceRule))
-                    .pt_4()
-                    .child(reset_button(
-                        gui::GUI_STYLE_RESET_CURRENT,
-                        workspace_default,
-                    ))
-                    .child(reset_button(gui::GUI_STYLE_RESET_VIEW, resource_default))
-                    .child(reset_button(
-                        gui::GUI_STYLE_RESET_COLORS,
-                        appearance_default,
-                    )),
-            );
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .p_4()
-                .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
-                    let key = &event.keystroke;
-                    if key.key == "enter"
-                        && key.modifiers.platform
-                        && !key.modifiers.alt
-                        && !key.modifiers.control
-                        && !key.modifiers.shift
-                    {
-                        this.dismiss_editor(true, window, cx);
-                        cx.stop_propagation();
-                    }
-                }))
-                // The edge-to-edge composition has no header above this panel.
-                // Keep the first action below native window controls in RTL.
-                .when(selected.full_bleed, |el| el.pt(px(48.)))
-                .w(px(360.))
-                .flex_shrink_0()
-                .h_full()
-                .bg(color(p, ColorToken::Workspace))
-                .rounded(px(18.))
-                .margin_start(px(8.), cx)
-                .child(
-                    line()
-                        .justify_between()
-                        .child(title(gui::GUI_DESKTOP_SETTINGS_APPEARANCE).text_size(ui_size(18.)))
-                        .child(reset_button(gui::GUI_STYLE_RESET_ALL, reset)),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scrollbar()
-                        .child(content),
-                )
-                .children(edit.error.then(|| {
-                    note(gui::GUI_WORKSPACE_SAVE_ERROR)
-                        .text_color(color(p, ColorToken::StatusError))
-                }))
-                .child(
-                    line()
-                        .justify_row_end()
-                        .child(
-                            Button::new("appearance-cancel")
-                                .ghost()
-                                .label(gui::GUI_DESKTOP_CANCEL.text(l))
-                                .disabled(edit.saving)
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.dismiss_editor(false, window, cx)
-                                })),
-                        )
-                        .child(
-                            Button::new("appearance-apply")
-                                .primary()
-                                .label(gui::GUI_WORKSPACE_APPLY.text(l))
-                                .disabled(invalid || edit.saving)
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.dismiss_editor(true, window, cx)
-                                })),
-                        ),
-                ),
-        )
+        self.option_button(label, next, cx).secondary().px_3()
     }
 }
 

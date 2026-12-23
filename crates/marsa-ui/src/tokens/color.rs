@@ -359,14 +359,14 @@ impl Palette {
     ) -> [Rgb; 2] {
         use marsa_core::settings::WorkspaceDesign::*;
         let (start, end) = match (design, self.is_dark()) {
-            (Lagoon, false) => (0xeff0fc, 0xe5eff8),
-            (Lagoon, true) => (0x202239, 0x111b2a),
-            (Studio, false) => (0xe4e6fa, 0xdfe3f5),
-            (Studio, true) => (0x171b32, 0x3d3267),
-            (Harbor | Named(_), false) => (0xffe7da, 0xe2eafa),
-            (Harbor | Named(_), true) => (0x352536, 0x122338),
-            (Tide, false) => (0xffdccd, 0xdddeff),
-            (Tide, true) => (0x442936, 0x1b2544),
+            (Lagoon, false) => (0xe9f1f7, 0xe0edf4),
+            (Lagoon, true) => (0x20344a, 0x182b3c),
+            (Studio, false) => (0xeceef8, 0xe3e7f4),
+            (Studio, true) => (0x212b40, 0x313550),
+            (Harbor | Named(_), false) => (0xffece1, 0xe5eef8),
+            (Harbor | Named(_), true) => (0x39303d, 0x1c2e46),
+            (Tide, false) => (0xffe6d4, 0xe5e7fb),
+            (Tide, true) => (0x412f39, 0x252f4c),
         };
         // A black tint on the light Tide stop sets the contrast bound.
         let amount = 8;
@@ -383,15 +383,12 @@ impl Palette {
         [first, Rgb(end)]
     }
 
-    /// A high-chroma control face paired with dark text, distinct from artwork.
+    /// The same theme-aware foreground and fill for live and illustrated buttons.
     pub fn workspace_action(self) -> [Rgb; 2] {
-        let face = match self {
-            Self::Custom(_, AccentColor::Coral) => Rgb(0xff845e),
-            _ => self
-                .with_appearance(super::Appearance::Dark)
-                .color(ColorToken::AccentDefault),
-        };
-        [face, Rgb(0x141428)]
+        [
+            self.color(ColorToken::AccentDefault),
+            self.color(ColorToken::TextOnAccent),
+        ]
     }
 
     /// Stable project identity. Tile, readable glyph and faint group wash.

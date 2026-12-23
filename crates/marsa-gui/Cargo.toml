@@ -31,7 +31,7 @@ harness = false
 
 [features]
 # Opt-in shell and Containers review. Never enabled by packaging.
-design-preview = []
+design-preview = ["marsa-ui/design-preview"]
 qualification = ["marsa-ui/qualification"]
 
 [[test]]

@@ -251,11 +251,8 @@ pub(super) fn mode_menu(
     } else {
         (gui::GUI_RESOURCE_TABLE, "icons/table-2.svg")
     };
-    Button::new(("container-view", popup_scope(locale, palette)))
-        .ghost()
-        .rounded(px(16.))
-        .h(px(36.))
-        .px_2()
+    let button = Button::new(("container-view", popup_scope(locale, palette)));
+    workspace::controls::tool(button)
         .accessibility_label(title.text(locale))
         .child(
             row(cx)
@@ -378,11 +375,8 @@ pub(super) fn project_filter(
         .map(isolate_technical_text)
         .unwrap_or_else(|| all.into());
     let active = active.map(str::to_owned);
-    Button::new(("container-project", popup_scope(locale, palette)))
-        .ghost()
-        .rounded(px(16.))
-        .h(px(36.))
-        .px_2()
+    let button = Button::new(("container-project", popup_scope(locale, palette)));
+    workspace::controls::tool(button)
         .accessibility_label(format!(
             "{} · {label}",
             gui::GUI_WORKSPACE_PROJECT_FILTER.text(locale)

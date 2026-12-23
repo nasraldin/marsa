@@ -1,16 +1,18 @@
 //! Mirrored workspace sidebar and live engine indicator.
 
-use crate::screens::workspace::{self, PREVIEW};
+use crate::screens::workspace::{self, PREVIEW, controls};
+use marsa_client::api::EngineState;
 use marsa_ui::{
     ColorToken, brand_mark_for_source,
     direction::{LogicalStyle as _, POPOVER_BOTTOM_START},
     gpui::StatefulInteractiveElement as _,
     gpui::{
-        AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-        Styled, div, img, prelude::FluentBuilder, px, svg,
+        Animation, AnimationExt, AnyElement, Context, Div, FontWeight, InteractiveElement,
+        IntoElement, ParentElement, SpringAnimation, SpringConfig, Styled, StyledImage, Window,
+        bounce, div, ease_in_out, img, prelude::FluentBuilder, px, svg,
     },
     gpui_component::{
-        Icon, IconName, Selectable,
+        Disableable as _, Icon, IconName, Selectable,
         button::{Button, ButtonVariants},
         menu::{DropdownMenu as _, PopupMenuItem},
     },
@@ -29,16 +31,31 @@ use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 use super::{Desktop, Environment, navigation::Route, status};
 use workspace::layouts::{Navigation, layout};
 
+// A critically damped spring preserves velocity on rapid reversals. The
+// rail and toolbar spacer follow the same target, including under Reduce Motion.
+fn width_transition(id: &'static str, node: Div, width: f32) -> AnyElement {
+    node.flex_shrink_0()
+        .with_spring(
+            id,
+            SpringAnimation::new(SpringConfig::new(1600., 80., 1.))
+                .to(px(width))
+                .with_epsilon(0.25),
+            |node, w| node.w(w),
+        )
+        .into_any_element()
+}
+
 pub(super) fn render(
     desktop: &Desktop,
     window: &marsa_ui::gpui::Window,
     cx: &mut Context<Desktop>,
-) -> (Option<Div>, Option<Div>) {
+) -> (Option<Div>, Option<AnyElement>) {
     let locale = desktop.locale;
     let style = layout(desktop.options.design);
-    let in_rail = PREVIEW && style.navigation == Navigation::Sidebar;
-    let integrated = PREVIEW && style.navigation == Navigation::Integrated;
+    let edge = PREVIEW && style.full_bleed;
     let horizontal_nav = PREVIEW && style.horizontal;
+    // On shorter titlebars reserve room for native controls before hiding labels.
+    let tight = horizontal_nav && window.viewport_size().width < px(1440.);
     let palette = desktop.palette;
     let constrained = PREVIEW
         && style.icons_only(
@@ -65,31 +82,71 @@ pub(super) fn render(
     } else {
         216.
     };
-    let collapse_label = if desktop.collapsed {
+    let collapse_label = if constrained {
+        gui::GUI_WORKSPACE_LABELS_LIMIT.text(locale)
+    } else if horizontal_nav && desktop.collapsed {
+        gui::GUI_WORKSPACE_SHOW_LABELS.text(locale)
+    } else if horizontal_nav {
+        gui::GUI_WORKSPACE_HIDE_LABELS.text(locale)
+    } else if desktop.collapsed {
         gui::GUI_DESKTOP_EXPAND_SIDEBAR.text(locale)
     } else {
         gui::GUI_DESKTOP_COLLAPSE_SIDEBAR.text(locale)
     };
+    let toolbar = marsa_ui::gpui_component::button::ButtonCustomVariant::new(cx)
+        .foreground(foreground_ink)
+        .hover(color(palette, ColorToken::Workspace))
+        .active(color(palette, ColorToken::AccentSubtle));
     let collapse = Button::new("sidebar-toggle")
         .ghost()
         .size(px(36.))
         .p_0()
         .when(!PREVIEW, |b| b.bg(color(palette, ColorToken::GlassControl)))
-        .when(PREVIEW, |b| b.custom(quiet))
+        .when(!PREVIEW, |b| {
+            b.child(marsa_ui::direction::sidebar_toggle(desktop.collapsed))
+        })
+        .when(PREVIEW, |b| {
+            let angle = if minimal == (locale == marsa_ui::Locale::Arabic) {
+                std::f32::consts::FRAC_PI_2
+            } else {
+                -std::f32::consts::FRAC_PI_2
+            };
+            let ink = if constrained {
+                foreground
+            } else {
+                foreground_ink
+            };
+            let panel = row(locale)
+                .w(px(24.))
+                .h(px(19.))
+                .overflow_hidden()
+                .rounded(px(5.))
+                .border(px(1.5))
+                .border_color(ink)
+                .child(
+                    div()
+                        .h_full()
+                        .w(px(6.))
+                        .bg(ink.opacity(0.24))
+                        .border_end(px(1.), cx)
+                        .border_color(ink),
+                )
+                .child(
+                    Icon::new(IconName::ChevronDown)
+                        .rotate(marsa_ui::gpui::radians(angle))
+                        .size(px(14.))
+                        .text_color(ink),
+                );
+            b.custom(toolbar)
+                .size(px(controls::ACTION))
+                .rounded_full()
+                .disabled(constrained)
+                .child(panel)
+        })
         .accessibility_label(collapse_label)
         .tooltip(collapse_label)
-        .child(marsa_ui::direction::sidebar_toggle(desktop.collapsed))
         .on_click(cx.listener(|desktop, _, _, cx| {
             desktop.toggle_navigation(cx);
-        }));
-    let brand = row(locale)
-        .gap_2()
-        .child(img(marsa_ui::MARSA_MARK).size(px(30.)))
-        .children((!desktop.collapsed).then(|| {
-            div()
-                .text_size(ui_size(20.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(gui::GUI_DESKTOP_MARSA.text(locale))
         }));
     let collapsed = minimal;
     let nav_icon = px(if !PREVIEW {
@@ -107,7 +164,7 @@ pub(super) fn render(
         .flex_col()
         .gap_3()
         .when(collapsed, |nav| nav.items_center());
-    let mut horizontal = row(locale).w_full().px_4().pb_2().gap_2().justify_between();
+    let mut horizontal = row(locale).w_full().gap_2().justify_between();
     for (title, routes) in [
         (
             gui::GUI_DESKTOP_WORKSPACE.text(locale),
@@ -163,19 +220,12 @@ pub(super) fn render(
                 let item = if collapsed {
                     item.size(nav_icon)
                 } else if horizontal_nav {
-                    item.h(nav_icon).px_3()
+                    item.h(nav_icon).px(px(if tight { 5. } else { 8. }))
                 } else {
                     item.w_full().h(nav_icon).px_2()
                 };
                 let item = if selected {
-                    item.bg(color(
-                        palette,
-                        if PREVIEW && !in_rail {
-                            ColorToken::Workspace
-                        } else {
-                            ColorToken::AccentSubtle
-                        },
-                    ))
+                    item.bg(color(palette, ColorToken::AccentSubtle))
                 } else {
                     item
                 };
@@ -183,7 +233,7 @@ pub(super) fn render(
                     row(locale)
                         .when(collapsed, |row| row.size(nav_icon).justify_center())
                         .when(!collapsed && !horizontal_nav, |row| row.w_full().gap_3())
-                        .when(horizontal_nav, |r| r.gap_2())
+                        .when(horizontal_nav, |r| r.gap(px(if tight { 4. } else { 8. })))
                         .items_center()
                         .text_size(ui_size(if PREVIEW { 14. } else { 13. }))
                         .when(PREVIEW && selected, |r| r.font_weight(FontWeight::SEMIBOLD))
@@ -204,63 +254,127 @@ pub(super) fn render(
             navigation = navigation.child(group);
         }
     }
-    let footer = context_card(
-        desktop,
-        palette,
-        (in_rail || integrated || !PREVIEW) && collapsed,
-        cx,
-    )
-    .into_any_element();
+    let picker = context_card(desktop, palette, collapsed, window, cx);
     if PREVIEW {
-        let short = in_rail && collapsed;
+        // Keep the full wordmark when space allows, in either reading direction.
+        let picker = row(locale).flex_shrink_0().child(
+            div()
+                .w(px(if collapsed { 66. } else { 164. }))
+                .child(picker),
+        );
         let command = gui::GUI_DESKTOP_SEARCH_COMMANDS.text(locale);
-        let search = Button::new("workspace-commands")
-            .custom(quiet)
-            .h(px(40.))
+        let search = controls::action(Button::new("workspace-commands").custom(quiet))
+            .w(px(320.))
             .px_3()
-            .rounded(px(20.))
-            .when(in_rail, |b| b.w_full().bg(soft_hover))
-            .when(!in_rail, |b| {
-                b.w(px(320.)).bg(color(palette, ColorToken::Workspace))
-            })
+            .bg(color(palette, ColorToken::Workspace))
             .accessibility_label(command)
             .tooltip(gui::GUI_DESKTOP_SEARCH_K.text(locale))
             .child(
                 row(locale)
                     .w_full()
-                    .items_center()
                     .gap_2()
-                    .when(short, |r| r.justify_center())
                     .text_color(foreground)
                     .child(Icon::new(IconName::Search).size(px(18.)))
-                    .when(!short, |r| {
-                        r.child(align(div().flex_1().text_size(ui_size(14.)), locale).child(
-                            if in_rail {
-                                gui::GUI_WORKSPACE_COMMANDS.text(locale)
-                            } else {
-                                command
-                            },
-                        ))
-                        .child(div().text_size(ui_size(13.)).child("⌘K"))
-                    }),
+                    .child(align(div().flex_1().text_size(ui_size(14.)), locale).child(command))
+                    .child(div().text_size(ui_size(13.)).child("⌘K")),
             )
             .on_click(cx.listener(|shell, _, window, cx| shell.open_palette(window, cx)));
+        let action =
+            |id: &'static str, icon: &'static str, label: &'static str, hint: &'static str| {
+                controls::action(Button::new(id).custom(toolbar))
+                    .px_3()
+                    .accessibility_label(hint)
+                    .tooltip(hint)
+                    .child(
+                        row(locale)
+                            .gap_2()
+                            .text_color(foreground_ink)
+                            .child(Icon::default().path(icon).size(px(19.)))
+                            .child(label),
+                    )
+            };
+        let choose = action(
+            "workspace-style",
+            "icons/layers.svg",
+            style.name.text(locale),
+            gui::GUI_STYLE_TITLE.text(locale),
+        )
+        .w(ui_size(108.))
+        .on_click(cx.listener(|desktop, _, window, cx| desktop.select_style(false, window, cx)));
         let appearance = gui::GUI_DESKTOP_SETTINGS_APPEARANCE.text(locale);
-        let edit = Button::new("edit-appearance")
-            .custom(quiet)
-            .h(px(40.))
-            .px_2()
-            .accessibility_label(appearance)
-            .tooltip(appearance)
-            .child(
-                row(locale)
-                    .items_center()
-                    .gap_2()
-                    .text_color(foreground_ink)
-                    .child(Icon::default().path("icons/palette.svg").size(px(20.)))
-                    .children((!short).then_some(appearance)),
-            )
-            .on_click(cx.listener(|desktop, _, window, cx| desktop.edit_appearance(window, cx)));
+        let edit = action(
+            "edit-appearance",
+            "icons/palette.svg",
+            appearance,
+            appearance,
+        )
+        .w(ui_size(136.))
+        .when(desktop.editor.is_some(), |b| {
+            b.bg(color(palette, ColorToken::Workspace))
+        })
+        .on_click(cx.listener(|desktop, _, window, cx| desktop.edit_appearance(window, cx)));
+        // Search follows the sheet, inset 8 px from its leading edge. Native
+        // window controls share the navigation area, never the search field.
+        let rtl = locale == marsa_ui::Locale::Arabic;
+        let spacer = if horizontal_nav {
+            0.
+        } else if edge {
+            width - 8.
+        } else {
+            width
+        };
+        let actions = row(locale)
+            .w_full()
+            .flex_shrink_0()
+            .h(px(56.))
+            .gap_2()
+            .padding_end(px(if rtl && !horizontal_nav { 86. } else { 16. }), cx)
+            .child(width_transition("page-start", div(), spacer))
+            .child(search)
+            .child(div().flex_1())
+            .child(collapse)
+            .child(choose)
+            .child(edit);
+        let top = div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .when(edge, |el| el.pt_2().px_2());
+        if horizontal_nav {
+            // Tide has no rail. Reserve native titlebar space on the routes
+            // row and keep the same command row immediately above its page.
+            let destinations = row(locale)
+                .w_full()
+                .h(px(50.))
+                .padding_start(px(if rtl { 8. } else { 86. }), cx)
+                .padding_end(px(if rtl { 86. } else { 8. }), cx)
+                .gap_2()
+                .child(width_transition(
+                    "engine-width",
+                    row(locale).overflow_hidden().child(picker),
+                    if collapsed { 66. } else { 164. },
+                ))
+                .child(
+                    div()
+                        .id("all-destinations")
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_x_scroll()
+                        .child(controls::reveal(
+                            horizontal,
+                            ("tide-labels", usize::from(collapsed)),
+                        )),
+                );
+            return (Some(top.child(destinations).child(actions)), None);
+        }
+        let top = top.child(actions);
+        let top = top
+            .when(!edge && style.navigation == Navigation::Header, |el| {
+                el.pb_4()
+            })
+            .when(style.navigation == Navigation::Integrated, |el| {
+                el.pb(px(2.))
+            });
         let rail = div()
             .flex()
             .flex_col()
@@ -271,121 +385,22 @@ pub(super) fn render(
             .when(collapsed, |r| r.px_2())
             .pt_3()
             .pb_4()
-            .gap_4();
-        if in_rail {
-            let chrome = row(locale)
-                .w_full()
-                .justify_row_end()
-                .when(short, |r| r.pt_8())
-                .children((!constrained).then_some(collapse));
-            return (
-                None,
-                Some(
-                    rail.child(chrome)
-                        .child(footer)
-                        .child(search)
-                        .child(navigation.overflow_y_scrollbar())
-                        .child(edit),
-                ),
-            );
-        }
-        if integrated {
-            // Keep the engine picker above the scrolling routes. Start command
-            // search at the content edge and leave the window controls clear.
-            let style_name = style.name.text(locale);
-            let choose = Button::new("workspace-style")
-                .custom(quiet)
-                .h(px(40.))
-                .px_3()
-                .rounded(px(14.))
-                .accessibility_label(gui::GUI_STYLE_TITLE.text(locale))
-                .tooltip(gui::GUI_STYLE_TITLE.text(locale))
-                .child(
-                    row(locale)
-                        .items_center()
-                        .gap_2()
-                        .child(Icon::default().path("icons/layers.svg").size(px(18.)))
-                        .children((!constrained).then_some(style_name)),
-                )
-                .on_click(
-                    cx.listener(|desktop, _, window, cx| desktop.select_style(false, window, cx)),
-                );
-            let header = row(locale)
-                .w_full()
-                .flex_shrink_0()
-                .items_center()
-                .h(px(58.))
-                .gap_3()
-                .padding_start(px(width + 8.), cx)
-                .padding_end(
-                    px(if locale == marsa_ui::Locale::Arabic {
-                        86.
-                    } else {
-                        16.
-                    }),
-                    cx,
-                )
-                .child(search)
-                .child(div().flex_1())
-                .child(choose)
-                .child(edit);
-            let nav =
-                rail.child(footer)
-                    .child(navigation.overflow_y_scrollbar())
-                    .children((!constrained).then_some(
-                        row(locale).items_center().gap_2().child(collapse).children(
-                            (!collapsed).then(|| {
-                                div()
-                                    .text_size(ui_size(13.))
-                                    .text_color(foreground)
-                                    .child(collapse_label)
-                            }),
-                        ),
-                    ));
-            return (Some(header), Some(nav));
-        }
-        let top = row(locale)
-            .w_full()
-            .h(px(if horizontal_nav { 58. } else { 72. }))
-            .padding_start(
-                px(if locale == marsa_ui::Locale::Arabic {
-                    18.
-                } else {
-                    86.
-                }),
-                cx,
-            )
-            .padding_end(
-                px(if locale == marsa_ui::Locale::Arabic {
-                    86.
-                } else {
-                    18.
-                }),
-                cx,
-            )
             .gap_4()
-            .child(div().w(px(214.)).child(footer))
-            .child(search)
-            .child(div().flex_1())
-            .child(edit)
-            .children((!constrained).then_some(collapse));
-        let top = div()
-            .flex()
-            .flex_col()
-            .flex_shrink_0()
-            .child(top)
-            .children(horizontal_nav.then(|| {
-                div()
-                    .id("all-destinations")
-                    .w_full()
-                    .overflow_x_scroll()
-                    .child(horizontal)
-            }));
-        return (
-            Some(top),
-            (!horizontal_nav).then(|| rail.child(navigation.overflow_y_scrollbar())),
-        );
+            .child(picker)
+            .child(navigation.overflow_y_scrollbar());
+        let rail = row(locale).h_full().overflow_hidden().child(rail);
+        return (Some(top), Some(width_transition("rail-width", rail, width)));
     }
+    // Leave the shipping shell unchanged while the design preview is opt-in.
+    let brand = row(locale)
+        .gap_2()
+        .child(img(marsa_ui::MARSA_MARK).size(px(30.)))
+        .children((!desktop.collapsed).then(|| {
+            div()
+                .text_size(ui_size(20.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(gui::GUI_DESKTOP_MARSA.text(locale))
+        }));
     (
         None,
         Some(
@@ -424,7 +439,8 @@ pub(super) fn render(
                 })
                 // Collapsed rail still scrolls if needed; square icon buttons keep equal side padding.
                 .child(navigation.overflow_y_scrollbar())
-                .child(footer),
+                .child(picker)
+                .into_any_element(),
         ),
     )
 }
@@ -433,8 +449,9 @@ fn context_card(
     desktop: &Desktop,
     palette: marsa_ui::Palette,
     short: bool,
+    window: &Window,
     cx: &mut Context<Desktop>,
-) -> impl marsa_ui::gpui::IntoElement {
+) -> impl IntoElement {
     let locale = desktop.locale;
     let engine = desktop.context_engine(cx);
     let current = desktop.environment.read(cx).clone();
@@ -456,18 +473,7 @@ fn context_card(
         current.display()
     };
     let label = gui::GUI_DESKTOP_DOCKER_CONTEXT.text(locale);
-    let state_text = if PREVIEW
-        && current.includes_marsa()
-        && matches!(
-            engine,
-            Some(marsa_client::api::EngineState::Ready | marsa_client::api::EngineState::Idle)
-        )
-        && locale == marsa_ui::Locale::Arabic
-    {
-        gui::GUI_DESKTOP_RUNNING.text(locale)
-    } else {
-        desktop.context_status_text(engine, cx)
-    };
+    let state_text = desktop.context_status_text(engine, cx);
     let description = format!("{label}: {context} · {state_text}");
     let system = desktop.system.read(cx);
     let active_icon = if current.includes_marsa() {
@@ -507,71 +513,82 @@ fn context_card(
         .accessibility_label(description.clone())
         .tooltip(description);
     let (status_text, status_surface) = status::themes(engine);
-    let engine_icon = div()
-        .size(px(40.))
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(9.))
-        .when(!PREVIEW, |b| b.bg(color(palette, status_surface)))
-        .child(engine_mark(
-            active_icon,
-            if PREVIEW { 44. } else { 26. },
-            Some(color(palette, status_text)),
-        ));
-    let button = if short {
+    let button = if PREVIEW {
+        let mark = engine_indicator(active_icon, engine, short, desktop, window, cx);
         button
             .h(px(52.))
+            .rounded(px(15.))
             .p_0()
-            .child(engine_icon)
-            .when(PREVIEW, |button| {
-                button.child(
-                    div()
-                        .size(px(7.))
-                        .flex_shrink_0()
-                        .rounded_full()
-                        .bg(color(palette, status_text)),
-                )
-            })
-    } else {
-        button.h(px(58.)).px_2().child(
-            row(locale)
-                .w_full()
-                .gap_2()
-                .child(engine_icon)
-                .child(
-                    align(div().min_w_0().flex_1().flex().flex_col().gap_1(), locale)
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(ui_size(if PREVIEW { 20. } else { 13. }))
-                                .font_weight(if PREVIEW {
-                                    FontWeight::SEMIBOLD
-                                } else {
-                                    FontWeight::MEDIUM
-                                })
-                                .text_color(color(palette, ColorToken::TextPrimary))
-                                .child(context),
+            .on_hover(cx.listener(|desktop, hovered, _, cx| {
+                if desktop.engine_hovered != *hovered {
+                    desktop.engine_hovered = *hovered;
+                    cx.notify();
+                }
+            }))
+            .child(
+                row(locale)
+                    .gap_1()
+                    .child(mark)
+                    .children((!short && !current.includes_marsa()).then(|| {
+                        align(
+                            div().min_w_0().flex_1().truncate().text_size(ui_size(14.)),
+                            locale,
                         )
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(ui_size(12.))
-                                .text_color(color(palette, status_text))
-                                .child(state_text),
-                        ),
-                )
-                .child(
-                    Icon::new(if PREVIEW {
-                        IconName::ChevronDown
-                    } else {
-                        IconName::ChevronUp
-                    })
-                    .size(px(14.))
-                    .text_color(color(palette, ColorToken::TextMuted)),
-                ),
-        )
+                        .child(context.clone())
+                    }))
+                    .child(
+                        Icon::new(IconName::ChevronDown)
+                            .size(px(14.))
+                            .text_color(color(palette, ColorToken::TextMuted)),
+                    ),
+            )
+    } else {
+        let engine_icon = div()
+            .size(px(40.))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(9.))
+            .bg(color(palette, status_surface))
+            .child(engine_mark(
+                active_icon,
+                26.,
+                Some(color(palette, status_text)),
+            ));
+        if short {
+            button.h(px(52.)).p_0().child(engine_icon)
+        } else {
+            button.h(px(58.)).px_2().child(
+                row(locale)
+                    .w_full()
+                    .gap_2()
+                    .child(engine_icon)
+                    .child(
+                        align(div().min_w_0().flex_1().flex().flex_col().gap_1(), locale)
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(ui_size(13.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(color(palette, ColorToken::TextPrimary))
+                                    .child(context),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(ui_size(12.))
+                                    .text_color(color(palette, status_text))
+                                    .child(state_text),
+                            ),
+                    )
+                    .child(
+                        Icon::new(IconName::ChevronUp)
+                            .size(px(14.))
+                            .text_color(color(palette, ColorToken::TextMuted)),
+                    ),
+            )
+        }
     };
     button.dropdown_menu_with_anchor(
         if PREVIEW {
@@ -616,6 +633,88 @@ fn context_card(
             )
         },
     )
+}
+
+// The horizontal artwork is 848 × 210. Its Manta is centred 163 units
+// from the logical start. Clip the grayscale overlay to that area so the
+// wordmark stays in its authored ink or white throughout the pulse.
+fn engine_indicator(
+    path: &'static str,
+    state: Option<EngineState>,
+    short: bool,
+    desktop: &Desktop,
+    window: &Window,
+    cx: &Context<Desktop>,
+) -> Div {
+    let (locale, palette) = (desktop.locale, desktop.palette);
+    let symbol = status::engine_symbol(state);
+    let tint = color(palette, status::themes(state).0);
+    let local = path == marsa_ui::MARSA_MARK;
+    let (width, height, mark_width) = if short || !local {
+        (44., 44., 44.)
+    } else {
+        (136., 136. * 210. / 848., 136. * 326. / 848.)
+    };
+    let frame = row(locale)
+        .relative()
+        .w(px(width))
+        .h(px(44.))
+        .flex_shrink_0();
+    let frame = if local {
+        let image = if short {
+            marsa_ui::MARSA_MARK
+        } else {
+            marsa_ui::workspace_logo(locale, palette.is_dark())
+        };
+        let logo = || img(image).w(px(width)).h(px(height)).flex_shrink_0();
+        let pulse = symbol.is_none()
+            && !cx.reduce_motion()
+            && window.is_window_active()
+            && window.is_visible()
+            && desktop.editor.is_none()
+            && !desktop.palette_open;
+        frame
+            .child(logo())
+            .when(symbol.is_some() || pulse, |frame| {
+                let layer = row(locale)
+                    .absolute()
+                    .inset_start(px(0.), cx)
+                    .top_0()
+                    .w(px(mark_width))
+                    .h_full()
+                    .overflow_hidden()
+                    .child(logo().grayscale(true));
+                if pulse {
+                    // A live engine pulses on activation and while inspected.
+                    // Avoid steady animation work in a settled, idle window.
+                    let motion = Animation::new(std::time::Duration::from_secs(4))
+                        .with_max_fps(6.)
+                        .with_easing(bounce(ease_in_out));
+                    frame.child(layer.with_animation(
+                        ("engine-colour", usize::from(desktop.engine_hovered)),
+                        if desktop.engine_hovered {
+                            motion.repeat()
+                        } else {
+                            motion
+                        },
+                        |layer, progress| layer.opacity(0.42 * progress),
+                    ))
+                } else {
+                    frame.child(layer)
+                }
+            })
+    } else {
+        frame.child(engine_mark(path, 44., Some(tint)))
+    };
+    frame.children(symbol.map(|icon| {
+        svg()
+            .path(icon)
+            .absolute()
+            .bottom_0()
+            .inset_start(px(mark_width - 14.), cx)
+            .size(px(14.))
+            .text_color(tint)
+    }))
 }
 
 /// Render a context glyph. Brand SVGs/PNGs use `img` so theme tinting cannot recolor them.

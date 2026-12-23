@@ -15,26 +15,22 @@ colors:
   accent-subtle-dark: "#473C46"
   text-on-accent: "#FFFFFF"
   text-on-accent-dark: "#06203A"
-  workspace-action: "#FF845E"
-  workspace-action-hover: "#FF9472"
-  workspace-action-pressed: "#FF744A"
-  workspace-action-ink: "#141428"
-  lagoon-start: "#EFF0FC"
-  lagoon-end: "#E5EFF8"
-  lagoon-start-dark: "#202239"
-  lagoon-end-dark: "#111B2A"
-  studio-start: "#E4E6FA"
-  studio-end: "#DFE3F5"
-  studio-start-dark: "#171B32"
-  studio-end-dark: "#3D3267"
-  harbor-start: "#FFE7DA"
-  harbor-end: "#E2EAFA"
-  harbor-start-dark: "#352536"
-  harbor-end-dark: "#122338"
-  tide-start: "#FFDCCD"
-  tide-end: "#DDDEFF"
-  tide-start-dark: "#442936"
-  tide-end-dark: "#1B2544"
+  lagoon-start: "#E9F1F7"
+  lagoon-end: "#E0EDF4"
+  lagoon-start-dark: "#20344A"
+  lagoon-end-dark: "#182B3C"
+  studio-start: "#ECEEF8"
+  studio-end: "#E3E7F4"
+  studio-start-dark: "#212B40"
+  studio-end-dark: "#313550"
+  harbor-start: "#FFECE1"
+  harbor-end: "#E5EEF8"
+  harbor-start-dark: "#39303D"
+  harbor-end-dark: "#1C2E46"
+  tide-start: "#FFE6D4"
+  tide-end: "#E5E7FB"
+  tide-start-dark: "#412F39"
+  tide-end-dark: "#252F4C"
   workspace: "#FFFFFF"
   workspace-dark: "#141C2A"
   workspace-rail: "#F3F6FB"
@@ -154,9 +150,9 @@ rounded:
   r8: "8px"
   state: "10px"
   navigation: "15px"
-  field: "18px"
+  field: "14px"
   card: "20px"
-  action: "21px"
+  action: "14px"
   legend: "24px"
   panel: "26px"
 spacing:
@@ -171,15 +167,15 @@ spacing:
   s48: "48px"
 components:
   button-primary:
-    backgroundColor: "{colors.workspace-action}"
-    textColor: "{colors.workspace-action-ink}"
+    backgroundColor: "{colors.accent-default}"
+    textColor: "{colors.text-on-accent}"
     rounded: "{rounded.action}"
     height: "{spacing.s40}"
     padding: "0px 16px"
   button-primary-hover:
-    backgroundColor: "{colors.workspace-action-hover}"
+    backgroundColor: "{colors.accent-hover}"
   button-primary-pressed:
-    backgroundColor: "{colors.workspace-action-pressed}"
+    backgroundColor: "{colors.accent-pressed}"
   button-filter:
     textColor: "{colors.text-primary}"
     rounded: "{rounded.field}"
@@ -195,13 +191,13 @@ components:
     height: "{spacing.s36}"
     rounded: "{rounded.field}"
   nav-current:
-    backgroundColor: "{colors.workspace}"
+    backgroundColor: "{colors.accent-subtle}"
     textColor: "{colors.accent-default}"
     typography: "{typography.nav-current}"
     height: "{spacing.s40}"
     rounded: "{rounded.navigation}"
     padding: "0px 8px"
-  nav-current-studio-dark:
+  nav-current-dark:
     backgroundColor: "{colors.accent-subtle-dark}"
     textColor: "{colors.accent-default-dark}"
     typography: "{typography.nav-current}"
@@ -258,7 +254,7 @@ The [Manta palette](docs/reference/brand.md) fixes Coral, Apricot and Ink in the
 
 **The accent rule.** Changing the accent leaves artwork, project identity, status, destructive actions, charts and ANSI output unchanged.
 
-Focus and active labels use the deep or bright accent for their surface. Selection uses its subtle tint. [Preview primary buttons](crates/marsa-ui/src/tokens/components.rs) use a brighter Coral face with dark text in both themes. Other accents use their bright stop. Hover raises HSL lightness by four percentage points and press lowers it by four.
+Use deep coral with white labels in light mode and peach coral with ink labels in dark mode. [Primary controls](crates/marsa-ui/src/tokens/components.rs) and the onboarding sample resolve the same semantic accent and foreground. Hover, press and focus use their own stops. Active routes use an accent tint behind a semibold label and icon. Preserve the user’s chosen accent across layouts.
 
 [Native backgrounds](crates/marsa-gui/src/desktop/appearance.rs) use the first stop for Tint, the second for Solid and both for Gradient. The first stop mixes in 8% of the custom background. Without one, it uses the same proportion of any non-default accent. Soften mixes that stop 60% toward the second. Reverse swaps their order. Lagoon and Studio use 164°. Tide uses 106° with two static curves. Harbor uses a quiet 138° diagonal.
 
@@ -274,10 +270,10 @@ The `design-preview` feature enables the proposals. The [shared shell](crates/ma
 
 | Proposal | Navigation | Containers |
 |---|---|---|
-| Lagoon | Engine and commands above an icon rail and inset sheet | A running fraction or percentage sits inside a lifecycle ring. Use the legend below it to filter the inventory. |
-| Studio | Engine, commands and routes share a theme-aware sidebar | A straight edge separates the page from the rail. Lifecycle tabs show counts and underline the active filter. Wide tables use tinted state labels. |
-| Tide | Two horizontal rows leave the workspace full width | Project colours extend across headings and cards. Comfortable project headings add up to eight segments beside the running fraction. |
-| Harbor | Integrated header, labeled sidebar and inset sheet | State tabs and project meters share the first viewport. A summary is optional. |
+| Lagoon | Engine above the icon rail beside an inset sheet | A running fraction or percentage sits inside a lifecycle ring. Use the legend below it to filter the inventory. |
+| Studio | Engine and routes share a theme-aware sidebar | A straight edge separates the page from the rail. Lifecycle tabs show counts and underline the active filter. Wide tables use tinted state labels. |
+| Tide | Horizontal navigation and engine above the shared command row | Project colours extend across headings and cards. Comfortable project headings add up to eight segments beside the running fraction. |
+| Harbor | Engine above the labeled sidebar beside an inset sheet | State tabs and project meters share the first viewport. A summary is optional. |
 
 Switching shells preserves the view and [density](crates/marsa-ui/src/tokens/workspace.rs). Lagoon starts with icons, the other styles with labels where space allows. Table supports stacked images and optional grouping. Cards use uniform grid rows. Stop uses a filled square on a round surface. Selection uses a checkbox. Compare shells with the same inventory, view, density, language, appearance and display scale.
 
@@ -288,7 +284,7 @@ Switching shells preserves the view and [density](crates/marsa-ui/src/tokens/wor
 
 ### Fit
 
-Use window width for navigation. Vertical layouts collapse to an 82 px rail below 1090 px. Tide uses icons below 1340 px or at any non-default text size. Appearance docks at 1350 px. Subtract the docked panel (360 px) and gap (8 px) from window width to get the available inventory width.
+Use window width for navigation. Vertical layouts collapse to an 82 px rail below 1090 px. Tide uses icons below 1340 px or at any non-default text size. Appearance docks at 1350 px. Its workspace thumbnail, Colors and Layout selectors and action row remain visible while the selected section scrolls. Colors holds theme, accent presets, custom fields and background treatment. Layout holds language, navigation, density and table columns. Subtract the docked panel (360 px) and gap (8 px) from window width to get the available inventory width.
 
 Use [the shared sizing rules](crates/marsa-gui/src/screens/containers/list.rs) for fit. Tables stack image references below 1210 px. Large text, measurements and explicit choices can trigger stacking earlier. Stacked rows reserve at least 48 px. Cards use two columns below 1250 px and up to four at 1700 px. Measurements add 40 px and large text adds 32 px per grid row. Comfortable cards use a 168 px base below 640 px window height.
 
@@ -300,11 +296,14 @@ Keep inventory surfaces opaque. Fine rules separate rows. Lagoon and Harbor card
 
 ## Shapes
 
-Lagoon, Harbor and Tide round the sheet corners (26 px). Cards use 20 px, search and Appearance use 18 px, navigation uses 15 px and group headings use 8 px. The lifecycle dot is circular (7 px). Project tiles round each corner by 32% of the tile size.
+Lagoon, Harbor and Tide round the sheet corners (26 px). Cards use 20 px, inputs and actions use 14 px, the Appearance panel uses 22 px, navigation uses 15 px and group headings use 8 px. The lifecycle dot is circular (7 px). Project tiles round each corner by 32% of the tile size.
 
 ## Components
 
-- **[Navigation](crates/marsa-gui/src/desktop/sidebar.rs)** shows the local engine mark at 44 px using `img(marsa_ui::MARSA_MARK)`. Current routes pair an accent icon with a semibold label. Icon-only targets grow from 40 to 44 px and retain tooltips and accessible names. Command-B toggles labels where space allows.
+- **Window toolbar** starts search 8 px inside the leading edge of the page. Group the navigation toggle, workspace style and Appearance at the other end. The toggle uses a 40 px circular hover target. Keep native controls clear and mirror the order and sidebar glyph for Arabic.
+- **[Controls](crates/marsa-gui/src/screens/workspace/controls.rs)** use 40 px window and footer actions, 36 px fields and tools, and a shared 14 px corner radius. [Theme choices, swatches and density](crates/marsa-gui/src/desktop/appearance/choices.rs) have the same sizing, selected state and keyboard behavior during onboarding and in Appearance.
+- **[Navigation](crates/marsa-gui/src/desktop/sidebar.rs)** pins the engine before scrolling routes. Expanded navigation uses the [supplied SVG](assets/brand/logo) for the active language and appearance. At icon width show the 44 px Manta mark. Running engines pulse on activation and while hovered. Other states use a static grayscale mark with a state glyph. Keep the wordmark still. Include the engine and status in the tooltip and accessible name. Preserve third-party artwork.
+- **Motion** keeps search aligned with the rail while its width changes. Use a critically damped spring for reversible resizing and a 180 ms reveal for panels and style samples. Respect Reduce Motion and stop animating the logo when the window is inactive or obscured by editing.
 - **Search and actions** separate global commands (Command-K) from container search (Command-F). Search and filters are 36 px high. The primary action is 40 px high.
 - **[Project identity](crates/marsa-gui/src/screens/containers/list/reference.rs)** uses the project name to select one of four tile and glyph pairs. Standalone containers have a fifth pair. Tide blends the tile into the workspace at 23% in light mode and 16% in dark mode. Keep the name visible because colours repeat.
 - **[Lifecycle](crates/marsa-gui/src/screens/containers/list/lifecycle.rs)** counts each container once across five states. Unhealthy is a separate filter that can overlap Running. Count labels accompany ring colours and tabs.

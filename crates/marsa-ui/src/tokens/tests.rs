@@ -349,6 +349,48 @@ fn custom_workspace_colours_preserve_state_and_contrast() {
 }
 
 #[test]
+fn workspace_actions_have_visible_faces_and_readable_labels_in_both_appearances() {
+    use marsa_core::settings::WorkspaceDesign::*;
+    let contrast = |a, b| {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    };
+    for accent in [
+        AccentColor::Coral,
+        AccentColor::Ocean,
+        AccentColor::Fern,
+        AccentColor::Violet,
+    ] {
+        for base in [Palette::Light, Palette::Dark] {
+            let p = base.with_accent(accent);
+            let [face, ink] = p.workspace_action();
+            let track = p.color(BorderControl);
+            assert!(contrast(ink, track) >= 3.);
+            assert!(contrast(track, p.color(Workspace)) >= 3.);
+            for fill in [face, p.color(AccentHover), p.color(AccentPressed)] {
+                assert!(contrast(ink, fill) >= 4.5, "{ink:?} on {fill:?}");
+                for surface in [Workspace, WorkspaceRail] {
+                    assert!(
+                        contrast(fill, p.color(surface)) >= 3.,
+                        "{fill:?} on {surface:?}"
+                    );
+                }
+            }
+            assert_eq!([face, ink], [p.color(AccentDefault), p.color(TextOnAccent)]);
+            for design in [Lagoon, Studio, Tide, Harbor] {
+                for bg in p.workspace_wash(design, None, false) {
+                    assert!(
+                        contrast(p.color(AccentFocus), bg) >= 3.,
+                        "{design:?} {accent:?}"
+                    );
+                    assert!(contrast(p.color(TextMuted), bg) >= 4.5);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn preview_controls_and_navigation_keep_contrast_across_designs() {
     use marsa_core::settings::WorkspaceDesign::*;
     let ratio = |a: Rgb, b: Rgb| {

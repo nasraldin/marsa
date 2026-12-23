@@ -98,6 +98,7 @@ pub(crate) struct Desktop {
     health_alerts: environment_health::HealthAlerts,
     focus: FocusHandle,
     collapsed: bool,
+    engine_hovered: bool,
     options: marsa_ui::preferences::WorkspacePreferences,
     editor: Option<appearance::Editor>,
     profile_notice: Option<marsa_ui::TextKey>,
@@ -159,6 +160,14 @@ impl Desktop {
     ) -> Self {
         let accent = AccentColor::default();
         let palette = palette_for(window, Theme::System).with_accent(accent);
+        if PREVIEW {
+            // A hidden window has no scheduled pulse. Re-evaluate when its
+            // visibility or activation changes, even without any engine event.
+            cx.observe_window_visibility(window, |_, _, _, cx| cx.notify())
+                .detach();
+            cx.observe_window_activation(window, |_, _, cx| cx.notify())
+                .detach();
+        }
         let _appearance_subscription = cx.observe_window_appearance(window, |this, window, cx| {
             if this.appearance_preference == Theme::System {
                 this.sync_appearance(window, cx);
@@ -303,6 +312,7 @@ impl Desktop {
             health_alerts: environment_health::HealthAlerts::default(),
             focus,
             collapsed: false,
+            engine_hovered: false,
             options: Default::default(),
             editor: None,
             profile_notice: None,
@@ -568,7 +578,10 @@ impl Render for Desktop {
                 .on_action(cx.listener(|this, _: &CloseCommandPalette, window, cx| {
                     this.dismiss_editor(false, window, cx);
                 }))
-                .child(selector)
+                .child(workspace::controls::reveal(
+                    div().size_full().child(selector),
+                    "style-picker",
+                ))
                 .into_any_element();
         }
         self.prepare_auto_start(cx);
@@ -775,13 +788,7 @@ impl Render for Desktop {
             .pb_4()
             .when(PREVIEW, |main| {
                 main.px(px(workspace::density(cx).inset()))
-                    .pt(px(if edge && self.locale == Locale::Arabic {
-                        48.
-                    } else if edge {
-                        28.
-                    } else {
-                        18.
-                    }))
+                    .pt(px(if edge { 12. } else { 18. }))
                     .when(layout.page.dense_header, |el| el.pt_2().pb_1())
                     .rounded(px(if edge { 0. } else { 26. }))
                     .overflow_hidden()
@@ -916,7 +923,7 @@ impl Render for Desktop {
                             .child(main)
                             .children(panel.map(|p| {
                                 use marsa_ui::direction::LogicalStyle as _;
-                                p.when(!docked, |p| {
+                                let p = p.when(!docked, |p| {
                                     p.absolute()
                                         .inset_end(px(8.), cx)
                                         .top_0()
@@ -925,7 +932,8 @@ impl Render for Desktop {
                                         .border_1()
                                         .border_color(color(palette, ColorToken::BorderSubtle))
                                         .occlude()
-                                })
+                                });
+                                workspace::controls::reveal(p, "appearance-panel")
                             })),
                     )
                     .into_any_element()

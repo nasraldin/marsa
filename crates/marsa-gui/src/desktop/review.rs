@@ -77,11 +77,16 @@ pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> E
                 shell.apply_options(options, window, cx);
             }
             shell.sync_appearance(window, cx);
-            if PREVIEW && std::env::var_os("MARSA_REVIEW_ONBOARD").is_some() {
-                // The component Root owns dialog state and wraps this entity
-                // only after construction. Wait for the first mounted frame.
-                cx.on_next_frame(window, |shell, window, cx| {
-                    shell.select_style(true, window, cx);
+            if PREVIEW {
+                // The native host installs its own focus handle after creating
+                // Desktop. Restore the workspace context once Root is mounted
+                // so shortcuts work before the first mouse click.
+                let onboard = std::env::var_os("MARSA_REVIEW_ONBOARD").is_some();
+                cx.on_next_frame(window, move |shell, window, cx| {
+                    shell.focus.focus(window, cx);
+                    if onboard {
+                        shell.select_style(true, window, cx);
+                    }
                 });
             }
             if PREVIEW && std::env::var_os("MARSA_REVIEW_TOUR").is_some() {
@@ -126,6 +131,10 @@ pub(crate) async fn capture(
                 "harbor-cards-pending",
                 "view-options",
                 "onboarding-colors",
+                "onboarding-colors-min",
+                "onboarding-colors-large-text",
+                "onboarding-large-text",
+                "style-large-text",
                 "onboarding-studio",
                 "style-lagoon",
                 "style-tide",
@@ -151,6 +160,14 @@ pub(crate) async fn capture(
                 "lagoon",
                 "studio",
                 "tide",
+                "lagoon-engine",
+                "studio-engine",
+                "tide-engine",
+                "harbor-engine",
+                "tide-fit",
+                "tide-large-text",
+                "tide-collapsed",
+                "studio-collapsed",
                 "lagoon-cards",
                 "studio-cards",
                 "tide-cards",
@@ -163,6 +180,14 @@ pub(crate) async fn capture(
                 "expanded",
                 "studio-appearance",
                 "tide-appearance",
+                "lagoon-toolbar",
+                "tide-toolbar",
+                "studio-toolbar",
+                "harbor-toolbar",
+                "tide-layout",
+                "harbor-layout",
+                "tide-appearance-min",
+                "harbor-appearance-large-text",
                 "custom-editor",
                 "reset",
                 "lagoon-running",
@@ -211,6 +236,11 @@ pub(crate) async fn capture(
                 "failed",
                 "loading",
                 "stopped",
+                "harbor-stopped",
+                "studio-stopped",
+                "tide-stopped",
+                "paused",
+                "idle",
                 "stopping",
                 "collapsed",
                 "palette",
@@ -264,7 +294,11 @@ pub(crate) async fn capture(
         let engine = match case.as_str() {
             "failed" => EngineState::Failed,
             "loading" => EngineState::Starting,
-            "stopped" => EngineState::Stopped,
+            "stopped" | "harbor-stopped" | "studio-stopped" | "tide-stopped" => {
+                EngineState::Stopped
+            }
+            "paused" => EngineState::Paused,
+            "idle" => EngineState::Idle,
             "stopping" => EngineState::Stopping,
             _ => EngineState::Ready,
         };
@@ -282,11 +316,22 @@ pub(crate) async fn capture(
             snapshot(data, engine)
         };
         let (width, height) = match case.as_str() {
-            "minimum" | "harbor-min" | "lagoon-min" | "studio-min" | "tide-min"
-            | "onboarding-min" | "style-min" | "harbor-cards-min" | "studio-cards-min"
-            | "tide-cards-min" | "lagoon-cards-min" => (960., 600.),
+            "tide-appearance-min"
+            | "minimum"
+            | "harbor-min"
+            | "lagoon-min"
+            | "studio-min"
+            | "tide-min"
+            | "onboarding-min"
+            | "onboarding-colors-min"
+            | "style-min"
+            | "harbor-cards-min"
+            | "studio-cards-min"
+            | "tide-cards-min"
+            | "lagoon-cards-min" => (960., 600.),
             "narrow" | "narrow-editor" => (1024., 700.),
             "medium" => (1280., 800.),
+            "tide-fit" => (1340., 900.),
             "laptop" => (1512., 982.),
             "desktop" => (1728., 1117.),
             "wide" | "harbor-wide" | "harbor-summary" => (1920., 1080.),
@@ -408,7 +453,8 @@ pub(crate) async fn capture(
                             if case == "style-tide" {
                                 o.select(WorkspaceDesign::Tide);
                             }
-                            if case == "expanded" || case == "harbor-collapsed" || shell.collapsed {
+                            if case == "expanded" || case.ends_with("-collapsed") || shell.collapsed
+                            {
                                 o.set_collapsed(case != "expanded");
                             }
                             if case == "harbor-summary" {
@@ -451,7 +497,7 @@ pub(crate) async fn capture(
                             shell.apply_options(o, window, cx);
                             if case.starts_with("onboarding") || case.starts_with("style-") {
                                 shell.select_style(case.starts_with("onboarding"), window, cx);
-                                if case == "onboarding-colors" {
+                                if case.starts_with("onboarding-colors") {
                                     shell.style_personalize(window, cx);
                                 }
                             }
@@ -468,6 +514,10 @@ pub(crate) async fn capture(
                                     | "harbor-cards-appearance"
                                     | "studio-appearance"
                                     | "tide-appearance"
+                                    | "tide-layout"
+                                    | "harbor-layout"
+                                    | "tide-appearance-min"
+                                    | "harbor-appearance-large-text"
                                     | "reset"
                                     | "custom-editor"
                                     | "narrow-editor"
@@ -561,7 +611,15 @@ pub(crate) async fn capture(
                     }
                     window.refresh();
                     window.draw(cx).clear(cx);
-                    if PREVIEW
+                    if PREVIEW && case.ends_with("-toolbar") {
+                        pointer("toggle-hover", locale, window, cx);
+                    } else if PREVIEW && case.ends_with("-layout") {
+                        pointer(&case, locale, window, cx);
+                    } else if PREVIEW && case.ends_with("-engine") {
+                        // All layouts put the engine at the start of navigation,
+                        // below the title bar, even with icon-only routes.
+                        pointer("navigation-engine", locale, window, cx);
+                    } else if PREVIEW
                         && matches!(
                             case.as_str(),
                             "menu"
@@ -592,6 +650,29 @@ pub(crate) async fn capture(
                     #[cfg(feature = "design-preview")]
                     if case.ends_with("-running") {
                         root.read(cx).containers.read(cx).assert_running_filter();
+                    }
+                    if PREVIEW
+                        && case.ends_with("-layout")
+                        && !root
+                            .read(cx)
+                            .editor
+                            .as_ref()
+                            .is_some_and(|edit| edit.show_layout)
+                    {
+                        return Err(format!(
+                            "{case}-{name}: Appearance did not switch to Layout"
+                        ));
+                    }
+                    if PREVIEW
+                        && case.ends_with("-engine")
+                        && !window
+                            .context_stack()
+                            .iter()
+                            .any(|key| key.contains("PopupMenu"))
+                    {
+                        return Err(format!(
+                            "{case}-{name}: engine picker did not open from navigation"
+                        ));
                     }
                     if case == "reset" {
                         let shell = root.read(cx);
@@ -656,6 +737,35 @@ pub(crate) async fn capture(
                         window.draw(cx).clear(cx);
                         assert_eq!(root.read(cx).options.design, WorkspaceDesign::Harbor);
                     }
+                    if PREVIEW && case.ends_with("-toolbar") {
+                        for _ in 0..2 {
+                            for target in ["command-start", "command-end"] {
+                                pointer(target, locale, window, cx);
+                                if !root.read(cx).palette_open {
+                                    return Err(format!("{case}-{name}: search misses {target}"));
+                                }
+                                press("escape", window, cx)?;
+                                window.draw(cx).clear(cx);
+                            }
+                            let start = root.read(cx).collapsed;
+                            pointer("toggle-labels", locale, window, cx);
+                            if start == root.read(cx).collapsed {
+                                return Err(format!(
+                                    "{case}-{name}: toolbar did not toggle navigation"
+                                ));
+                            }
+                        }
+                        pointer("open-styles", locale, window, cx);
+                        if !root.read(cx).selecting_style() {
+                            return Err(format!("{case}-{name}: toolbar did not open styles"));
+                        }
+                        press("escape", window, cx)?;
+                        pointer("open-inspector", locale, window, cx);
+                        if root.read(cx).editor.is_none() || root.read(cx).selecting_style() {
+                            return Err(format!("{case}-{name}: toolbar did not open Appearance"));
+                        }
+                        press("escape", window, cx)?;
+                    }
                     if PREVIEW && case == "appearance" {
                         // Both hit areas stay put as checkmarks appear and disappear.
                         for (target, reverse, soft) in [
@@ -688,10 +798,11 @@ pub(crate) async fn capture(
                         pointer("choose-cards", locale, window, cx);
                     }
                     if PREVIEW
-                        && matches!(
-                            case.as_str(),
-                            "menu" | "context" | "advanced" | "harbor-cards-menu"
-                        )
+                        && (case.ends_with("-engine")
+                            || matches!(
+                                case.as_str(),
+                                "menu" | "context" | "advanced" | "harbor-cards-menu"
+                            ))
                     {
                         press("escape", window, cx)?;
                     }
@@ -821,15 +932,41 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
             px(y),
         )
     };
+    let options = workspace::columns(cx).0;
+    let style = workspace::layouts::layout(options.design);
+    let y = if style.horizontal { 86. } else { 36. };
+    let end = if locale == Locale::Arabic && !style.horizontal {
+        1346.
+    } else {
+        1416.
+    };
     let position = match case {
+        "toggle-hover" | "toggle-labels" => logical(end - 280., y),
+        "open-styles" => logical(end - 198., y),
+        "open-inspector" => logical(end - 68., y),
+        "command-start" | "command-end" => {
+            let body = if style.horizontal {
+                8.
+            } else {
+                let rail = if options.collapsed { 82. } else { 232. };
+                rail + if style.full_bleed { 0. } else { 8. }
+            };
+            logical(body + if case == "command-start" { 18. } else { 318. }, y)
+        }
+        "navigation-engine" if style.horizontal => {
+            logical(if locale == Locale::Arabic { 48. } else { 124. }, 33.)
+        }
+        "tide-layout" => logical(1330., 283.),
+        "harbor-layout" => logical(1330., 235.),
+        "navigation-engine" => logical(48., 100.),
         "lagoon-running" => logical(1290., 420.),
-        "studio-running" => logical(440., if locale == Locale::Arabic { 128. } else { 108. }),
+        "studio-running" => logical(440., 156.),
         "choose-cards" => logical(1075., 242.),
         "view-options" => logical(1060., 176.),
         "harbor-cards-menu" => logical(438., 289.),
         "reset" => logical(1390., 112.),
-        "reverse-toggle" => logical(1162., 570.),
-        "soft-toggle" => logical(1318., 570.),
+        "reverse-toggle" => logical(1162., 740.),
+        "soft-toggle" => logical(1318., 740.),
         "advanced" => point(
             px(if locale == Locale::Arabic { 860. } else { 580. }),
             px(176.),
@@ -850,7 +987,7 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
         cx,
     );
     window.draw(cx).clear(cx);
-    if case != "hover" {
+    if !matches!(case, "hover" | "toggle-hover") {
         window.dispatch_event(
             PlatformInput::MouseDown(MouseDownEvent {
                 position,
@@ -879,37 +1016,50 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
 fn tour(window: &mut Window, cx: &mut Context<Desktop>) {
     window.activate_window();
     cx.spawn_in(window, async move |weak, cx| {
-        for step in [
-            "onboarding",
-            "1",
-            "3",
-            "4",
-            "colors",
-            "colors",
-            "cmd-enter",
-            "cmd-f",
-            "search",
-            "select",
-            "filter",
-            "cmd-alt-a",
-            "styles",
-            "2",
-            "cmd-enter",
-            "cards",
-            "clear",
-            "table",
-            "rail",
-            "editor",
-            "ocean",
-            "dark",
-            "arabic",
-            "compact",
-            "gradient",
-            "cmd-enter",
-            "editor",
-            "reset",
-            "escape",
-        ] {
+        let controls = std::env::var("MARSA_REVIEW_TOUR").as_deref() == Ok("controls");
+        let steps: &[&str] = if controls {
+            &[
+                "cmd-b",
+                "cmd-b",
+                "cmd-alt-a",
+                "escape",
+                "cmd-alt-s",
+                "escape",
+            ]
+        } else {
+            &[
+                "onboarding",
+                "1",
+                "3",
+                "4",
+                "colors",
+                "colors",
+                "cmd-enter",
+                "cmd-f",
+                "search",
+                "select",
+                "filter",
+                "cmd-alt-a",
+                "styles",
+                "2",
+                "cmd-enter",
+                "cards",
+                "clear",
+                "table",
+                "rail",
+                "editor",
+                "ocean",
+                "dark",
+                "arabic",
+                "compact",
+                "gradient",
+                "cmd-enter",
+                "editor",
+                "reset",
+                "escape",
+            ]
+        };
+        for &step in steps {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(1250))
                 .await;
@@ -918,7 +1068,8 @@ fn tour(window: &mut Window, cx: &mut Context<Desktop>) {
                 .update(|window, cx| {
                     window.refresh();
                     match step {
-                        "cmd-alt-a" | "cmd-enter" | "escape" | "cmd-f" | "1" | "2" | "3" | "4" => {
+                        "cmd-b" | "cmd-alt-s" | "cmd-alt-a" | "cmd-enter" | "escape" | "cmd-f"
+                        | "1" | "2" | "3" | "4" => {
                             if let Err(e) = press(step, window, cx) {
                                 eprintln!("{e}");
                             }
@@ -974,6 +1125,18 @@ fn tour(window: &mut Window, cx: &mut Context<Desktop>) {
                                 cx.notify();
                             });
                         }
+                    }
+                    if controls {
+                        let _ = weak.update(cx, |shell, cx| {
+                            println!(
+                                "controls,{step},collapsed={},appearance={},selector={}",
+                                shell.collapsed,
+                                shell.editor.is_some(),
+                                shell.selecting_style()
+                            );
+                            cx.notify();
+                        });
+                        window.refresh();
                     }
                 })
                 .is_err()

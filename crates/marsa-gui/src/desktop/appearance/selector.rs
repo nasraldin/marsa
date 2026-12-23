@@ -5,7 +5,6 @@ use super::*;
 use crate::screens::{
     common::technical,
     containers::{lifecycle_ring, project_meter},
-    theme_picker::selection_check,
 };
 use marsa_ui::{
     FocusTrapElement as _,
@@ -226,12 +225,14 @@ impl Desktop {
                                 .text_size(ui_size(18.))
                                 .child(style.name.text(l)),
                         )
-                        .child(selection_check(p)),
+                        .child(
+                            svg()
+                                .path("icons/circle-check.svg")
+                                .size(px(18.))
+                                .text_color(color(p, ColorToken::AccentDefault)),
+                        ),
                 )
-                .child(section(
-                    gui::GUI_DESKTOP_SETTINGS_APPEARANCE,
-                    self.theme_choices(o, cx),
-                ))
+                .child(section(gui::GUI_WORKSPACE_THEME, self.theme_choices(o, cx)))
                 .child(section(
                     gui::GUI_WORKSPACE_PRESETS,
                     self.preset_choices(o, cx),
@@ -255,15 +256,15 @@ impl Desktop {
             .gap_2()
             .flex_wrap()
             .child(if onboard {
-                self.option_button(gui::GUI_STYLE_DEFAULTS, None, defaults, cx)
+                self.option_button(gui::GUI_STYLE_DEFAULTS, defaults, cx)
             } else {
-                self.option_button(gui::GUI_STYLE_PREVIOUS, None, previous, cx)
+                self.option_button(gui::GUI_STYLE_PREVIOUS, previous, cx)
                     .disabled(edit.saving || o.design == previous.design)
             })
             .child(
-                Button::new("style-tune")
-                    .ghost()
-                    .text_color(color(p, ColorToken::AccentDefault))
+                controls::tool(Button::new("style-tune"))
+                    .secondary()
+                    .px_3()
                     .label(
                         if personalize {
                             gui::GUI_SETUP_BACK
@@ -302,13 +303,14 @@ impl Desktop {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(
+                    .child(controls::reveal(
                         sample(o, l, p, narrow, short, cx)
                             .id("style-example")
                             .role(gpui::accesskit::Role::Image)
                             .aria_label(gui::GUI_STYLE_SAMPLE.text(l))
                             .aria_description(layout(o.design).description.text(l)),
-                    )
+                        layout(o.design).name.text(l),
+                    ))
                     .child(
                         row(l)
                             .justify_between()
@@ -324,8 +326,8 @@ impl Desktop {
             .gap_2()
             .flex_wrap()
             .child(
-                Button::new("style-cancel")
-                    .ghost()
+                controls::secondary(Button::new("style-cancel"))
+                    .min_w(px(112.))
                     .label(
                         if onboard {
                             gui::GUI_STYLE_SKIP
@@ -346,8 +348,7 @@ impl Desktop {
                 row(l)
                     .gap_3()
                     .children((!onboard).then(|| {
-                        Button::new("style-appearance")
-                            .ghost()
+                        controls::secondary(Button::new("style-appearance"))
                             .disabled(edit.saving)
                             .label(gui::GUI_STYLE_RETURN.text(l))
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -359,11 +360,8 @@ impl Desktop {
                             }))
                     }))
                     .child(
-                        Button::new("style-apply")
-                            .primary()
-                            .h(px(40.))
-                            .px_5()
-                            .rounded(px(20.))
+                        controls::primary(Button::new("style-apply"))
+                            .min_w(px(112.))
                             .label(
                                 if onboard {
                                     gui::GUI_DESKTOP_CONTINUE
@@ -434,7 +432,7 @@ impl Desktop {
     fn style_rows(&self, o: Options, short: bool, focus: &FocusHandle, cx: &Context<Self>) -> Div {
         let (p, l) = (self.palette, self.locale);
         let scale = rem_size(self.display.ui_font_size) / 16.;
-        let height = (if short { 76. } else { 94. }) * scale.max(1.);
+        let height = (if short { 76. } else { 94. }) + 36. * (scale - 1.).max(0.);
         div()
             .flex()
             .flex_col()
@@ -459,6 +457,12 @@ impl Desktop {
                     .aria_selected(selected)
                     .toggled(selected)
                     .accessibility_label(format!("{name}. {description}"))
+                    .border_1()
+                    .border_color(if selected {
+                        color(p, ColorToken::AccentDefault)
+                    } else {
+                        color(p, ColorToken::BorderSubtle)
+                    })
                     .when(selected, |b| b.bg(color(p, ColorToken::AccentSubtle)))
                     .child(
                         row(l).w_full().gap_3().child(thumbnail(next, l, p)).child(
@@ -482,7 +486,12 @@ impl Desktop {
                                             },
                                         ))
                                         .child(name)
-                                        .children(selected.then(|| selection_check(p))),
+                                        .children(selected.then(|| {
+                                            svg()
+                                                .path("icons/circle-check.svg")
+                                                .size(px(18.))
+                                                .text_color(color(p, ColorToken::AccentDefault))
+                                        })),
                                 )
                                 .child(
                                     align(
@@ -508,7 +517,7 @@ impl Desktop {
 
 // Keep these diagrams small enough to compare at laptop widths. The real
 // labels, technical names and statuses live in the adjacent selected example.
-fn thumbnail(o: Options, l: Locale, p: Palette) -> Div {
+pub(super) fn thumbnail(o: Options, l: Locale, p: Palette) -> Div {
     let style = layout(o.design);
     let ink = color(p, ColorToken::TextMuted);
     let accent = color(p, ColorToken::AccentDefault);
@@ -600,19 +609,18 @@ fn sample(o: Options, l: Locale, p: Palette, narrow: bool, short: bool, cx: &App
             .flex()
             .flex_col()
             .gap_3()
-            .w(px(if labels { 114. } else { 32. }))
+            .w(px(if labels { 128. } else { 32. }))
     };
     let nav = nav
         .flex_shrink_0()
-        .child(
-            row(l)
-                .gap_1()
-                .child(img(marsa_ui::MARSA_MARK).size(px(26.)))
-                .when(labels, |el| {
-                    el.child(gui::GUI_DESKTOP_MARSA.text(l))
-                        .font_weight(FontWeight::SEMIBOLD)
-                }),
-        )
+        .child(if labels {
+            img(marsa_ui::workspace_logo(l, p.is_dark()))
+                .w(px(128.))
+                .h(px(128. * 210. / 848.))
+                .flex_shrink_0()
+        } else {
+            img(marsa_ui::MARSA_MARK).size(px(26.))
+        })
         .children(
             Route::WORKSPACE
                 .iter()
@@ -626,13 +634,9 @@ fn sample(o: Options, l: Locale, p: Palette, narrow: bool, short: bool, cx: &App
                         .text_size(px(12.))
                         .p_1()
                         .when(active, |el| {
-                            el.bg(if style.full_bleed {
-                                color(p, ColorToken::AccentSubtle)
-                            } else {
-                                surface
-                            })
-                            .rounded(px(7.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            el.bg(color(p, ColorToken::AccentSubtle))
+                                .rounded(px(7.))
+                                .font_weight(FontWeight::SEMIBOLD)
                         })
                         .child(svg().path(route.icon()).size(px(16.)).text_color(fg))
                         .when(labels, |el| el.child(route.name(l)))
@@ -666,7 +670,7 @@ fn sample(o: Options, l: Locale, p: Palette, narrow: bool, short: bool, cx: &App
                         .py_1()
                         .bg(Hsla::from(face))
                         .text_color(action_ink)
-                        .rounded_full()
+                        .rounded(px(9.))
                         .child(gui::GUI_DESKTOP_NEW_CONTAINER.text(l)),
                 ),
         )

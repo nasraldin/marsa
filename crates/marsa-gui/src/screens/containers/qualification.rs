@@ -195,19 +195,29 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
     if std::env::var_os("MARSA_REVIEW").is_some() {
         // A synchronous run otherwise finishes before GPUI can publish its first PNG.
         use marsa_ui::gpui::{ImgResourceLoader, Resource};
-        let source = Resource::Embedded(marsa_ui::MARSA_MARK.into());
-        let start = Instant::now();
-        loop {
-            if let Some(result) = cx.update(|cx| cx.fetch_asset::<ImgResourceLoader>(&source)) {
-                result.map_err(|e| e.to_string())?;
-                break;
+        let mut marks = vec![marsa_ui::MARSA_MARK];
+        if crate::screens::workspace::PREVIEW {
+            for locale in [Locale::EnglishUs, Locale::Arabic] {
+                for palette in [Palette::Light, Palette::Dark] {
+                    marks.push(marsa_ui::workspace_logo(locale, palette.is_dark()));
+                }
             }
-            if start.elapsed() > Duration::from_secs(5) {
-                return Err("brand asset did not load".into());
+        }
+        for mark in marks {
+            let source = Resource::Embedded(mark.into());
+            let start = Instant::now();
+            loop {
+                if let Some(result) = cx.update(|cx| cx.fetch_asset::<ImgResourceLoader>(&source)) {
+                    result.map_err(|e| e.to_string())?;
+                    break;
+                }
+                if start.elapsed() > Duration::from_secs(5) {
+                    return Err("brand asset did not load".into());
+                }
+                cx.background_executor()
+                    .timer(Duration::from_millis(5))
+                    .await;
             }
-            cx.background_executor()
-                .timer(Duration::from_millis(5))
-                .await;
         }
         return crate::desktop::review::capture(cx, generate).await;
     }
