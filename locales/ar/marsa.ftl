@@ -1598,6 +1598,14 @@ gui-resource-select-all = تحديد الظاهر
 gui-preview-recovery = تعذّر فتح مساحة العمل المحفوظة. راجع التفضيلات المستعادة في المظهر.
 
 ## Overview
+gui-dashboard-edit = تخصيص
+gui-dashboard-enable = إظهار
+gui-dashboard-details = تفاصيل المحرك
+gui-dashboard-hide-details = إخفاء التفاصيل
+gui-dashboard-resources = موارد أخرى
+gui-dashboard-hide-resources = إخفاء الموارد الأخرى
+gui-dashboard-more = عرض المزيد
+gui-dashboard-less = عرض أقل
 gui-dashboard-customize = تخصيص النظرة العامة
 gui-dashboard-settings = إعدادات النظرة العامة
 gui-dashboard-settings-help = اختر الأقسام ورتّبها وحدّد مدة عرض القياسات.

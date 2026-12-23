@@ -168,6 +168,8 @@ pub(crate) async fn capture(
                 "lagoon-overview-min",
                 "harbor-overview-settings",
                 "studio-overview-paused",
+                "studio-overview-expanded",
+                "harbor-overview-expanded-min",
                 "tide-overview-stopped",
                 "lagoon-overview-compact",
                 "harbor",
@@ -383,7 +385,8 @@ pub(crate) async fn capture(
             snapshot(data, engine)
         };
         let (width, height) = match case.as_str() {
-            "harbor-overview-min"
+            "harbor-overview-expanded-min"
+            | "harbor-overview-min"
             | "studio-overview-min"
             | "lagoon-overview-min"
             | "tide-overview-min"
@@ -573,12 +576,21 @@ pub(crate) async fn capture(
                             shell.editor = None;
                             if case.contains("-overview") {
                                 shell.route = Route::Overview;
+                                o.overview = Default::default();
+                                if case.contains("-expanded") {
+                                    o.overview.hidden = 0;
+                                }
                                 o.overview.monitoring = !case.ends_with("-paused");
                                 o.overview.compact = case.ends_with("-compact");
                             }
                             shell.apply_options(o, window, cx);
                             if case.contains("-overview") {
                                 shell.review_overview(cx);
+                                if case.contains("-expanded") {
+                                    shell.overview.details_open = true;
+                                    shell.overview.resources_open = true;
+                                    shell.overview.ranking_open = true;
+                                }
                                 if case.ends_with("-settings") {
                                     shell.edit_overview(window, cx);
                                 }
@@ -802,6 +814,23 @@ pub(crate) async fn capture(
                         assert_eq!(shell.locale, locale);
                     }
                     let pixels = window.render_snapshot().map_err(|e| e.to_string())?;
+                    // The native thumb must occupy the 16 px track inside the
+                    // logical page inset at both regular and minimum widths.
+                    if PREVIEW && case.contains("-overview-expanded") {
+                        let scale = pixels.width() as f32 / width;
+                        let at = |distance: f32| {
+                            let x = ((8. + distance) * scale) as u32;
+                            let x = if locale == Locale::Arabic {
+                                x
+                            } else {
+                                pixels.width() - 1 - x
+                            };
+                            pixels.get_pixel(x, (170. * scale) as u32)
+                        };
+                        if at(7.) == at(14.) || at(14.) != at(21.) {
+                            return Err(format!("{case}-{name}: scrollbar outside the page inset"));
+                        }
+                    }
                     if PREVIEW
                         && matches!(
                             case.split_once('-').unwrap_or((&case, "")),
@@ -841,6 +870,18 @@ pub(crate) async fn capture(
                     pixels
                         .save(folder.join(format!("{case}-{name}.png")))
                         .map_err(|e| e.to_string())?;
+                    if PREVIEW && case == "studio-overview" {
+                        // Work upwards so opening a section never moves the next
+                        // pointer target. All positions are logical, including RTL.
+                        pointer("overview-ranking", locale, window, cx);
+                        assert!(root.read(cx).overview.ranking_open);
+                        pointer("overview-resources", locale, window, cx);
+                        assert!(root.read(cx).overview.resources_open);
+                        pointer("overview-details", locale, window, cx);
+                        assert!(root.read(cx).overview.details_open);
+                        pointer("overview-details", locale, window, cx);
+                        assert!(!root.read(cx).overview.details_open);
+                    }
                     if PREVIEW && matches!(case.as_str(), "tide-fit" | "tide") {
                         for (target, route) in [
                             ("first-route", Route::Overview),
@@ -1207,6 +1248,9 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
     let y = if style.horizontal { 86. } else { 36. };
     let end = f32::from(window.viewport_size().width) - 24.;
     let position = match case {
+        "overview-ranking" => logical(898., 544.),
+        "overview-resources" => logical(end - 58., 294.),
+        "overview-details" => logical(end - 58., 164.),
         "route-hover" => logical(274., 33.),
         "first-route" => logical(249., 33.),
         "inventory-route" => logical(365., 33.),

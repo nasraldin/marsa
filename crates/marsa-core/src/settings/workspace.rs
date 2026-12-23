@@ -159,7 +159,8 @@ impl Default for OverviewPreferences {
     fn default() -> Self {
         Self {
             order: [0, 1, 2, 3, 4, 5],
-            hidden: 0,
+            // Keep activity and storage available on demand.
+            hidden: 0b110000,
             wide: 1,
             monitoring: true,
             compact: false,
@@ -187,6 +188,8 @@ impl OverviewPreferences {
             self.pins[i..].rotate_left(1);
             self.pins[11] = 0;
         } else if self.pins[11] == 0 {
+            // An explicit pin needs a visible destination on the dashboard.
+            self.hidden &= !(1 << 3);
             self.pins.rotate_right(1);
             self.pins[0] = id;
         }
@@ -472,6 +475,24 @@ impl WorkspacePreferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overview_starts_focused_and_honors_explicit_section_choices() {
+        let mut p = WorkspacePreferences::decode(br#"{"version":3}"#)
+            .unwrap()
+            .overview;
+        assert_eq!(p.hidden, 0b110000);
+        p.hidden |= 1 << 3;
+        p.toggle_pin(42);
+        assert_eq!(p.hidden, 0b110000);
+        p.toggle_pin(42);
+        assert_eq!(p.hidden, 0b110000);
+        let saved = br#"{"version":3,"overview":{"hidden":0}}"#;
+        assert_eq!(
+            WorkspacePreferences::decode(saved).unwrap().overview.hidden,
+            0
+        );
+    }
 
     #[test]
     fn dashboard_preferences_are_bounded_and_backward_compatible() {

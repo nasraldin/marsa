@@ -44,6 +44,15 @@ fn width_transition(id: &'static str, node: Div, width: f32) -> AnyElement {
         .into_any_element()
 }
 
+/// Effective navigation width, including the window's automatic icon mode.
+pub(super) fn preview_width(desktop: &Desktop, window: &Window, cx: &marsa_ui::gpui::App) -> f32 {
+    if desktop.navigation_constrained(window) || desktop.collapsed {
+        82.
+    } else {
+        workspace::density(cx).rail()
+    }
+}
+
 pub(super) fn render(
     desktop: &mut Desktop,
     window: &mut Window,
@@ -65,14 +74,10 @@ pub(super) fn render(
         .hover(soft_hover)
         .active(soft_hover);
     let foreground = color(palette, ColorToken::TextMuted);
-    let width = if minimal {
-        if PREVIEW {
-            82.
-        } else {
-            marsa_ui::direction::COLLAPSED_SIDEBAR_WIDTH
-        }
-    } else if PREVIEW {
-        workspace::density(cx).rail()
+    let width = if PREVIEW {
+        preview_width(desktop, window, cx)
+    } else if minimal {
+        marsa_ui::direction::COLLAPSED_SIDEBAR_WIDTH
     } else {
         216.
     };
@@ -416,7 +421,12 @@ pub(super) fn render(
                     .when(collapsed, |r| r.justify_center())
                     .child(brand),
             )
-            .child(navigation.overflow_y_scrollbar())
+            .child(super::inset_scroll(
+                "sidebar-scroll",
+                navigation.flex_none(),
+                if collapsed { 8. } else { 16. },
+                cx,
+            ))
             // Keep both controls outside the scrolling list. The same point
             // on the toggle works before and after a change in rail width.
             .child(

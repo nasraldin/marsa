@@ -17,7 +17,13 @@ These native captures use the same labeled fixture in every workspace. The local
 | Tide | [![Tide · en-light](captures/tide-overview-en-light.jpg)](captures/tide-overview-en-light.jpg) | [![Tide · en-dark](captures/tide-overview-en-dark.jpg)](captures/tide-overview-en-dark.jpg) | [![Tide · ar-light](captures/tide-overview-ar-light.jpg)](captures/tide-overview-ar-light.jpg) | [![Tide · ar-dark](captures/tide-overview-ar-dark.jpg)](captures/tide-overview-ar-dark.jpg) |
 | Lagoon | [![Lagoon · en-light](captures/lagoon-overview-en-light.jpg)](captures/lagoon-overview-en-light.jpg) | [![Lagoon · en-dark](captures/lagoon-overview-en-dark.jpg)](captures/lagoon-overview-en-dark.jpg) | [![Lagoon · ar-light](captures/lagoon-overview-ar-light.jpg)](captures/lagoon-overview-ar-light.jpg) | [![Lagoon · ar-dark](captures/lagoon-overview-ar-dark.jpg)](captures/lagoon-overview-ar-dark.jpg) |
 
-Use the sliders beside Pull image or open Settings → Appearance → Overview settings. [The inspector](captures/harbor-overview-settings-en-dark.jpg) controls monitoring, chart history, density, section visibility, order and width. Two adjacent flexible sections share a row when space permits. [Narrow windows](captures/harbor-overview-min-ar-light.jpg) stack them. Cancel restores the previous choices. Restoring the arrangement preserves pins. Clear all pins removes them separately.
+The default view keeps container status, usage, the three busiest workloads, and a short list of projects and pins. Warnings stay actionable above the inventory. **Engine details** reveals capacity, connection information and engine controls. **Other resources** reveals the remaining inventory and filters. **Show more** expands the ranking to five with individual trends.
+
+Use **Customize** or Settings → Appearance → Overview settings. [The inspector](captures/harbor-overview-settings-en-dark.jpg) opens with section controls. Choose **Show** beside Recent activity or Disk usage to include either section. Existing saved visibility choices still apply. Cancel rolls back the preview. Reset preserves pins, and pinning a new item reveals Projects & pins.
+
+تبدأ الصفحة بحالة الحاويات والاستهلاك وأهم المشاريع. من **تخصيص**، اختار **إظهار** بجوار النشاط الأخير أو استخدام القرص. تقدر تفتح **تفاصيل المحرك** لمعرفة السعة وإدارة الاتصال، أو **موارد أخرى** للوصول للصور والشبكات ووحدات التخزين والمكدسات.
+
+Compare the [earlier default](https://github.com/nasraldin/marsa/blob/b9589f7779e6bc8813a5f158a2a8857ecb6f1f31/docs/design/v3/README.md) with the [expanded view](captures/studio-overview-expanded-en-dark.jpg). The native scrollbar occupies the existing page inset in both directions. Compare a [narrow window](captures/harbor-overview-min-ar-light.jpg) with [all details open](captures/harbor-overview-expanded-min-ar-light.jpg).
 
 [Monitoring off](captures/studio-overview-paused-en-light.jpg) keeps inventory and project shortcuts available for a manual refresh. [An inactive engine](captures/tide-overview-stopped-ar-dark.jpg) gives access to environment management and supported lifecycle actions. Opening Overview does not start Docker.
 
@@ -28,7 +34,7 @@ Use the sliders beside Pull image or open Settings → Appearance → Overview s
 - A nonzero exit indicates the recorded exit status. It cannot determine intent. Repeated restarts flag at least three restart events or three exits for one subject in two minutes. Resource warnings use 90% of a known budget.
 - Activity includes only events the engine retains and the environment permits. Repetitive exec events share a summary. Full history remains in Activity. Build events appear when the provider publishes them.
 - Docker category totals may share layers. Overview shows reclaimable amounts only where the provider reports a valid estimate for that category. A low-space warning requires actual filesystem usage. A Docker allocation is not a free-space reading.
-- The tested external Docker API did not expose a reliable engine start time. The clock explains the missing measurement. The desktop never infers it from container ages.
+- The tested external Docker API did not expose a reliable engine start time. Open Engine details to see when the reading is unavailable. The desktop never infers it from container ages.
 
 ## Harbor engine picker
 

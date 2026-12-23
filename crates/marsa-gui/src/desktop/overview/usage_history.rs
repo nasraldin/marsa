@@ -182,6 +182,7 @@ impl UsageHistory {
         screen: &ScreenContext<'_>,
         metric: Metric,
         ceiling: Option<f64>,
+        height: f32,
     ) -> impl IntoElement {
         let samples: Vec<_> = self.engine_values(metric).collect();
         let tips: Vec<_> = samples
@@ -213,7 +214,7 @@ impl UsageHistory {
         div()
             .relative()
             .w_full()
-            .h(px(44.))
+            .h(px(height))
             .rounded(px(6.))
             .bg(color(screen.palette, ColorToken::BgSubtle))
             .overflow_hidden()

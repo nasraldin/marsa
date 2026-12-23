@@ -250,7 +250,7 @@ Start with the active engine. Find a Compose project, check its running fraction
 
 ### Operational dashboard
 
-The [Overview composition](docs/design/v3/README.md) leads with the selected engine and actionable exceptions. Use one linked inventory strip, paired CPU and memory trends and a sortable list of workloads. Keep projects, recent events and storage review reachable below. Give a warning space only when an observation justifies one. Use the shared inspector for visibility, order, width and density. Separate host capacity, runtime allocation and sampled workload consumption.
+The [Overview composition](docs/design/v3/README.md) leads with the selected engine and actionable exceptions. Use one linked inventory strip, paired CPU and memory trends and a sortable list of workloads. Show a short list of projects and pins. Keep recent activity and disk review available through Customize. Reveal engine details, secondary inventory and longer rankings on demand. The scroll track belongs in the logical end inset, outside the aligned data and actions. Give a warning space only when an observation justifies one. Use the shared inspector for visibility, order, width and density. Separate host capacity, runtime allocation and sampled workload consumption.
 
 ## Colors
 

@@ -575,23 +575,18 @@ impl Desktop {
                     ))
                     .child(tabs)
                 })
-                .child(
-                    div()
-                        .id(if edit.show_overview {
-                            "inspector-overview"
-                        } else if edit.show_layout {
-                            "inspector-layout"
-                        } else {
-                            "inspector-colors"
-                        })
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scrollbar()
-                        .child(controls::reveal(
-                            content.padding_end(px(16.), cx).pb_2(),
-                            "panel-section",
-                        )),
-                )
+                .child(crate::desktop::inset_scroll(
+                    if edit.show_overview {
+                        "inspector-overview"
+                    } else if edit.show_layout {
+                        "inspector-layout"
+                    } else {
+                        "inspector-colors"
+                    },
+                    controls::reveal(content.pb_2().flex_shrink_0(), "panel-section"),
+                    PANEL_INSET,
+                    cx,
+                ))
                 .children(edit.error.then(|| {
                     note(l, p, gui::GUI_WORKSPACE_SAVE_ERROR)
                         .text_color(color(p, ColorToken::StatusError))
@@ -604,7 +599,7 @@ impl Desktop {
 impl Desktop {
     fn inspector_overview(&self, o: Options, cx: &Context<Self>) -> Div {
         let (l, p, b) = (self.locale, self.palette, o.overview);
-        let mut list = section(p).child(label(l, gui::GUI_DASHBOARD_SECTIONS.text(l)));
+        let mut list = group().child(label(l, gui::GUI_DASHBOARD_SECTIONS.text(l)));
         for (i, n) in b.order.into_iter().enumerate() {
             let name = crate::desktop::overview::sections()[usize::from(n)].text(l);
             let hidden = b.hidden & (1 << n) != 0;
@@ -623,7 +618,7 @@ impl Desktop {
                         gui::GUI_DASHBOARD_HIDE
                     },
                     if hidden {
-                        "icons/eye-off.svg"
+                        "icons/plus.svg"
                     } else {
                         "icons/eye.svg"
                     },
@@ -652,6 +647,9 @@ impl Desktop {
             .into_iter()
             .enumerate()
             {
+                if hidden && j != 0 {
+                    continue;
+                }
                 let mut next = o;
                 match j {
                     0 => next.overview.hidden ^= 1 << n,
@@ -665,8 +663,13 @@ impl Desktop {
                     Button::new(("widget", usize::from(n) * 4 + j))
                         .ghost()
                         .rounded(px(10.))
-                        .size(px(32.))
-                        .p_0()
+                        .when(!hidden, |b| b.size(px(32.)).p_0())
+                        .when(hidden, |b| {
+                            b.h(px(32.))
+                                .px_2()
+                                .label(gui::GUI_DASHBOARD_ENABLE.text(l))
+                                .text_sm()
+                        })
                         .disabled(disabled || self.editor_saving())
                         .accessibility_label(format!("{tip} · {name}"))
                         .tooltip(tip)
@@ -687,8 +690,9 @@ impl Desktop {
         }
         group()
             .gap_3()
+            .child(list)
             .child(
-                group()
+                section(p)
                     .child(label(l, gui::GUI_DASHBOARD_MONITOR.text(l)))
                     .child(
                         self.segments(
@@ -742,7 +746,6 @@ impl Desktop {
                         ),
                     ),
             )
-            .child(list)
             .child(
                 section(p)
                     .child(label(l, gui::GUI_DASHBOARD_PINS.text(l)))

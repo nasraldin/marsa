@@ -60,7 +60,7 @@ impl Desktop {
         let ram_label = ram.map(|n| disk_bytes(l, n as u64));
         let mut charts = row(l).gap_4();
         for (k, value, metric) in [
-            (gui::GUI_DASHBOARD_PER_CORE, cpu_label, Metric::Cpu),
+            (gui::GUI_OVERVIEW_CPU, cpu_label, Metric::Cpu),
             (gui::GUI_SYSTEM_MACHINE_MEMORY, ram_label, Metric::Memory),
         ] {
             let tint = metric.color();
@@ -94,7 +94,7 @@ impl Desktop {
                             .text_color(color(s.palette, tint))
                             .child(technical(value.as_deref().unwrap_or("—"))),
                     )
-                    .child(h.engine_line(s, metric, None)),
+                    .child(h.engine_line(s, metric, None, if o.compact { 44. } else { 68. })),
             );
         }
         let partial = data.is_some_and(|v| v.running > usage.len())
@@ -116,7 +116,7 @@ impl Desktop {
                 }))
                 .when(h.network.is_none(), |v| v.child(quiet(s).child("—"))),
         );
-        if let Some(v) = data {
+        if let Some(v) = data.filter(|_| partial) {
             panel = panel.child(
                 row(l)
                     .justify_between()
@@ -127,9 +127,7 @@ impl Desktop {
                         usage.len(),
                         v.running
                     )))
-                    .when(partial, |v| {
-                        v.child(quiet(s).child(gui::GUI_DASHBOARD_PARTIAL.text(l)))
-                    }),
+                    .child(quiet(s).child(gui::GUI_DASHBOARD_PARTIAL.text(l))),
             );
         }
         panel
@@ -188,7 +186,7 @@ impl Desktop {
         let l = s.locale;
         let by_memory = self.overview.rank_memory;
         let scope = self.environment.read(cx).settings_key();
-        let mut list = column().gap_1().child(
+        let mut list = column().gap_2().child(
             row(l)
                 .justify_between()
                 .flex_wrap()
@@ -252,9 +250,11 @@ impl Desktop {
                 ),
             );
         }
+        let expanded = self.overview.ranking_open;
+        let additional = entries.len() > 3;
         for (i, (value, v)) in entries
             .into_iter()
-            .take(if self.options.overview.compact { 4 } else { 5 })
+            .take(if expanded { 5 } else { 3 })
             .enumerate()
         {
             let metric = if by_memory {
@@ -287,10 +287,17 @@ impl Desktop {
             list = list.child(
                 row(l)
                     .w_full()
+                    .h(px(if self.options.overview.compact {
+                        32.
+                    } else {
+                        40.
+                    }))
                     .gap_1()
                     .child(self.pin_button(pin_key(&scope, false, v.id.as_str()), i, cx))
                     .child(self.open_item(v.id.clone(), &v.name, i, cx))
-                    .child(self.overview.usage_history.bars(s, &v.id, metric))
+                    .when(expanded, |row| {
+                        row.child(self.overview.usage_history.bars(s, &v.id, metric))
+                    })
                     .child(
                         strong(s)
                             .text_sm()
@@ -301,7 +308,23 @@ impl Desktop {
                     .child(terminal),
             );
         }
-        list
+        list.when(additional, |v| {
+            v.child(
+                row(l).child(
+                    disclosure(
+                        s,
+                        "overview-ranking",
+                        expanded,
+                        gui::GUI_DASHBOARD_MORE,
+                        gui::GUI_DASHBOARD_LESS,
+                    )
+                    .on_click(cx.listener(|d, _, _, cx| {
+                        d.overview.ranking_open = !d.overview.ranking_open;
+                        cx.notify();
+                    })),
+                ),
+            )
+        })
     }
 
     pub(in crate::desktop) fn dashboard_pins(&self, cx: &Context<Self>) -> Div {
@@ -388,7 +411,7 @@ impl Desktop {
         for (i, (key, name, p)) in projects
             .into_iter()
             .enumerate()
-            .take_while(|(i, (key, _, _))| *i < 4 || pins.contains(key))
+            .take_while(|(i, (key, _, _))| *i < 3 || pins.contains(key))
         {
             let name = name.clone();
             let token = if p.issues > 0 {

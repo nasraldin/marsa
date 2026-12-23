@@ -628,6 +628,30 @@ impl Desktop {
     }
 }
 
+/// Move the native scroll track into the existing logical page inset.
+/// GPUI overlays a 16 px hit target. The extra viewport width and content
+/// padding cancel exactly, so controls line up with the fixed header.
+fn inset_scroll(id: &'static str, content: impl IntoElement, inset: f32, cx: &App) -> gpui::Div {
+    use marsa_ui::direction::LogicalStyle as _;
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .margin_end(px(-inset), cx)
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .padding_end(px(inset), cx)
+                .child(content)
+                .overflow_y_scrollbar()
+                .id(id),
+        )
+}
+
 impl Render for Desktop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let controls_layout = (self.locale, window.viewport_size().width, self.collapsed);
@@ -852,6 +876,14 @@ impl Render for Desktop {
             .child(view);
         let content = if owns_scroll {
             content.overflow_hidden().into_any_element()
+        } else if PREVIEW && route == Route::Overview {
+            inset_scroll(
+                "overview-scroll",
+                content.flex_none(),
+                workspace::density(cx).inset(),
+                cx,
+            )
+            .into_any_element()
         } else {
             content.overflow_y_scrollbar().into_any_element()
         };

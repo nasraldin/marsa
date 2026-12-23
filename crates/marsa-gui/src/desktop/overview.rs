@@ -98,6 +98,9 @@ pub(super) struct Overview {
     events: Option<dashboard::Activity>,
     index: dashboard::Index,
     rank_memory: bool,
+    pub(super) details_open: bool,
+    pub(super) resources_open: bool,
+    pub(super) ranking_open: bool,
     stale: bool,
     missed: u8,
     host: Option<(u32, u64)>,
@@ -1699,7 +1702,7 @@ fn metric_history(
                 ),
         )
         .child(capacity_bar(screen, labels.fraction, metric.color()))
-        .child(history.engine_line(screen, metric, labels.ceiling))
+        .child(history.engine_line(screen, metric, labels.ceiling, 44.))
 }
 
 fn capacity_bar(screen: &ScreenContext<'_>, fraction: Option<f64>, token: ColorToken) -> Div {
@@ -2009,6 +2012,8 @@ mod tests {
             ..Default::default()
         };
         assert!(Plan::new(p, true) == Plan::default());
+        let defaults = Plan::new(Default::default(), true);
+        assert!(defaults.stats && !defaults.storage && !defaults.activity);
         p.monitoring = true;
         p.hidden = 2 | 4 | 32;
         let plan = Plan::new(p, true);
