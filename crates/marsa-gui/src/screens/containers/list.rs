@@ -382,7 +382,13 @@ pub(super) fn render(
             .gap_2()
             .children(view.input.as_ref().map(|input| {
                 div()
-                    .w(px(if PREVIEW && !compact { 304. } else { 224. }))
+                    .w(px(if PREVIEW && !compact {
+                        304.
+                    } else if PREVIEW {
+                        190.
+                    } else {
+                        224.
+                    }))
                     .child(
                         resource_input(input)
                             .cleanable(true)
@@ -558,7 +564,7 @@ pub(super) fn render(
             },
         ))
         .when(PREVIEW, |row| {
-            row.h(px(36.)).font_weight(FontWeight::MEDIUM)
+            row.h(px(38.)).font_weight(FontWeight::MEDIUM)
         })
         .text_color(color(palette, ColorToken::TextMuted))
         .child(
@@ -968,9 +974,24 @@ fn group_row(
             },
         ))
         .when(PREVIEW, |r| {
-            r.font_weight(FontWeight::MEDIUM).text_size(ui_size(13.))
+            r.font_weight(FontWeight::SEMIBOLD)
+                .text_size(ui_size(14.))
+                .bg(color(
+                    palette,
+                    if presentation.density == Density::Airy {
+                        ColorToken::Workspace
+                    } else {
+                        ColorToken::WorkspaceRail
+                    },
+                ))
+                .rounded(px(8.))
+                .border_0()
         })
-        .rounded(px(if mode == ViewMode::Tree { 8. } else { 0. }))
+        .rounded(px(if PREVIEW || mode == ViewMode::Tree {
+            8.
+        } else {
+            0.
+        }))
         .child(
             Button::new(id)
                 .ghost()
@@ -997,12 +1018,28 @@ fn group_row(
         )
         .child(
             Icon::empty()
-                .path(if project.is_none() && mode == ViewMode::Tree {
+                .path(if PREVIEW {
+                    if project.is_some() {
+                        "icons/layers.svg"
+                    } else {
+                        "icons/boxes.svg"
+                    }
+                } else if project.is_none() && mode == ViewMode::Tree {
                     "icons/box.svg"
                 } else {
                     "icons/panels-top-left.svg"
                 })
-                .small(),
+                .small()
+                .when(PREVIEW, |i| {
+                    i.size(px(18.)).text_color(color(
+                        palette,
+                        if project.is_some() {
+                            ColorToken::AccentDefault
+                        } else {
+                            ColorToken::TextMuted
+                        },
+                    ))
+                }),
         )
         .child(
             project
@@ -1015,6 +1052,9 @@ fn group_row(
         .child(
             div()
                 .text_color(color(palette, ColorToken::TextMuted))
+                .when(PREVIEW, |s| {
+                    s.font_weight(FontWeight::NORMAL).text_size(ui_size(12.))
+                })
                 .child(count),
         )
 }
@@ -1110,7 +1150,7 @@ fn container_row(
                     .truncate()
                     .text_start(cx)
                     .font_weight(FontWeight::MEDIUM)
-                    .text_size(ui_size(13.))
+                    .text_size(ui_size(14.))
                     .child(isolate_technical_text(name(entry))),
             )
     })

@@ -285,8 +285,8 @@ pub(crate) fn capture(
                     use gpui::{
                         MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point,
                     };
-                    let x = if locale == Locale::Arabic { 58. } else { 1382. };
-                    let position = point(px(x), px(231.));
+                    let x = if locale == Locale::Arabic { 66. } else { 1374. };
+                    let position = point(px(x), px(241.));
                     window.dispatch_event(
                         PlatformInput::MouseMove(MouseMoveEvent {
                             position,

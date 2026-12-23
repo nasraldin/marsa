@@ -712,7 +712,11 @@ impl Render for Desktop {
             .px_4()
             .pb_4()
             .when(PREVIEW, |main| {
-                main.px(px(workspace::density(cx).inset())).pt_4()
+                main.px(px(workspace::density(cx).inset()))
+                    .pt_4()
+                    .rounded(px(18.))
+                    .overflow_hidden()
+                    .bg(color(palette, ColorToken::Workspace))
             })
             .children((route != Route::Containers || failed).then_some(header))
             .child(content);
@@ -792,7 +796,12 @@ impl Render for Desktop {
                 page.child(background::render(palette, self.accent))
             })
             .when(PREVIEW, |page| {
-                page.bg(color(palette, ColorToken::Workspace))
+                use gpui::{linear_color_stop, linear_gradient};
+                page.bg(linear_gradient(
+                    166.,
+                    linear_color_stop(palette.color(ColorToken::AccentSubtle), 0.),
+                    linear_color_stop(palette.color(ColorToken::BgSidebar), 0.52),
+                ))
             })
             .text_color(color(palette, ColorToken::TextPrimary))
             .child(if self.onboarding.is_some() {
@@ -800,7 +809,7 @@ impl Render for Desktop {
             } else {
                 row(self.locale)
                     .size_full()
-                    .when(!PREVIEW, |shell| shell.p_2())
+                    .p_2()
                     .child(sidebar)
                     .child(main)
                     .into_any_element()

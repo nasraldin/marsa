@@ -92,7 +92,10 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
                 .when(!collapsed, |group| group.gap_1())
                 .children((!collapsed).then(|| {
                     align(
-                        div().text_size(ui_size(11.)).text_color(foreground).px_2(),
+                        div()
+                            .text_size(ui_size(if PREVIEW { 12. } else { 11. }))
+                            .text_color(foreground)
+                            .px_2(),
                         locale,
                     )
                     .child(title)
@@ -124,7 +127,14 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
                         item.w_full().h(nav_icon).px_2()
                     };
                     let item = if selected {
-                        item.bg(color(palette, ColorToken::AccentSubtle))
+                        item.bg(color(
+                            palette,
+                            if PREVIEW {
+                                ColorToken::Workspace
+                            } else {
+                                ColorToken::AccentSubtle
+                            },
+                        ))
                     } else {
                         item
                     };
@@ -190,9 +200,6 @@ pub(super) fn render(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
             .h_full()
             .flex_shrink_0()
             .w(px(width))
-            .bg(color(palette, ColorToken::WorkspaceRail))
-            .border_end(px(1.), cx)
-            .border_color(color(palette, ColorToken::WorkspaceRule))
             .px_3()
             .pt_2()
             .pb_3()
@@ -311,7 +318,7 @@ fn context_card(desktop: &Desktop, cx: &mut Context<Desktop>) -> impl marsa_ui::
         .border_color(color(palette, ColorToken::GlassEdge))
         .bg(color(palette, ColorToken::BgElevated))
         .when(PREVIEW, |b| {
-            b.border_0().bg(color(palette, ColorToken::WorkspaceRail))
+            b.border_0().bg(color(palette, ColorToken::Workspace))
         })
         .accessibility_label(description.clone())
         .tooltip(description);

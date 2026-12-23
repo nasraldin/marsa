@@ -67,7 +67,7 @@ impl Columns {
     pub fn for_width(width: f32, density: Density) -> Self {
         Self {
             age: width >= 1120.,
-            id: width >= 1360. && density != Density::Airy,
+            id: width >= 1280. && density == Density::Compact,
             state: if width >= 1200. { 212 } else { 152 },
         }
     }

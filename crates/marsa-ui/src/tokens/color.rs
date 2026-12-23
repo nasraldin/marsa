@@ -219,9 +219,9 @@ impl Palette {
             }
         }
         let (light, dark) = match role {
-            ColorToken::Workspace => (0xfcfcfd, 0x141922),
-            ColorToken::WorkspaceRail => (0xf2f4f7, 0x1d232e),
-            ColorToken::WorkspaceRule => (0xe2e6eb, 0x2c3441),
+            ColorToken::Workspace => (0xffffff, 0x141c2a),
+            ColorToken::WorkspaceRail => (0xf3f6fb, 0x1e293c),
+            ColorToken::WorkspaceRule => (0xe9edf3, 0x2a3549),
             ColorToken::BgCanvas => (0xe2eaf6, 0x0b1220),
             ColorToken::BgSurface => (0xf4f7fc, 0x101827),
             ColorToken::BgSidebar => (0xedf3fc, 0x192337),
@@ -277,7 +277,7 @@ impl Palette {
     }
 }
 
-/// The Figma dialog shadow used on elevated panels in both appearances.
+/// The dialog shadow used on elevated panels in both appearances.
 pub const DIALOG_ELEVATION: Elevation = Elevation {
     offset_y: 12.,
     blur: 32.,

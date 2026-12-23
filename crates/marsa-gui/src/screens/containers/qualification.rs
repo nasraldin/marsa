@@ -633,7 +633,7 @@ impl ContainerView {
         self.mode = match case {
             "cards" => list::ViewMode::Cards,
             "tree" => list::ViewMode::Tree,
-            "list" => list::ViewMode::List,
+            "list" | "calm" => list::ViewMode::List,
             _ => list::ViewMode::Table,
         };
         if case == "hidden" {
