@@ -887,9 +887,7 @@ pub(super) fn render(
 #[derive(Default)]
 struct ProjectRows<'a> {
     matches: Vec<&'a ContainerSummary>,
-    count: usize,
-    running: usize,
-    unhealthy: usize,
+    totals: lifecycle::Totals,
 }
 
 fn collect_rows(
@@ -913,16 +911,18 @@ fn collect_rows(
         // degraded project. Keep the numerator and denominator endpoint-local.
         let rows = projects.entry(item.compose_project()).or_default();
         if PREVIEW {
-            totals.add(item);
-            rows.count += 1;
-            rows.running += usize::from(item.state() == "running");
-            rows.unhealthy += usize::from(item.health() == Some("unhealthy"));
+            rows.totals.add(item);
         }
         if matched {
             rows.matches.push(item);
         }
     }
     if PREVIEW {
+        // Sum the small project counters before dropping filtered groups.
+        // Parsing a Docker status suffix twice adds up on a large inventory.
+        for group in projects.values() {
+            totals.merge(group.totals);
+        }
         choices.extend(projects.keys().flatten().map(|s| s.to_string()));
     }
     projects.retain(|_, group| !group.matches.is_empty());
@@ -941,12 +941,12 @@ fn collect_rows(
                 ),
                 matched: items.len(),
                 count: if PREVIEW && project.is_some() {
-                    group.count
+                    group.totals.total()
                 } else {
                     items.len()
                 },
-                unhealthy: group.unhealthy,
-                running: group.running,
+                unhealthy: group.totals.unhealthy,
+                running: group.totals.running(),
                 source: engine.clone(),
             });
             if matches!(&heading, Some(TableRow::Group { key, .. }) if view.collapsed.contains(key))
@@ -965,9 +965,9 @@ fn collect_rows(
             let engine = engine.clone();
             let snapshot = Rc::new(ProjectSnapshot {
                 source: Arc::clone(source),
-                count: group.count,
-                running: group.running,
-                unhealthy: group.unhealthy,
+                count: group.totals.total(),
+                running: group.totals.running(),
+                unhealthy: group.totals.unhealthy,
             });
             let entries = items.into_iter().map(move |item| match &engine {
                 Some(engine) => {

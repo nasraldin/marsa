@@ -24,6 +24,21 @@ impl Totals {
         self.unhealthy += usize::from(item.health() == Some("unhealthy"));
     }
 
+    pub(super) fn merge(&mut self, other: Self) {
+        for (count, n) in self.states.iter_mut().zip(other.states) {
+            *count += n;
+        }
+        self.unhealthy += other.unhealthy;
+    }
+
+    pub(super) fn total(self) -> usize {
+        self.states.iter().sum()
+    }
+
+    pub(super) fn running(self) -> usize {
+        self.states[0]
+    }
+
     fn ring(self, total: usize, locale: Locale) -> Div {
         let paint = canvas(
             |_, _, _| (),
@@ -95,7 +110,7 @@ impl Totals {
     ) -> Div {
         let screen = view.screen();
         let (locale, p) = (screen.locale, screen.palette);
-        let total: usize = self.states.iter().sum();
+        let total = self.total();
         let ink = p.with_appearance(marsa_ui::tokens::Appearance::Dark);
         let mut block = if vertical {
             div()
