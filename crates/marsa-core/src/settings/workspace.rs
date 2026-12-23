@@ -131,7 +131,10 @@ mod tests {
         ] {
             assert!(WorkspacePreferences::decode(bytes).is_none());
         }
-        assert_eq!(WorkspacePreferences::parse_hex("#Ab01ff"), Some([171, 1, 255]));
+        assert_eq!(
+            WorkspacePreferences::parse_hex("#Ab01ff"),
+            Some([171, 1, 255])
+        );
         for input in [
             "",
             "fff",

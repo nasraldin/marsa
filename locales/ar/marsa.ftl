@@ -1525,3 +1525,5 @@ gui-workspace-filters = عوامل التصفية
 gui-workspace-preview = معاينة
 gui-workspace-name = بحث في الحاويات
 gui-workspace-attention = غير سليمة
+gui-workspace-sidebar = الشريط الجانبي
+gui-workspace-narrow-projects = حتى 100 مشروع. ابحث بالاسم لتقليص القائمة.

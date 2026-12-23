@@ -46,7 +46,7 @@ pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> E
 }
 
 pub(crate) fn capture(
-    cx: &mut App,
+    app: &mut gpui::AsyncApp,
     generate: impl Fn(usize) -> DockerInventory,
 ) -> Result<(), String> {
     let folder =
@@ -61,10 +61,17 @@ pub(crate) fn capture(
                 "fern",
                 "violet",
                 "custom",
+                "tint",
+                "solid",
                 "invalid",
                 "columns",
                 "narrow-editor",
                 "inventory",
+                "project",
+                "matching",
+                "mixed",
+                "context",
+                "advanced",
                 "menu",
                 "hover",
                 "hidden",
@@ -165,254 +172,342 @@ pub(crate) fn capture(
             "large" => (2560., 1440.),
             _ => (1440., 900.),
         };
-        let options = WindowOptions {
-            show: false,
-            focus: false,
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                size(px(width), px(height)),
-                cx,
-            ))),
-            ..Default::default()
-        };
-        direction::set_locale(Locale::EnglishUs, cx);
-        let mut desktop = None;
-        let start = Instant::now();
-        let handle = cx
-            .open_snapshot_window(options, |window, cx| {
-                let root = workspace(window, cx, state.clone());
-                desktop = Some(root.clone());
-                cx.new(|cx| Root::new(root, window, cx))
-            })
-            .map_err(|e| e.to_string())?;
-        let root = desktop.ok_or("missing desktop")?;
-        cx.update_window(handle.into(), |_, window, cx| -> Result<(), String> {
-            window.set_scale_factor(2.);
-            let mut variants = vec![("en-light", Locale::EnglishUs, Theme::Light)];
-            if !bench {
-                variants.extend([
-                    ("en-dark", Locale::EnglishUs, Theme::Dark),
-                    ("ar-light", Locale::Arabic, Theme::Light),
-                    ("ar-dark", Locale::Arabic, Theme::Dark),
-                ]);
-            }
-            if PREVIEW {
-                use marsa_ui::tokens::workspace::Density;
-                workspace::set_density(
-                    match case.as_str() {
-                        "calm" => Density::Airy,
-                        "developer" | "compact" => Density::Compact,
-                        _ => Density::Comfortable,
-                    },
+        let (handle, root, start) = app.update(|cx| -> Result<_, String> {
+            let options = WindowOptions {
+                show: false,
+                focus: false,
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(width), px(height)),
                     cx,
-                );
-            }
-            for (name, locale, theme) in variants {
-                direction::set_locale(locale, cx);
-                root.update(cx, |shell, cx| {
-                    if case == "large-text" || case == "small-text" {
-                        use marsa_ui::preferences::UiFontSize;
-                        shell.display.ui_font_size = if case == "large-text" {
-                            UiFontSize::ExtraLarge
-                        } else {
-                            UiFontSize::Small
-                        };
-                        shell
-                            .containers
-                            .update(cx, |view, cx| view.set_display_settings(shell.display, cx));
-                    }
-                    shell.appearance_preference = theme;
-                    shell.locale = locale;
-                    shell.collapsed = case == "collapsed" || case == "developer";
-                    if let Some(route) = Route::WORKSPACE
-                        .into_iter()
-                        .chain(Route::SYSTEM)
-                        .find(|r| format!("{r:?}") == case)
-                    {
-                        shell.route = route;
-                    }
-                    for (_, tabs) in SettingsTab::GROUPS {
-                        for tab in tabs {
-                            if case == format!("settings-{tab:?}") {
-                                shell.route = Route::Settings;
-                                shell.system.update(cx, |system, _| system.review_tab(*tab));
-                            }
-                        }
-                    }
-                    if case == "setup" {
-                        shell.begin_setup(cx);
-                    }
-                    if case == "palette" {
-                        shell.open_palette(window, cx);
-                    }
+                ))),
+                ..Default::default()
+            };
+            direction::set_locale(Locale::EnglishUs, cx);
+            let mut desktop = None;
+            let start = Instant::now();
+            let handle = cx
+                .open_snapshot_window(options, |window, cx| {
+                    let root = workspace(window, cx, state.clone());
+                    desktop = Some(root.clone());
+                    cx.new(|cx| Root::new(root, window, cx))
+                })
+                .map_err(|e| e.to_string())?;
+            let root = desktop.ok_or("missing desktop")?;
+            Ok((handle, root, start))
+        })?;
+        let mut variants = vec![("en-light", Locale::EnglishUs, Theme::Light)];
+        if !bench {
+            variants.extend([
+                ("en-dark", Locale::EnglishUs, Theme::Dark),
+                ("ar-light", Locale::Arabic, Theme::Light),
+                ("ar-dark", Locale::Arabic, Theme::Dark),
+            ]);
+        }
+        for (name, locale, theme) in variants {
+            app.update(|cx| {
+                cx.update_window(handle.into(), |_, window, cx| -> Result<(), String> {
+                    window.set_scale_factor(2.);
                     if PREVIEW {
-                        let mut o = marsa_ui::preferences::WorkspacePreferences::default();
-                        o.language = if locale == Locale::Arabic {
-                            Language::Arabic
-                        } else {
-                            Language::English
-                        };
-                        o.theme = theme;
-                        o.collapsed = shell.collapsed;
-                        o.compact = matches!(case.as_str(), "compact" | "developer");
-                        o.show_id = matches!(case.as_str(), "developer" | "columns");
-                        o.show_age = case != "columns";
-                        o.show_ports = case != "columns";
-                        o.accent = match case.as_str() {
-                            "ocean" => AccentColor::Ocean,
-                            "fern" => AccentColor::Fern,
-                            "violet" => AccentColor::Violet,
-                            _ => AccentColor::default(),
-                        };
-                        if case == "custom" {
-                            o.custom_accent = Some([30, 98, 240]);
-                            o.background = Some([146, 104, 255]);
-                        }
-                        shell.editor = None;
-                        shell.apply_options(o, window, cx);
-                        if case == "calm" {
-                            workspace::set_density(marsa_ui::tokens::workspace::Density::Airy, cx);
-                        }
-                        if matches!(case.as_str(), "appearance" | "narrow-editor" | "invalid") {
-                            shell.edit_appearance(window, cx);
-                            if case == "invalid"
-                                && let Some(editor) = &shell.editor
-                            {
-                                editor.inputs[0].update(cx, |v, cx| v.set_value("#12", window, cx));
-                            }
-                        }
+                        use marsa_ui::tokens::workspace::Density;
+                        workspace::set_density(
+                            match case.as_str() {
+                                "calm" => Density::Airy,
+                                "developer" | "compact" => Density::Compact,
+                                _ => Density::Comfortable,
+                            },
+                            cx,
+                        );
                     }
-                    shell.sync_appearance(window, cx);
-                    shell.containers.update(cx, |view, cx| {
-                        view.review_state(state.clone(), &case, window, cx)
-                    });
-                    cx.notify();
-                });
-                window.refresh();
-                window.draw(cx).clear(cx);
-                if bench {
-                    println!("first,{}", start.elapsed().as_micros());
-                    for i in 1..=30 {
-                        let now = Instant::now();
-                        root.read(cx).containers.read(cx).review_scroll(i * 1100);
-                        window.refresh();
-                        let draw = Instant::now();
-                        window.draw(cx).clear(cx);
-                        let elapsed = draw.elapsed().as_micros();
-                        let input = now.elapsed().as_micros();
-                        let read = Instant::now();
-                        window.render_snapshot().map_err(|e| e.to_string())?;
-                        println!("shell,{i},{elapsed},{input},{}", read.elapsed().as_micros());
-                    }
-                    for phase in [
-                        "collapse", "expand", "theme", "language", "search", "filter", "single",
-                        "all",
-                    ] {
-                        let now = Instant::now();
-                        root.update(cx, |shell, cx| {
-                            match phase {
-                                "collapse" | "expand" => shell.collapsed = phase == "collapse",
-                                "theme" => shell.appearance_preference = Theme::Dark,
-                                "language" => {
-                                    shell.locale = Locale::Arabic;
-                                    direction::set_locale(shell.locale, cx);
+                    direction::set_locale(locale, cx);
+                    root.update(cx, |shell, cx| {
+                        if case == "large-text" || case == "small-text" {
+                            use marsa_ui::preferences::UiFontSize;
+                            shell.display.ui_font_size = if case == "large-text" {
+                                UiFontSize::ExtraLarge
+                            } else {
+                                UiFontSize::Small
+                            };
+                            shell.containers.update(cx, |view, cx| {
+                                view.set_display_settings(shell.display, cx)
+                            });
+                        }
+                        shell.appearance_preference = theme;
+                        shell.locale = locale;
+                        shell.collapsed = case == "collapsed" || case == "developer";
+                        if let Some(route) = Route::WORKSPACE
+                            .into_iter()
+                            .chain(Route::SYSTEM)
+                            .find(|r| format!("{r:?}") == case)
+                        {
+                            shell.route = route;
+                        }
+                        for (_, tabs) in SettingsTab::GROUPS {
+                            for tab in tabs {
+                                if case == format!("settings-{tab:?}") {
+                                    shell.route = Route::Settings;
+                                    shell.system.update(cx, |system, _| system.review_tab(*tab));
                                 }
-                                _ => shell
-                                    .containers
-                                    .update(cx, |view, cx| view.review_edit(phase, window, cx)),
                             }
-                            cx.notify();
+                        }
+                        if case == "setup" {
+                            shell.begin_setup(cx);
+                        }
+                        if case == "palette" {
+                            shell.open_palette(window, cx);
+                        }
+                        if PREVIEW {
+                            let mut o = marsa_ui::preferences::WorkspacePreferences::default();
+                            o.language = if locale == Locale::Arabic {
+                                Language::Arabic
+                            } else {
+                                Language::English
+                            };
+                            o.theme = theme;
+                            o.collapsed = shell.collapsed;
+                            o.compact = matches!(case.as_str(), "compact" | "developer");
+                            o.show_id = matches!(case.as_str(), "developer" | "columns");
+                            o.show_age = case != "columns";
+                            o.show_ports = case != "columns";
+                            o.accent = match case.as_str() {
+                                "ocean" => AccentColor::Ocean,
+                                "fern" => AccentColor::Fern,
+                                "violet" => AccentColor::Violet,
+                                _ => AccentColor::default(),
+                            };
+                            if case == "solid" {
+                                o.style = marsa_ui::preferences::BackgroundStyle::Solid;
+                            }
+                            if case == "tint" {
+                                o.style = marsa_ui::preferences::BackgroundStyle::Tint;
+                            }
+                            if case == "custom" {
+                                o.custom_accent = Some([30, 98, 240]);
+                                o.background = Some([146, 104, 255]);
+                            }
+                            shell.editor = None;
+                            shell.apply_options(o, window, cx);
+                            if case == "calm" {
+                                workspace::set_density(
+                                    marsa_ui::tokens::workspace::Density::Airy,
+                                    cx,
+                                );
+                            }
+                            if matches!(case.as_str(), "appearance" | "narrow-editor" | "invalid") {
+                                shell.edit_appearance(window, cx);
+                                if case == "invalid"
+                                    && let Some(editor) = &shell.editor
+                                {
+                                    editor.inputs[0]
+                                        .update(cx, |v, cx| v.set_value("#12", window, cx));
+                                }
+                            }
+                        }
+                        shell.sync_appearance(window, cx);
+                        shell.containers.update(cx, |view, cx| {
+                            view.review_state(state.clone(), &case, window, cx)
                         });
-                        window.refresh();
-                        window.draw(cx).clear(cx);
-                        println!("{phase},{}", now.elapsed().as_micros());
-                    }
-                    break;
-                }
-                window.refresh();
-                window.draw(cx).clear(cx);
-                if PREVIEW && (case == "menu" || case == "hover") {
-                    use gpui::{
-                        MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point,
-                    };
-                    let x = if locale == Locale::Arabic { 66. } else { 1374. };
-                    let position = point(px(x), px(241.));
-                    window.dispatch_event(
-                        PlatformInput::MouseMove(MouseMoveEvent {
-                            position,
-                            ..Default::default()
-                        }),
-                        cx,
-                    );
+                        cx.notify();
+                    });
+                    window.refresh();
                     window.draw(cx).clear(cx);
-                    if case == "menu" {
-                        window.dispatch_event(
-                            PlatformInput::MouseDown(MouseDownEvent {
-                                position,
-                                click_count: 1,
-                                ..Default::default()
-                            }),
-                            cx,
-                        );
-                        window.draw(cx).clear(cx);
-                        window.dispatch_event(
-                            PlatformInput::MouseUp(MouseUpEvent {
-                                position,
-                                click_count: 1,
-                                ..Default::default()
-                            }),
-                            cx,
-                        );
-                        window.draw(cx).clear(cx);
-                        window.draw(cx).clear(cx);
+                    if bench {
+                        println!("first,{}", start.elapsed().as_micros());
+                        for i in 1..=30 {
+                            let now = Instant::now();
+                            root.read(cx).containers.read(cx).review_scroll(i * 1100);
+                            window.refresh();
+                            let draw = Instant::now();
+                            window.draw(cx).clear(cx);
+                            let elapsed = draw.elapsed().as_micros();
+                            let input = now.elapsed().as_micros();
+                            let read = Instant::now();
+                            window.render_snapshot().map_err(|e| e.to_string())?;
+                            println!("shell,{i},{elapsed},{input},{}", read.elapsed().as_micros());
+                        }
+                        for phase in [
+                            "collapse",
+                            "expand",
+                            "theme",
+                            "language",
+                            "search",
+                            "filter",
+                            "single",
+                            "all",
+                            "customize",
+                            "resize-request",
+                        ] {
+                            let now = Instant::now();
+                            root.update(cx, |shell, cx| {
+                                match phase {
+                                    "customize" if PREVIEW => {
+                                        shell.edit_appearance(window, cx);
+                                        let mut next = shell.options;
+                                        next.custom_accent = Some([42, 51, 213]);
+                                        next.background = Some([40, 140, 182]);
+                                        shell.apply_options(next, window, cx);
+                                    }
+                                    "customize" => return,
+                                    "resize-request" => window.resize(size(px(1024.), px(700.))),
+                                    "collapse" | "expand" => shell.collapsed = phase == "collapse",
+                                    "theme" => shell.appearance_preference = Theme::Dark,
+                                    "language" => {
+                                        shell.locale = Locale::Arabic;
+                                        direction::set_locale(shell.locale, cx);
+                                    }
+                                    _ => shell
+                                        .containers
+                                        .update(cx, |view, cx| view.review_edit(phase, window, cx)),
+                                }
+                                cx.notify();
+                            });
+                            window.refresh();
+                            window.draw(cx).clear(cx);
+                            println!("{phase},{}", now.elapsed().as_micros());
+                        }
+                        return Ok(());
                     }
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                    if PREVIEW && matches!(case.as_str(), "menu" | "hover" | "context" | "advanced")
+                    {
+                        use gpui::{
+                            MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput, point,
+                        };
+                        let x = if locale == Locale::Arabic { 66. } else { 1374. };
+                        let position = match case.as_str() {
+                            "advanced" => point(
+                                px(if locale == Locale::Arabic { 690. } else { 750. }),
+                                px(104.),
+                            ),
+                            "context" => point(px(728.), px(241.)),
+                            _ => point(px(x), px(241.)),
+                        };
+                        let button = if case == "context" {
+                            gpui::MouseButton::Right
+                        } else {
+                            gpui::MouseButton::Left
+                        };
+                        window.dispatch_event(
+                            PlatformInput::MouseMove(MouseMoveEvent {
+                                position,
+                                ..Default::default()
+                            }),
+                            cx,
+                        );
+                        window.draw(cx).clear(cx);
+                        if case != "hover" {
+                            window.dispatch_event(
+                                PlatformInput::MouseDown(MouseDownEvent {
+                                    position,
+                                    button,
+                                    click_count: 1,
+                                    ..Default::default()
+                                }),
+                                cx,
+                            );
+                            window.draw(cx).clear(cx);
+                            window.dispatch_event(
+                                PlatformInput::MouseUp(MouseUpEvent {
+                                    position,
+                                    button,
+                                    click_count: 1,
+                                    ..Default::default()
+                                }),
+                                cx,
+                            );
+                            window.draw(cx).clear(cx);
+                            window.draw(cx).clear(cx);
+                        }
+                    }
+                    Ok(())
+                })
+            })
+            .map_err(|e| e.to_string())??;
+            if bench {
+                break;
+            }
+            // PopupMenu defers focus and mount until the pointer dispatch unwinds.
+            app.update(|cx| {
+                cx.update_window(handle.into(), |_, window, cx| -> Result<(), String> {
+                    window.draw(cx).clear(cx);
+                    window.draw(cx).clear(cx);
+                    let pixels = window.render_snapshot().map_err(|e| e.to_string())?;
+                    println!("{case},{name},{},{}", pixels.width(), pixels.height());
+                    pixels
+                        .save(folder.join(format!("{case}-{name}.png")))
+                        .map_err(|e| e.to_string())?;
+                    if PREVIEW && matches!(case.as_str(), "menu" | "context" | "advanced") {
+                        press("escape", window, cx)?;
+                    }
+                    if case == "confirm" || case == "create" {
+                        use marsa_ui::gpui_component::WindowExt as _;
+                        assert!(window.has_active_dialog(cx));
+                        window.dispatch_keystroke(
+                            gpui::Keystroke::parse("escape").map_err(|e| e.to_string())?,
+                            cx,
+                        );
+                        window.draw(cx).clear(cx);
+                        assert!(!window.has_active_dialog(cx));
+                    }
+                    Ok(())
+                })
+            })
+            .map_err(|e| e.to_string())??;
+        }
+        app.update(|cx| {
+            cx.update_window(handle.into(), |_, window, cx| -> Result<(), String> {
+                #[cfg(feature = "design-preview")]
+                if case == "matching" {
+                    root.read(cx).containers.read(cx).assert_project_health();
                 }
-                let pixels = window.render_snapshot().map_err(|e| e.to_string())?;
-                println!("{case},{name},{},{}", pixels.width(), pixels.height());
-                pixels
-                    .save(folder.join(format!("{case}-{name}.png")))
-                    .map_err(|e| e.to_string())?;
-                if PREVIEW && case == "menu" {
+                if case == "invalid" && PREVIEW {
+                    assert!(root.read(cx).editor.as_ref().is_some_and(|e| e.invalid(cx)));
+                }
+                if case == "main" && PREVIEW && !bench {
+                    root.read(cx).focus.clone().focus(window, cx);
+                    window.draw(cx).clear(cx);
+                    press("cmd-alt-a", window, cx)?;
+                    assert!(root.read(cx).editor.is_some());
+                    let original = root.read(cx).palette;
+                    root.update(cx, |shell, cx| {
+                        let mut next = shell.options;
+                        next.custom_accent = Some([0; 3]);
+                        next.language = Language::English;
+                        next.theme = Theme::Light;
+                        next.compact = true;
+                        shell.apply_options(next, window, cx);
+                    });
+                    assert_ne!(root.read(cx).palette, original);
                     press("escape", window, cx)?;
+                    assert!(root.read(cx).editor.is_none());
+                    assert_eq!(root.read(cx).palette, original);
+                    assert_eq!(root.read(cx).locale, Locale::Arabic);
+                    press("cmd-b", window, cx)?;
+                    assert!(root.read(cx).collapsed);
+                    press("cmd-b", window, cx)?;
+                    assert!(!root.read(cx).collapsed);
+                    press("cmd-f", window, cx)?;
+                    let input = window.focused(cx).ok_or("missing search focus")?;
+                    assert_ne!(input, root.read(cx).focus);
+                    press("cmd-k", window, cx)?;
+                    assert!(root.read(cx).palette_open);
+                    press("escape", window, cx)?;
+                    assert!(!root.read(cx).palette_open);
+                    assert_eq!(window.focused(cx), Some(input));
+                    root.read(cx)
+                        .containers
+                        .clone()
+                        .update(cx, |view, cx| view.review_range(cx));
+                    press("cmd-6", window, cx)?;
+                    assert_eq!(root.read(cx).route, Route::Disk);
+                    press("cmd-1", window, cx)?;
+                    assert_eq!(root.read(cx).route, Route::Containers);
+                    root.read(cx).containers.read(cx).assert_context();
                 }
-                if case == "confirm" || case == "create" {
-                    use marsa_ui::gpui_component::WindowExt as _;
-                    assert!(window.has_active_dialog(cx));
-                    window.dispatch_keystroke(
-                        gpui::Keystroke::parse("escape").map_err(|e| e.to_string())?,
-                        cx,
-                    );
-                    window.draw(cx).clear(cx);
-                    assert!(!window.has_active_dialog(cx));
-                }
-            }
-            if case == "main" && PREVIEW && !bench {
-                root.read(cx).focus.clone().focus(window, cx);
-                window.draw(cx).clear(cx);
-                press("cmd-b", window, cx)?;
-                assert!(root.read(cx).collapsed);
-                press("cmd-b", window, cx)?;
-                assert!(!root.read(cx).collapsed);
-                press("cmd-f", window, cx)?;
-                let input = window.focused(cx).ok_or("missing search focus")?;
-                assert_ne!(input, root.read(cx).focus);
-                press("cmd-k", window, cx)?;
-                assert!(root.read(cx).palette_open);
-                press("escape", window, cx)?;
-                assert!(!root.read(cx).palette_open);
-                assert_eq!(window.focused(cx), Some(input));
-                root.read(cx)
-                    .containers
-                    .clone()
-                    .update(cx, |view, cx| view.review_range(cx));
-                press("cmd-6", window, cx)?;
-                assert_eq!(root.read(cx).route, Route::Disk);
-                press("cmd-1", window, cx)?;
-                assert_eq!(root.read(cx).route, Route::Containers);
-                root.read(cx).containers.read(cx).assert_context();
-            }
-            window.remove_window();
-            Ok(())
+                window.remove_window();
+                Ok(())
+            })
         })
         .map_err(|e| e.to_string())??;
     }

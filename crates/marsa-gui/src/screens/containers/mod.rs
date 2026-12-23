@@ -198,6 +198,7 @@ pub(crate) struct ContainerView {
     input: Option<Entity<InputState>>,
     query: String,
     filter: StatusFilter,
+    project: Option<String>,
     /// Container IDs Overview marked outdated (includes registry digest checks).
     overview_outdated_containers: BTreeSet<ContainerId>,
     selected: Rc<BTreeSet<ContainerId>>,
@@ -239,6 +240,10 @@ impl ContainerView {
         let _context_subscription = cx.observe(&environment, |view, _, cx| {
             view.selected = Rc::default();
             view.selection_anchor = None;
+            view.project = None;
+            if crate::screens::workspace::PREVIEW {
+                view.collapsed.clear();
+            }
             view.projection = None;
             view.overview_outdated_containers.clear();
             view.close_detail(cx);
@@ -284,6 +289,7 @@ impl ContainerView {
             environment,
             _context_subscription,
             filter: StatusFilter::All,
+            project: None,
             overview_outdated_containers: BTreeSet::new(),
             selected: Rc::default(),
             selection_anchor: None,
@@ -357,6 +363,7 @@ impl ContainerView {
             input.update(cx, |input, cx| input.set_value("", window, cx));
         }
         self.query.clear();
+        self.project = None;
         self.overview_outdated_containers = outdated_containers;
         self.set_status_filter(filter, cx);
     }

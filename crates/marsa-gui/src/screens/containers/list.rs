@@ -100,7 +100,9 @@ enum TableRow {
     Group {
         key: GroupKey,
         count: usize,
+        matched: usize,
         running: usize,
+        unhealthy: usize,
         source: Option<Arc<RowSource>>,
     },
     Container(ContainerId, Arc<BTreeMap<ContainerId, ContainerSummary>>),
@@ -129,6 +131,7 @@ struct SelectionSummary {
 // it at publication. Rendering only looks up controls for the requested range.
 pub(super) struct Projection {
     query: String,
+    project: Option<String>,
     filter: StatusFilter,
     mode: ViewMode,
     descending: bool,
@@ -138,6 +141,7 @@ pub(super) struct Projection {
     // environment observer. A weak identity detaches on either copy or edit.
     external: Option<Weak<[Arc<super::ExternalWorkspace>]>>,
     rows: Rc<Vec<TableRow>>,
+    projects: Rc<BTreeSet<String>>,
     groups: Rc<Vec<GroupKey>>,
     has_local: bool,
     selection: std::rc::Weak<BTreeSet<ContainerId>>,
@@ -174,6 +178,7 @@ impl Projection {
             let hidden = if PREVIEW
                 && (!self.query.is_empty()
                     || self.filter != StatusFilter::All
+                    || self.project.is_some()
                     || !self.collapsed.is_empty())
             {
                 let matched = self
@@ -199,6 +204,7 @@ impl Projection {
 
     fn matches(&self, view: &ContainerView, environment: &super::Environment) -> bool {
         self.query == view.query
+            && self.project == view.project
             && self.filter == view.filter
             && self.mode == view.mode
             && self.descending == view.descending
@@ -213,12 +219,14 @@ impl Projection {
 
     fn build(view: &ContainerView, filter: &super::Environment) -> Self {
         let mode = view.mode;
+        let mut projects = BTreeSet::new();
         let mut rows = if filter.includes_marsa() {
             collect_rows(
                 view,
                 &view.state.containers(),
                 None,
                 view.state.images().as_ref(),
+                &mut projects,
             )
         } else {
             Vec::new()
@@ -243,6 +251,7 @@ impl Projection {
                 &inventory.state.containers(),
                 Some(source),
                 inventory.state.images().as_ref(),
+                &mut projects,
             ));
         }
         let grouped = matches!(mode, ViewMode::Table | ViewMode::Tree);
@@ -257,9 +266,11 @@ impl Projection {
             states::TableState::ExternalOffline
         } else if !filter.includes_marsa()
             || (!view.external_inventory.is_empty()
-                && (!view.query.is_empty() || view.filter != StatusFilter::All))
+                && (!view.query.is_empty()
+                    || view.filter != StatusFilter::All
+                    || view.project.is_some()))
         {
-            if view.query.is_empty() && view.filter == StatusFilter::All {
+            if view.query.is_empty() && view.filter == StatusFilter::All && view.project.is_none() {
                 states::TableState::Empty
             } else {
                 states::TableState::NoMatches
@@ -270,7 +281,7 @@ impl Projection {
         let total = if grouped {
             rows.iter()
                 .filter_map(|entry| match entry {
-                    TableRow::Group { count, .. } => Some(count),
+                    TableRow::Group { matched, .. } => Some(matched),
                     TableRow::Container(..) | TableRow::External(..) => None,
                 })
                 .sum::<usize>()
@@ -287,6 +298,7 @@ impl Projection {
             .collect();
         Self {
             query: view.query.clone(),
+            project: view.project.clone(),
             filter: view.filter,
             mode,
             descending: view.descending,
@@ -298,6 +310,7 @@ impl Projection {
             summary: SelectionSummary::default(),
             rows: Rc::new(rows),
             groups: Rc::new(groups),
+            projects: Rc::new(projects),
             total,
             local_status,
             status,
@@ -327,6 +340,7 @@ pub(super) fn render(
         .unwrap_or_else(|| Projection::build(view, filter));
     let rows = projection.rows.clone();
     let groups = projection.groups.clone();
+    let projects = projection.projects.clone();
     let has_local = projection.has_local;
     let summary = projection.selection_summary(view);
     let (local_status, status, total) =
@@ -436,6 +450,19 @@ pub(super) fn render(
                     })
                 }),
             )
+            .when(
+                PREVIEW && (view.project.is_some() || !projects.is_empty()),
+                |f| {
+                    f.child(reference::project_filter(
+                        view.project.as_deref(),
+                        projects.clone(),
+                        view.query.clone(),
+                        locale,
+                        available < 1190.,
+                        cx,
+                    ))
+                },
+            )
             .children((!PREVIEW).then(|| {
                 screen
                     .typography(Role::Small)
@@ -451,17 +478,15 @@ pub(super) fn render(
                 let mode_view = entity.downgrade();
                 row(cx)
                     .gap_2()
-                    .child(view_mode_rail(
-                        mode,
-                        &CONTAINER_VIEW_OPTIONS,
-                        &screen,
-                        move |target, cx| {
+                    .when(PREVIEW, |r| r.child(reference::mode_menu(mode, locale, cx)))
+                    .children((!PREVIEW).then(|| {
+                        view_mode_rail(mode, &CONTAINER_VIEW_OPTIONS, &screen, move |target, cx| {
                             let _ = mode_view.update(cx, |view, cx| {
                                 view.mode = target;
                                 cx.notify();
                             });
-                        },
-                    ))
+                        })
+                    }))
                     .children(
                         (!groups.is_empty())
                             .then(|| group_toggle(groups, &view.collapsed, locale, cx)),
@@ -704,10 +729,12 @@ pub(super) fn render(
                     key,
                     count,
                     running,
+                    unhealthy,
                     source,
+                    ..
                 } => group_row(
                     key,
-                    (*count, *running),
+                    (*count, *running, *unhealthy),
                     show_sources
                         .then(|| {
                             source
@@ -761,44 +788,66 @@ pub(super) fn render(
     body.child(table.child(items)).into_any_element()
 }
 
+#[derive(Default)]
+struct ProjectRows<'a> {
+    matches: Vec<&'a ContainerSummary>,
+    count: usize,
+    running: usize,
+    unhealthy: usize,
+}
+
 fn collect_rows(
     view: &ContainerView,
     source: &Arc<BTreeMap<ContainerId, ContainerSummary>>,
     engine: Option<Arc<RowSource>>,
     images: &BTreeMap<String, marsa_client::docker::ImageSummary>,
+    choices: &mut BTreeSet<String>,
 ) -> Vec<TableRow> {
-    let mut projects: BTreeMap<Option<&str>, Vec<&ContainerSummary>> = BTreeMap::new();
+    let mut projects: BTreeMap<Option<&str>, ProjectRows> = BTreeMap::new();
     let tags = (view.filter == StatusFilter::Updates)
         .then(|| marsa_client::docker::image_tag_index(images.values()));
     for item in source.values() {
-        if matches_filter(view, item, tags.as_ref()) {
-            projects
-                .entry(item.compose_project())
-                .or_default()
-                .push(item);
+        let matched = matches_filter(view, item, tags.as_ref());
+        if !PREVIEW && !matched {
+            continue;
+        }
+        // Aggregate health before searching. A healthy result can belong to a
+        // degraded project. Keep the numerator and denominator endpoint-local.
+        let rows = projects.entry(item.compose_project()).or_default();
+        if PREVIEW {
+            rows.count += 1;
+            rows.running += usize::from(item.state() == "running");
+            rows.unhealthy += usize::from(item.health() == Some("unhealthy"));
+        }
+        if matched {
+            rows.matches.push(item);
         }
     }
+    if PREVIEW {
+        choices.extend(projects.keys().flatten().map(|s| s.to_string()));
+    }
+    projects.retain(|_, group| !group.matches.is_empty());
     // Named Compose projects precede the standalone group.
     let standalone = projects.remove(&None);
     let grouped = matches!(view.mode, ViewMode::Table | ViewMode::Tree);
     projects
         .into_iter()
         .chain(standalone.map(|entries| (None, entries)))
-        .flat_map(|(project, mut items)| {
+        .flat_map(|(project, group)| {
+            let mut items = group.matches;
             let heading = grouped.then(|| TableRow::Group {
                 key: (
                     engine.as_ref().map(|source| source.key.clone()),
                     project.map(str::to_owned),
                 ),
-                count: items.len(),
-                running: if PREVIEW {
-                    items
-                        .iter()
-                        .filter(|item| item.state() == "running")
-                        .count()
+                matched: items.len(),
+                count: if PREVIEW && project.is_some() {
+                    group.count
                 } else {
-                    0
+                    items.len()
                 },
+                unhealthy: group.unhealthy,
+                running: group.running,
                 source: engine.clone(),
             });
             if matches!(&heading, Some(TableRow::Group { key, .. }) if view.collapsed.contains(key))
@@ -831,6 +880,11 @@ fn matches_filter(
     item: &ContainerSummary,
     tags: Option<&BTreeMap<&str, &str>>,
 ) -> bool {
+    if let Some(project) = &view.project
+        && item.compose_project() != Some(project.as_str())
+    {
+        return false;
+    }
     let status_ok = match view.filter {
         StatusFilter::Updates => {
             // Remote digest comparisons are already in Overview. Local tag
@@ -938,7 +992,7 @@ fn container_count(count: usize, locale: Locale) -> String {
 
 fn group_row(
     key: &GroupKey,
-    (count, running): (usize, usize),
+    (count, running, unhealthy): (usize, usize, usize),
     source: Option<&SharedString>,
     collapsed: bool,
     presentation: &RowPresentation,
@@ -954,11 +1008,11 @@ fn group_row(
     let (locale, palette, mode) = (*locale, *palette, *mode);
     let (external, project) = key;
     let project = project.as_deref();
+    let group_size = count;
     let count = if PREVIEW && project.is_some() {
-        format!(
-            "{}   ·   {running}/{count}",
-            gui::GUI_DESKTOP_RUNNING.text(locale)
-        )
+        let ratio = isolate_technical_text(&format!("{running}/{count}"));
+        let state = gui::GUI_DESKTOP_RUNNING.text(locale);
+        format!("{ratio} {state}")
     } else {
         container_count(count, locale)
     };
@@ -1050,9 +1104,15 @@ fn group_row(
                 }),
         )
         .child(
-            project
-                .map(isolate_technical_text)
-                .unwrap_or_else(|| gui::GUI_DESKTOP_STANDALONE.text(locale).into()),
+            div().min_w_0().truncate().child(
+                project
+                    .map(isolate_technical_text)
+                    .unwrap_or_else(|| gui::GUI_DESKTOP_STANDALONE.text(locale).into()),
+            ),
+        )
+        .when(
+            PREVIEW && project.is_some() && presentation.density == Density::Comfortable,
+            |line| line.child(reference::project_meter(group_size, running, palette, cx)),
         )
         .children(source.map(|source| {
             crate::screens::external_inventory::source_badge(palette, source.clone())
@@ -1065,6 +1125,22 @@ fn group_row(
                 })
                 .child(count),
         )
+        .when(PREVIEW && unhealthy > 0, |line| {
+            let warning = gui::GUI_WORKSPACE_ATTENTION.text(locale);
+            line.child(div().flex_1()).child(
+                row(cx)
+                    .items_center()
+                    .gap_1()
+                    .text_color(color(palette, ColorToken::StatusError))
+                    .text_size(ui_size(12.))
+                    .child(
+                        Icon::default()
+                            .path("icons/triangle-alert.svg")
+                            .size(px(15.)),
+                    )
+                    .child(format!("{warning} · {unhealthy}")),
+            )
+        })
 }
 
 fn container_row(
@@ -1191,6 +1267,84 @@ fn container_row(
     } else {
         ElementId::from(menu_scope)
     };
+    let menu_for = move |menu: marsa_ui::gpui_component::menu::PopupMenu| {
+        let remove_view = menu_view.clone();
+        let remove_target = menu_target.clone();
+        let detail_view = menu_view.clone();
+        let detail_target = menu_target.clone();
+        let first = menu.label(menu_name.clone()).separator().item(
+            PopupMenuItem::new(gui::GUI_DESKTOP_OPEN_DETAILS.text(locale))
+                .icon(if PREVIEW {
+                    IconName::ChevronRight
+                } else {
+                    IconName::ChevronLeft
+                })
+                .on_click(move |_, _, cx| {
+                    let _ = detail_view
+                        .update(cx, |view, cx| view.open_detail(detail_target.clone(), cx));
+                }),
+        );
+        let first = if PREVIEW {
+            reference::inspect_menu(first, &menu_view, &menu_target, locale)
+        } else {
+            first
+        };
+        let menu = [
+            ContainerAction::Start,
+            ContainerAction::Stop,
+            ContainerAction::Restart,
+            ContainerAction::Pause,
+            ContainerAction::Unpause,
+        ]
+        .into_iter()
+        .fold(first, |menu, action| {
+            let weak = menu_view.clone();
+            let target = menu_target.clone();
+            let enabled = match action {
+                ContainerAction::Start => can_start,
+                ContainerAction::Stop => can_stop,
+                ContainerAction::Restart => can_restart,
+                ContainerAction::Pause => state == "running",
+                ContainerAction::Unpause => state == "paused",
+            };
+            if !enabled {
+                return menu;
+            }
+            let icon = action_icon(action);
+            let (en, ar) = action_label(action);
+            menu.item(
+                PopupMenuItem::new(copy(locale, en, ar))
+                    .icon(icon)
+                    .disabled(busy)
+                    .on_click(move |_, _, cx| {
+                        let _ = weak.update(cx, |view, cx| {
+                            view.dispatch_target(target.clone(), action, cx)
+                        });
+                    }),
+            )
+        });
+        let menu = if PREVIEW { menu.separator() } else { menu };
+        menu.item(
+            PopupMenuItem::element(move |_, _| {
+                div()
+                    .text_color(color(palette, ColorToken::StatusError))
+                    .child(gui::GUI_DESKTOP_CONTAINERS_REMOVE_MENU.text(locale))
+            })
+            .icon(Icon::empty().path(REMOVE_ICON))
+            .disabled(busy)
+            .on_click(move |_, window, cx| {
+                let _ = remove_view.update(cx, |view, cx| {
+                    super::removal::open(
+                        view,
+                        vec![remove_target.id().clone()],
+                        remove_target.endpoint().cloned(),
+                        window,
+                        cx,
+                    )
+                });
+            }),
+        )
+    };
     let more = {
         Button::new((scope, SharedString::from(id.as_str().to_owned())))
             .ghost()
@@ -1207,83 +1361,9 @@ fn container_row(
                 gui::GUI_DESKTOP_CONTAINER_ACTIONS.text(locale).into()
             })
             .tooltip(gui::GUI_DESKTOP_CONTAINER_ACTIONS.text(locale))
-            .dropdown_menu(move |menu, _, _| {
-                let remove_view = menu_view.clone();
-                let remove_target = menu_target.clone();
-                let detail_view = menu_view.clone();
-                let detail_target = menu_target.clone();
-                let first = menu.label(menu_name.clone()).separator().item(
-                    PopupMenuItem::new(gui::GUI_DESKTOP_OPEN_DETAILS.text(locale))
-                        .icon(if PREVIEW {
-                            IconName::ChevronRight
-                        } else {
-                            IconName::ChevronLeft
-                        })
-                        .on_click(move |_, _, cx| {
-                            let _ = detail_view
-                                .update(cx, |view, cx| view.open_detail(detail_target.clone(), cx));
-                        }),
-                );
-                let first = if PREVIEW {
-                    reference::inspect_menu(first, &menu_view, &menu_target, locale)
-                } else {
-                    first
-                };
-                let menu = [
-                    ContainerAction::Start,
-                    ContainerAction::Stop,
-                    ContainerAction::Restart,
-                    ContainerAction::Pause,
-                    ContainerAction::Unpause,
-                ]
-                .into_iter()
-                .fold(first, |menu, action| {
-                    let weak = menu_view.clone();
-                    let target = menu_target.clone();
-                    let enabled = match action {
-                        ContainerAction::Start => can_start,
-                        ContainerAction::Stop => can_stop,
-                        ContainerAction::Restart => can_restart,
-                        ContainerAction::Pause => state == "running",
-                        ContainerAction::Unpause => state == "paused",
-                    };
-                    if !enabled {
-                        return menu;
-                    }
-                    let icon = action_icon(action);
-                    let (en, ar) = action_label(action);
-                    menu.item(
-                        PopupMenuItem::new(copy(locale, en, ar))
-                            .icon(icon)
-                            .disabled(busy)
-                            .on_click(move |_, _, cx| {
-                                let _ = weak.update(cx, |view, cx| {
-                                    view.dispatch_target(target.clone(), action, cx)
-                                });
-                            }),
-                    )
-                });
-                let menu = if PREVIEW { menu.separator() } else { menu };
-                menu.item(
-                    PopupMenuItem::element(move |_, _| {
-                        div()
-                            .text_color(color(palette, ColorToken::StatusError))
-                            .child(gui::GUI_DESKTOP_CONTAINERS_REMOVE_MENU.text(locale))
-                    })
-                    .icon(Icon::empty().path(REMOVE_ICON))
-                    .disabled(busy)
-                    .on_click(move |_, window, cx| {
-                        let _ = remove_view.update(cx, |view, cx| {
-                            super::removal::open(
-                                view,
-                                vec![remove_target.id().clone()],
-                                remove_target.endpoint().cloned(),
-                                window,
-                                cx,
-                            )
-                        });
-                    }),
-                )
+            .dropdown_menu({
+                let menu_for = menu_for.clone();
+                move |menu, _, _| menu_for(menu)
             })
     };
     let public_ip = target.endpoint().and_then(|endpoint| endpoint.public_ip());
@@ -1439,6 +1519,7 @@ fn container_row(
         result = result.child(fixed_column(78., age_text(entry.created, locale)));
     }
     if PREVIEW {
+        use marsa_ui::gpui_component::menu::ContextMenuExt as _;
         return result
             .child(
                 row(cx)
@@ -1450,6 +1531,7 @@ fn container_row(
                     .child(lifecycle.size(px(32.)))
                     .child(more),
             )
+            .context_menu(move |menu, _, _| menu_for(menu))
             .into_any_element();
     }
     result.child(lifecycle).child(more).into_any_element()
@@ -1859,4 +1941,23 @@ pub(super) fn check_projection(view: &mut ContainerView, cx: &mut Context<Contai
     assert!(!original.matches(view, &environment));
     assert_eq!(Projection::build(view, &environment).total, 0);
     view.filter = StatusFilter::All;
+}
+
+#[cfg(all(feature = "qualification", feature = "design-preview"))]
+impl ContainerView {
+    pub(crate) fn assert_project_health(&self) {
+        let p = self.projection.as_ref().expect("visible table");
+        assert_eq!(p.total, 1);
+        assert_eq!(p.projects.len(), 2);
+        assert!(matches!(
+            p.rows.first(),
+            Some(TableRow::Group {
+                count: 3,
+                matched: 1,
+                running: 2,
+                unhealthy: 1,
+                ..
+            })
+        ));
+    }
 }

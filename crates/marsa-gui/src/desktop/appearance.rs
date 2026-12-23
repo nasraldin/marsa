@@ -14,10 +14,19 @@ pub(super) struct Editor {
     original: Options,
     pub(super) inputs: [Entity<InputState>; 2],
     _subscriptions: [Subscription; 2],
-    invalid: [bool; 2],
+
     previous: Option<WeakFocusHandle>,
     saving: bool,
     error: bool,
+}
+
+impl Editor {
+    pub(super) fn invalid(&self, cx: &App) -> bool {
+        self.inputs.iter().any(|field| {
+            let value = field.read(cx).value();
+            !value.is_empty() && Options::parse_hex(&value).is_none()
+        })
+    }
 }
 
 fn hex(value: Option<[u8; 3]>) -> String {
@@ -118,8 +127,10 @@ impl Desktop {
                     };
                     let value = field.read(cx).value();
                     let parsed = Options::parse_hex(&value);
-                    editor.invalid[i] = !value.is_empty() && parsed.is_none();
-                    if editor.invalid[i] {
+                    if editor.saving {
+                        return;
+                    }
+                    if !value.is_empty() && parsed.is_none() {
                         cx.notify();
                         return;
                     }
@@ -140,7 +151,7 @@ impl Desktop {
             original,
             inputs,
             _subscriptions: subscriptions,
-            invalid: [false; 2],
+
             previous: window.focused(cx).map(|h| h.downgrade()),
             saving: false,
             error: false,
@@ -162,7 +173,7 @@ impl Desktop {
             return;
         }
         if save {
-            if editor.invalid.contains(&true) {
+            if editor.invalid(cx) {
                 return;
             }
             let options = self.current_options(cx);
@@ -241,7 +252,8 @@ impl Desktop {
                 .accessibility_label(label)
                 .disabled(edit.saving)
                 .when(active, |b| {
-                    b.bg(color(p, ColorToken::AccentSubtle))
+                    b.icon(IconName::Check)
+                        .bg(color(p, ColorToken::AccentSubtle))
                         .text_color(color(p, ColorToken::AccentDefault))
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -335,7 +347,7 @@ impl Desktop {
             *value = !active;
             columns = columns.child(choice(key, active, next));
         }
-        let invalid = edit.invalid.contains(&true);
+        let invalid = edit.invalid(cx);
         let fields = [gui::GUI_ACCENT_TITLE, gui::GUI_WORKSPACE_BACKGROUND]
             .into_iter()
             .enumerate()
@@ -349,6 +361,7 @@ impl Desktop {
                     .child(title(key))
                     .child(
                         resource_input(&edit.inputs[i])
+                            .disabled(edit.saving)
                             .aria_label(key.text(l))
                             .cleanable(true),
                     )
@@ -396,7 +409,20 @@ impl Desktop {
                         if o.compact { o } else { density },
                     )),
             )
-            .child(line().child(choice(gui::GUI_WORKSPACE_RAIL, o.collapsed, rail)))
+            .child(
+                line()
+                    .justify_between()
+                    .child(title(gui::GUI_WORKSPACE_SIDEBAR))
+                    .child(
+                        marsa_ui::gpui_component::checkbox::Checkbox::new("appearance-sidebar")
+                            .checked(o.collapsed)
+                            .disabled(edit.saving)
+                            .label(gui::GUI_WORKSPACE_RAIL.text(l))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.apply_options(rail, window, cx)
+                            })),
+                    ),
+            )
             .child(title(gui::GUI_WORKSPACE_COLUMNS))
             .child(columns)
             .child(note(gui::GUI_WORKSPACE_BREAKPOINT))
@@ -465,9 +491,13 @@ fn profile_path() -> Option<std::path::PathBuf> {
 }
 
 pub(super) fn load_profile() -> Option<Options> {
+    read_profile(&profile_path()?)
+}
+
+fn read_profile(path: &std::path::Path) -> Option<Options> {
     use std::io::Read;
     let mut bytes = Vec::new();
-    std::fs::File::open(profile_path()?)
+    std::fs::File::open(path)
         .ok()?
         .take(4097)
         .read_to_end(&mut bytes)
@@ -481,4 +511,30 @@ fn write_profile(path: &std::path::Path, options: Options) -> std::io::Result<()
     let mut file = std::fs::File::create_new(&tmp)?;
     file.write_all(&options.encode()?)?;
     std::fs::rename(tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn profile_reopens_recovers_and_resets_without_writing_engine_preferences() {
+        let dir = std::env::temp_dir().join(format!("marsa-appearance-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join("review.json");
+        assert_eq!(read_profile(&file), None);
+        std::fs::write(&file, b"{").unwrap();
+        assert_eq!(read_profile(&file), None);
+        let mut options = Options::default();
+        options.language = Language::Arabic;
+        options.background = Some([19, 68, 111]);
+        options.collapsed = true;
+        options.show_ports = false;
+        write_profile(&file, options).unwrap();
+        assert_eq!(read_profile(&file), Some(options));
+        write_profile(&file, Options::default()).unwrap();
+        assert_eq!(read_profile(&file), Some(Options::default()));
+        std::fs::remove_file(file).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
 }

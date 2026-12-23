@@ -209,7 +209,7 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
                 .timer(Duration::from_millis(5))
                 .await;
         }
-        return cx.update(|cx| crate::desktop::review::capture(cx, generate));
+        return crate::desktop::review::capture(cx, generate);
     }
     let timer = cx.background_executor().clone();
     if std::env::var_os("MARSA_BENCH_VISIBLE").is_some() {
@@ -636,17 +636,24 @@ impl ContainerView {
             "list" | "calm" => list::ViewMode::List,
             _ => list::ViewMode::Table,
         };
+        if case == "project" {
+            self.project = Some("observatory".into());
+        }
+        if case == "mixed" {
+            self.collapsed.insert((None, Some("observatory".into())));
+        }
         if case == "hidden" {
             self.set_status_filter(StatusFilter::Unhealthy, cx);
         }
         if case == "filter" {
             self.set_status_filter(StatusFilter::Running, cx);
         }
-        if matches!(case, "search" | "none" | "focus")
+        if matches!(case, "search" | "none" | "focus" | "matching")
             && let Some(input) = &self.input
         {
             let text = match case {
                 "search" => "atlas",
+                "matching" => "observatory-grafana-1",
                 "none" => "not-deployed",
                 _ => "",
             };

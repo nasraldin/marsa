@@ -1525,3 +1525,5 @@ gui-workspace-filters = Filters
 gui-workspace-preview = Preview
 gui-workspace-name = Search containers
 gui-workspace-attention = Unhealthy
+gui-workspace-sidebar = Sidebar
+gui-workspace-narrow-projects = Up to 100 projects. Search by name to narrow the list.

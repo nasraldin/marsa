@@ -36,7 +36,10 @@ impl TableState {
             Some(EngineState::Ready | EngineState::Idle) => {
                 if has_rows {
                     Self::Rows
-                } else if !view.query.trim().is_empty() || view.filter != StatusFilter::All {
+                } else if !view.query.trim().is_empty()
+                    || view.filter != StatusFilter::All
+                    || view.project.is_some()
+                {
                     Self::NoMatches
                 } else {
                     Self::Empty
@@ -221,6 +224,7 @@ pub(super) fn render(
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.filter = StatusFilter::All;
                         view.query.clear();
+                        view.project = None;
                         if let Some(input) = &view.input {
                             input.update(cx, |input, cx| input.set_value("", window, cx));
                         }

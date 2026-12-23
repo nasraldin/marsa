@@ -159,3 +159,140 @@ impl ContainerView {
         self.selection_anchor = Some(id);
     }
 }
+
+/// Each slot represents one running service for small projects. A constant
+/// width ratio replaces individual marks for larger deployments.
+pub(super) fn project_meter(count: usize, running: usize, palette: Palette, cx: &App) -> Div {
+    let n = count.clamp(1, 8);
+    let filled = (running * n).checked_div(count).unwrap_or_default();
+    row(cx).gap(px(2.)).items_center().children((0..n).map(|i| {
+        div().w(px(6.)).h(px(9.)).rounded(px(2.)).bg(color(
+            palette,
+            if i < filled {
+                ColorToken::StatusRunning
+            } else {
+                ColorToken::BorderControl
+            },
+        ))
+    }))
+}
+
+pub(super) fn mode_menu(
+    mode: ViewMode,
+    locale: Locale,
+    cx: &Context<ContainerView>,
+) -> impl IntoElement + use<> {
+    let view = cx.entity().downgrade();
+    let (_, _, title, icon) = CONTAINER_VIEW_OPTIONS
+        .iter()
+        .find(|v| v.0 == mode)
+        .copied()
+        .unwrap_or(CONTAINER_VIEW_OPTIONS[0]);
+    Button::new(("container-view", locale as usize))
+        .outline()
+        .h(px(36.))
+        .px_2()
+        .accessibility_label(title.text(locale))
+        .tooltip(title.text(locale))
+        .child(
+            row(cx)
+                .items_center()
+                .gap_2()
+                .child(Icon::default().path(icon).size(px(17.)))
+                .child(Icon::new(IconName::ChevronDown).size(px(14.))),
+        )
+        .dropdown_menu(move |menu, _, _| {
+            CONTAINER_VIEW_OPTIONS
+                .into_iter()
+                .fold(menu, |menu, (target, _, label, icon)| {
+                    let view = view.clone();
+                    menu.item(
+                        PopupMenuItem::new(label.text(locale))
+                            .icon(Icon::default().path(icon))
+                            .checked(target == mode)
+                            .on_click(move |_, _, cx| {
+                                let _ = view.update(cx, |v, cx| {
+                                    v.mode = target;
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                })
+        })
+}
+
+pub(super) fn project_filter(
+    active: Option<&str>,
+    projects: Rc<BTreeSet<String>>,
+    query: String,
+    locale: Locale,
+    narrow: bool,
+    cx: &Context<ContainerView>,
+) -> impl IntoElement + use<> {
+    let view = cx.entity().downgrade();
+    let all = gui::GUI_WORKSPACE_PROJECTS.text(locale);
+    let label = active
+        .map(isolate_technical_text)
+        .unwrap_or_else(|| all.into());
+    let active = active.map(str::to_owned);
+    Button::new(("container-project", locale as usize))
+        .outline()
+        .h(px(36.))
+        .px_2()
+        .accessibility_label(format!(
+            "{} · {label}",
+            gui::GUI_WORKSPACE_PROJECT_FILTER.text(locale)
+        ))
+        .tooltip(label.clone())
+        .child(
+            row(cx)
+                .gap_1()
+                .items_center()
+                .child(Icon::default().path("icons/layers.svg").size(px(16.)))
+                .when(!narrow || active.is_some(), |r| {
+                    r.child(
+                        div()
+                            .max_w(px(if narrow { 72. } else { 148. }))
+                            .truncate()
+                            .child(label),
+                    )
+                })
+                .child(Icon::new(IconName::ChevronDown).size(px(14.))),
+        )
+        .dropdown_menu(move |menu, _, _| {
+            // Bound popup construction. Search remains available across modes.
+            let large = projects.len() > 100;
+            let options = projects
+                .iter()
+                .filter(|name| !large || query.is_empty() || name.to_lowercase().contains(&query))
+                .take(100);
+            let menu = if large {
+                menu.label(gui::GUI_WORKSPACE_NARROW_PROJECTS.text(locale))
+            } else {
+                menu
+            };
+            std::iter::once(None).chain(options.map(Some)).fold(
+                menu.max_h(px(360.)).scrollable(true),
+                |menu, project| {
+                    let weak = view.clone();
+                    let name = project.cloned();
+                    menu.item(
+                        PopupMenuItem::new(
+                            project
+                                .map(|s| isolate_technical_text(s))
+                                .unwrap_or_else(|| all.into()),
+                        )
+                        .checked(active == name)
+                        .on_click(move |_, _, cx| {
+                            let _ = weak.update(cx, |view, cx| {
+                                view.project = name.clone();
+                                view.list_scroll
+                                    .scroll_to_item_strict(0, marsa_ui::gpui::ScrollStrategy::Top);
+                                cx.notify();
+                            });
+                        }),
+                    )
+                },
+            )
+        })
+}
