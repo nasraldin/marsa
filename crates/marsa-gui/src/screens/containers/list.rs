@@ -97,6 +97,20 @@ struct RowSource {
     endpoint: marsa_client::docker::ExternalEndpoint,
 }
 
+// One immutable inventory reference per endpoint-local project. Both
+// cards and group headers read the counts from the same pre-filter pass.
+struct ProjectSnapshot {
+    source: Arc<BTreeMap<ContainerId, ContainerSummary>>,
+    count: usize,
+    running: usize,
+    unhealthy: usize,
+}
+
+struct Entry<'a> {
+    item: &'a ContainerSummary,
+    project: &'a ProjectSnapshot,
+}
+
 #[derive(Clone)]
 enum TableRow {
     Group {
@@ -107,12 +121,8 @@ enum TableRow {
         unhealthy: usize,
         source: Option<Arc<RowSource>>,
     },
-    Container(ContainerId, Arc<BTreeMap<ContainerId, ContainerSummary>>),
-    External(
-        ContainerId,
-        Arc<BTreeMap<ContainerId, ContainerSummary>>,
-        Arc<RowSource>,
-    ),
+    Container(ContainerId, Rc<ProjectSnapshot>),
+    External(ContainerId, Rc<ProjectSnapshot>, Arc<RowSource>),
 }
 
 const BULK_ACTIONS: [(ContainerAction, IconName); 3] = [
@@ -412,6 +422,8 @@ pub(super) fn render(
         layout.id = false;
     }
     let compact = !layout.age;
+    let stacked =
+        PREVIEW && available < 1110. && mode == ViewMode::Table && density != Density::Compact;
     let card_columns = if compact { 2 } else { 3 };
     let entity = cx.entity();
     let item_count = if mode == ViewMode::Cards {
@@ -709,7 +721,9 @@ pub(super) fn render(
                         })),
                 ),
         )
-        .child(column(message(screen.locale, gui::GUI_DESKTOP_IMAGE)))
+        .when(!stacked, |r| {
+            r.child(column(message(screen.locale, gui::GUI_DESKTOP_IMAGE)))
+        })
         .children(
             (PREVIEW && layout.id)
                 .then(|| fixed_column(108., message(locale, gui::GUI_WORKSPACE_ID))),
@@ -748,6 +762,7 @@ pub(super) fn render(
         compact,
         layout,
         density,
+        stacked,
         view: entity,
     };
     let busy = view.command_pending;
@@ -948,11 +963,17 @@ fn collect_rows(
                 });
             }
             let engine = engine.clone();
+            let snapshot = Rc::new(ProjectSnapshot {
+                source: Arc::clone(source),
+                count: group.count,
+                running: group.running,
+                unhealthy: group.unhealthy,
+            });
             let entries = items.into_iter().map(move |item| match &engine {
                 Some(engine) => {
-                    TableRow::External(item.id.clone(), Arc::clone(source), engine.clone())
+                    TableRow::External(item.id.clone(), Rc::clone(&snapshot), engine.clone())
                 }
-                None => TableRow::Container(item.id.clone(), Arc::clone(source)),
+                None => TableRow::Container(item.id.clone(), Rc::clone(&snapshot)),
             });
             heading.into_iter().chain(entries)
         })
@@ -1007,6 +1028,7 @@ struct RowPresentation {
     compact: bool,
     layout: Columns,
     density: Density,
+    stacked: bool,
     view: marsa_ui::gpui::Entity<ContainerView>,
 }
 
@@ -1020,13 +1042,19 @@ fn render_entry(
 ) -> Option<AnyElement> {
     let (entry, source, local, target) = match row {
         TableRow::Container(id, snapshot) => (
-            snapshot.get(id)?,
+            Entry {
+                item: snapshot.source.get(id)?,
+                project: snapshot,
+            },
             local_source,
             Some(selected.contains(id)),
             ContainerTarget::Marsa(id.clone()),
         ),
         TableRow::External(id, snapshot, engine) => (
-            snapshot.get(id)?,
+            Entry {
+                item: snapshot.source.get(id)?,
+                project: snapshot,
+            },
             local_source.is_some().then_some(&engine.badge),
             None,
             ContainerTarget::External {
@@ -1106,9 +1134,7 @@ fn group_row(
     let design = workspace::columns(cx).0.design;
     let wash = Hsla::from(palette.project_mark(project)[2]);
     let count = if PREVIEW && project.is_some() {
-        let ratio = isolate_technical_text(&format!("{running}/{count}"));
-        let state = gui::GUI_DESKTOP_RUNNING.text(locale);
-        format!("{ratio} {state}")
+        reference::running_ratio(running, count, locale)
     } else {
         container_count(count, locale)
     };
@@ -1215,25 +1241,16 @@ fn group_row(
                 .child(count),
         )
         .when(PREVIEW && unhealthy > 0, |line| {
-            let warning = gui::GUI_WORKSPACE_ATTENTION.text(locale);
-            line.child(div().flex_1()).child(
-                row(cx)
-                    .items_center()
-                    .gap_1()
-                    .text_color(color(palette, ColorToken::StatusError))
-                    .text_size(ui_size(12.))
-                    .child(
-                        Icon::default()
-                            .path("icons/triangle-alert.svg")
-                            .size(px(15.)),
-                    )
-                    .child(format!("{warning} · {unhealthy}")),
-            )
+            line.child(div().flex_1())
+                .child(reference::project_warning(unhealthy, palette, locale, cx))
         })
 }
 
 fn container_row(
-    entry: &ContainerSummary,
+    Entry {
+        item: entry,
+        project: summary,
+    }: Entry<'_>,
     target: ContainerTarget,
     source: Option<&SharedString>,
     local: Option<bool>,
@@ -1487,20 +1504,12 @@ fn container_row(
         let title = row(cx)
             .items_center()
             .gap_2()
-            .child(
-                div()
-                    .when(
-                        design == WorkspaceDesign::Studio
-                            && presentation.density != Density::Compact,
-                        |d| d.mt(-px(28.)).rounded(px(14.)).shadow_sm(),
-                    )
-                    .child(reference::project_tile(
-                        palette,
-                        project,
-                        presentation.density,
-                        true,
-                    )),
-            )
+            .child(reference::project_tile(
+                palette,
+                project,
+                presentation.density,
+                true,
+            ))
             .child(
                 div()
                     .min_w_0()
@@ -1537,9 +1546,12 @@ fn container_row(
                 color(palette, ColorToken::WorkspaceRail)
             })
             .when(design == WorkspaceDesign::Studio, |el| {
-                el.border_1()
-                    .border_color(color(palette, ColorToken::WorkspaceRule))
-                    .shadow_sm()
+                if palette.is_dark() {
+                    el.border_1()
+                        .border_color(color(palette, ColorToken::WorkspaceRule))
+                } else {
+                    el.shadow_sm()
+                }
             })
             .hover(|s| s.bg(color(palette, ColorToken::BgHover)))
             .child(title)
@@ -1555,16 +1567,9 @@ fn container_row(
                 row(cx)
                     .items_center()
                     .gap_2()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .truncate()
-                            .text_color(color(palette, ColorToken::TextMuted))
-                            .child(project.map(isolate_technical_text).unwrap_or_else(|| {
-                                gui::GUI_DESKTOP_STANDALONE.text(locale).into()
-                            })),
-                    )
+                    .child(reference::project_footer(
+                        project, summary, palette, locale, cx,
+                    ))
                     .child(lifecycle)
                     .child(more),
             )
@@ -1652,16 +1657,27 @@ fn container_row(
                     .flex_1()
                     .min_w_0()
                     .overflow_hidden()
-                    .child(name_cell()),
+                    .when(presentation.stacked, |c| {
+                        c.flex().flex_col().justify_center()
+                    })
+                    .child(name_cell())
+                    .children(presentation.stacked.then(|| {
+                        tiny_image()
+                            .text_size(ui_size(12.))
+                            .h(px(18.))
+                            .line_height(px(18.))
+                    })),
             )
-            .child(
-                column(image)
-                    .font_family("IBM Plex Mono")
-                    .when(PREVIEW, |cell| {
-                        cell.text_size(ui_size(13.))
-                            .text_color(color(palette, ColorToken::TextMuted))
-                    }),
-            );
+            .when(!presentation.stacked, |r| {
+                r.child(
+                    column(image)
+                        .font_family("IBM Plex Mono")
+                        .when(PREVIEW, |cell| {
+                            cell.text_size(ui_size(13.))
+                                .text_color(color(palette, ColorToken::TextMuted))
+                        }),
+                )
+            });
         if PREVIEW && mode == ViewMode::Table && presentation.layout.id {
             result = result.child(
                 fixed_column(

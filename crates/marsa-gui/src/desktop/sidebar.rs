@@ -41,7 +41,9 @@ pub(super) fn render(
     } else {
         desktop.palette
     };
-    let minimal = desktop.collapsed
+    let constrained = PREVIEW && !tide && window.viewport_size().width < px(1090.);
+    let minimal = constrained
+        || desktop.collapsed
         || (tide
             && (window.viewport_size().width < px(1340.)
                 || desktop.display.ui_font_size != marsa_ui::preferences::UiFontSize::Default));
@@ -52,7 +54,7 @@ pub(super) fn render(
         .hover(soft_hover)
         .active(soft_hover);
     let foreground = color(palette, ColorToken::TextMuted);
-    let width = if desktop.collapsed {
+    let width = if minimal {
         if PREVIEW {
             82.
         } else {
@@ -262,6 +264,7 @@ pub(super) fn render(
             .flex_shrink_0()
             .w(px(width))
             .px_4()
+            .when(collapsed, |r| r.px_2())
             .pt_3()
             .pb_4()
             .gap_4();
@@ -270,7 +273,7 @@ pub(super) fn render(
                 .w_full()
                 .justify_row_end()
                 .when(short, |r| r.pt_8())
-                .child(collapse);
+                .children((!constrained).then_some(collapse));
             return (
                 None,
                 Some(
@@ -293,7 +296,7 @@ pub(super) fn render(
             .child(div().flex_1())
             .child(edit)
             .children(
-                (!tide
+                (!constrained && !tide
                     || window.viewport_size().width >= px(1340.)
                         && desktop.display.ui_font_size
                             == marsa_ui::preferences::UiFontSize::Default)
@@ -453,6 +456,7 @@ fn context_card(
                 button.child(
                     div()
                         .size(px(7.))
+                        .flex_shrink_0()
                         .rounded_full()
                         .bg(color(palette, status_text)),
                 )

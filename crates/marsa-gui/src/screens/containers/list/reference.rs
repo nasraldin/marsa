@@ -352,3 +352,59 @@ pub(super) fn project_tile(
                 .text_color(ink),
         )
 }
+
+pub(super) fn running_ratio(running: usize, count: usize, locale: Locale) -> String {
+    let ratio = isolate_technical_text(&format!("{running}/{count}"));
+    let state = gui::GUI_DESKTOP_RUNNING.text(locale);
+    format!("{ratio} {state}")
+}
+
+pub(super) fn project_warning(unhealthy: usize, palette: Palette, locale: Locale, cx: &App) -> Div {
+    let warning = gui::GUI_WORKSPACE_ATTENTION.text(locale);
+    row(cx)
+        .items_center()
+        .gap_1()
+        .text_color(color(palette, ColorToken::StatusError))
+        .text_size(ui_size(12.))
+        .child(
+            Icon::default()
+                .path("icons/triangle-alert.svg")
+                .size(px(15.)),
+        )
+        .child(format!("{warning} · {unhealthy}"))
+}
+
+pub(super) fn project_footer(
+    project: Option<&str>,
+    summary: &ProjectSnapshot,
+    palette: Palette,
+    locale: Locale,
+    cx: &App,
+) -> Div {
+    let footer = div()
+        .min_w_0()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .text_color(color(palette, ColorToken::TextMuted));
+    let Some(name) = project else {
+        return footer.child(gui::GUI_DESKTOP_STANDALONE.text(locale));
+    };
+    footer
+        .child(
+            row(cx)
+                .items_center()
+                .gap_2()
+                .child(div().truncate().child(isolate_technical_text(name)))
+                .children(
+                    (summary.unhealthy > 0)
+                        .then(|| project_warning(summary.unhealthy, palette, locale, cx)),
+                ),
+        )
+        .child(div().text_size(ui_size(12.)).child(running_ratio(
+            summary.running,
+            summary.count,
+            locale,
+        )))
+}
