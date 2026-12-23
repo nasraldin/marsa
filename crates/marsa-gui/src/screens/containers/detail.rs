@@ -1,5 +1,6 @@
 //! Container detail header, overview, and bounded inspection panels.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 
 use crate::screens::common::message;
@@ -366,7 +367,8 @@ fn inspect(
                     ))
                     .child(
                         row(cx).child(
-                            Button::new("retry-inspect")
+                            ActionIcon::Refresh
+                                .button("retry-inspect")
                                 .outline()
                                 .small()
                                 .label(message(screen.locale, gui::GUI_DESKTOP_RETRY))

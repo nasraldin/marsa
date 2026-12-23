@@ -1,5 +1,6 @@
 //! Safe confirmations and inputs for resource actions.
 
+use crate::screens::workspace::controls::ActionIcon;
 use crate::screens::{
     common::{ScreenContext, dialog_actions, message, row},
     external_inventory::dialog_scope,
@@ -13,7 +14,7 @@ use marsa_ui::{
     },
     gpui_component::{
         Disableable, WindowExt,
-        button::{Button, ButtonVariants},
+        button::ButtonVariants,
         checkbox::Checkbox,
         input::{Editor, EditorState, InputEvent, InputState},
     },
@@ -88,6 +89,25 @@ pub(crate) enum FormKind {
 }
 
 impl FormKind {
+    pub(super) fn icon(&self) -> ActionIcon {
+        match self {
+            Self::Pull | Self::ExportImage { .. } => ActionIcon::Download,
+            Self::PushImage { .. } | Self::ImportImage => ActionIcon::Upload,
+            Self::NetworkMembership { attach: true, .. } => ActionIcon::Attach,
+            Self::NetworkMembership { attach: false, .. } => ActionIcon::Detach,
+            Self::CreateStack { .. } | Self::CreateVolume | Self::CreateNetwork => ActionIcon::Add,
+            Self::DeployStack => ActionIcon::Deploy,
+            Self::Run { .. } | Self::ComposeUp { .. } => ActionIcon::Run,
+            Self::ComposeRestart { .. } => ActionIcon::Refresh,
+            Self::ComposeDown { .. } => ActionIcon::Stop,
+            Self::TagImage { .. } => ActionIcon::Tag,
+            Self::RemoveVolume { .. }
+            | Self::RemoveImage { .. }
+            | Self::RemoveImages { .. }
+            | Self::RemoveNetwork { .. } => ActionIcon::Remove,
+        }
+    }
+
     pub(super) fn page(&self) -> ResourceKind {
         match self {
             Self::ImportImage
@@ -627,7 +647,10 @@ impl Form {
         let locale = screen.locale;
         let request = self.request(screen.state, cx);
         let snapshot = screen.state.clone();
-        let submit_button = Button::new("submit-resource-action")
+        let submit_button = self
+            .kind
+            .icon()
+            .button("submit-resource-action")
             .h(px(Space::S36.pixels()))
             .rounded(px(Radius::R8.pixels()))
             .label(title)
@@ -639,7 +662,8 @@ impl Form {
         };
         let actions = dialog_actions(screen.locale, screen.palette)
             .child(
-                Button::new("cancel-resource-action")
+                ActionIcon::Close
+                    .button("cancel-resource-action")
                     .outline()
                     .h(px(Space::S36.pixels()))
                     .rounded(px(Radius::R8.pixels()))

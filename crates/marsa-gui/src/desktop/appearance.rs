@@ -2,6 +2,7 @@
 //! presentation record. Engine settings, credentials and selections stay put.
 mod choices;
 mod inspector;
+mod preview;
 mod selector;
 
 use super::*;
@@ -94,14 +95,17 @@ pub(super) fn background(palette: Palette, options: Options) -> gpui::Background
 
 /// A single vector contour behind the horizontal navigation. Fixed paint
 /// complexity, no animation, no texture and no interference with hit testing.
-pub(super) fn wave(p: Palette, o: Options) -> Option<impl IntoElement> {
+pub(super) fn wave(p: Palette, o: Options, scale: f32) -> Option<impl IntoElement> {
     use gpui::{PathBuilder, canvas, point};
     (layout(o.design).wave && o.style == BackgroundStyle::Gradient).then(|| {
         canvas(
             |_, _, _| (),
             move |area, _, window, _| {
                 let pt = |x: f32, y: f32| {
-                    point(area.origin.x + area.size.width * x, area.origin.y + px(y))
+                    point(
+                        area.origin.x + area.size.width * x,
+                        area.origin.y + px(y * scale),
+                    )
                 };
                 for (delta, role) in [(0., ColorToken::AccentSubtle), (20., ColorToken::Workspace)]
                 {
@@ -131,7 +135,7 @@ pub(super) fn wave(p: Palette, o: Options) -> Option<impl IntoElement> {
         )
         .absolute()
         .w_full()
-        .h(px(160.))
+        .h(px(160. * scale))
     })
 }
 
@@ -387,7 +391,18 @@ impl Desktop {
     }
 
     fn option_button(&self, key: marsa_ui::TextKey, next: Options, cx: &Context<Self>) -> Button {
-        controls::tool(self.option_control(key, None, next, cx)).label(key.text(self.locale))
+        let icon = if key == gui::GUI_STYLE_PREVIOUS {
+            "icons/undo-2.svg"
+        } else if key == gui::GUI_STYLE_RESET_ALL || key == gui::GUI_STYLE_DEFAULTS {
+            "icons/rotate-ccw.svg"
+        } else {
+            "icons/languages.svg"
+        };
+        controls::with_icon(
+            controls::tool(self.option_control(key, None, next, cx)),
+            icon,
+        )
+        .label(key.text(self.locale))
     }
 
     fn language_button(&self, mut next: Options, cx: &Context<Self>) -> Button {

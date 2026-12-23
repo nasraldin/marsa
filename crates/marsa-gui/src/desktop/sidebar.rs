@@ -52,8 +52,9 @@ pub(super) fn render(
     let locale = desktop.locale;
     let style = layout(desktop.options.design);
     let horizontal_nav = PREVIEW && style.horizontal;
-    // On shorter titlebars reserve room for native controls before hiding labels.
-    let tight = horizontal_nav && window.viewport_size().width < px(1512.);
+    // Preserve breathing room on both sides of every active and hover face.
+    let tight = horizontal_nav && window.viewport_size().width < px(1560.);
+    let narrow = horizontal_nav && window.viewport_size().width < px(1440.);
     let palette = desktop.palette;
     let constrained = desktop.navigation_constrained(window);
     let minimal = constrained || desktop.collapsed;
@@ -161,13 +162,7 @@ pub(super) fn render(
             desktop.toggle_navigation(window, cx);
         }));
     let collapsed = minimal;
-    let nav_icon = px(if !PREVIEW {
-        36.
-    } else if collapsed {
-        44.
-    } else {
-        40.
-    });
+    let nav_icon = px(if PREVIEW { controls::ACTION } else { 36. });
     let mut navigation = div()
         .id("sidebar-navigation")
         .flex_1()
@@ -188,7 +183,9 @@ pub(super) fn render(
         ),
     ] {
         let group = if horizontal_nav {
-            row(locale).items_center().gap_1()
+            row(locale)
+                .items_center()
+                .gap(px(if narrow { 2. } else { 4. }))
         } else {
             div()
                 .flex()
@@ -226,15 +223,20 @@ pub(super) fn render(
                     .toggled(selected)
                     .accessibility_label(label)
                     .tooltip(label)
-                    .rounded(px(if PREVIEW { 15. } else { 10. }))
+                    .rounded(px(if PREVIEW { controls::CORNER } else { 10. }))
                     .when(PREVIEW, |b| b.custom(quiet))
                     .p_0();
                 let item = if collapsed {
                     item.size(nav_icon)
+                        .when(PREVIEW, |item| item.rounded_full())
                 } else if horizontal_nav {
-                    item.h(nav_icon).px(px(if tight { 3. } else { 8. }))
+                    item.h(nav_icon)
+                        .px(px(if narrow { 8. } else { 10. }))
+                        .flex_shrink_0()
                 } else {
-                    item.w_full().h(nav_icon).px_2()
+                    item.w_full()
+                        .h(nav_icon)
+                        .px(px(if PREVIEW { 10. } else { 8. }))
                 };
                 let item = if selected {
                     item.bg(color(palette, ColorToken::AccentSubtle))
@@ -245,15 +247,35 @@ pub(super) fn render(
                     row(locale)
                         .when(collapsed, |row| row.size(nav_icon).justify_center())
                         .when(!collapsed && !horizontal_nav, |row| row.w_full().gap_3())
-                        .when(horizontal_nav, |r| r.gap(px(if tight { 4. } else { 8. })))
+                        .when(horizontal_nav, |r| {
+                            r.gap(px(if narrow {
+                                4.
+                            } else if tight {
+                                6.
+                            } else {
+                                8.
+                            }))
+                        })
                         .items_center()
-                        .text_size(ui_size(if PREVIEW { 14. } else { 13. }))
+                        .text_size(ui_size(if narrow {
+                            12.
+                        } else if PREVIEW && !tight {
+                            14.
+                        } else {
+                            13.
+                        }))
                         .when(PREVIEW && selected, |r| r.font_weight(FontWeight::SEMIBOLD))
                         .text_color(label_color)
                         .child(
                             svg()
                                 .path(route.icon())
-                                .size(px(if PREVIEW && collapsed { 22. } else { 18. }))
+                                .size(px(if PREVIEW && collapsed {
+                                    22.
+                                } else if tight {
+                                    16.
+                                } else {
+                                    18.
+                                }))
                                 .text_color(icon_color),
                         )
                         .children((!collapsed).then_some(label)),
@@ -328,14 +350,13 @@ pub(super) fn render(
         .on_click(cx.listener(|desktop, _, window, cx| desktop.edit_appearance(window, cx)));
         // Search follows the sheet, inset 8 px from its leading edge. Native
         // window controls share the navigation area, never the search field.
-        let rtl = locale == marsa_ui::Locale::Arabic;
         let spacer = if horizontal_nav { 0. } else { width };
         let actions = row(locale)
             .w_full()
             .flex_shrink_0()
             .h(px(56.))
             .gap_2()
-            .padding_end(px(if rtl && !horizontal_nav { 86. } else { 16. }), cx)
+            .padding_end(px(16.), cx)
             .child(width_transition("page-start", div(), spacer))
             .child(search)
             .child(div().flex_1())
@@ -348,8 +369,8 @@ pub(super) fn render(
             let destinations = row(locale)
                 .w_full()
                 .h(px(50.))
-                .padding_start(px(if rtl { 8. } else { 86. }), cx)
-                .padding_end(px(if rtl { 86. } else { 8. }), cx)
+                .padding_start(px(86.), cx)
+                .padding_end(px(8.), cx)
                 .gap_2()
                 .child(width_transition(
                     "brand-width",

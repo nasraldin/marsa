@@ -1,5 +1,6 @@
 //! Present the selected external engine without invoking Marsa's VM controls.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::api::EngineState;
 use marsa_ui::{
     ColorToken,
@@ -88,7 +89,8 @@ impl Desktop {
                     .system
                     .update(cx, |system, cx| system.refresh_external_inventory(cx));
             }));
-        let manage = Button::new("manage-active-environment")
+        let manage = ActionIcon::Manage
+            .button("manage-active-environment")
             .primary()
             .label(gui::GUI_ENVIRONMENT_MANAGE.text(locale))
             .on_click(cx.listener(|desktop, _, _, cx| desktop.open_contexts(cx)));

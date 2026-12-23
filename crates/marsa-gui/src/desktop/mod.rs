@@ -589,7 +589,7 @@ impl Desktop {
 impl Render for Desktop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let controls_layout = (self.locale, window.viewport_size().width, self.collapsed);
-        if !PREVIEW && self.controls_layout != Some(controls_layout) {
+        if self.controls_layout != Some(controls_layout) {
             self.controls_layout = Some(controls_layout);
             marsa_ui::direction::position_window_controls(window, self.locale, self.collapsed);
         }
@@ -648,7 +648,7 @@ impl Render for Desktop {
             services: self.services.as_ref(),
         };
         let layout = workspace::layouts::layout(self.options.design);
-        let panel = self.appearance_panel(cx);
+        let panel = self.appearance_panel(window, cx);
         let docked = panel.is_some() && window.viewport_size().width >= px(1350.);
         if PREVIEW {
             workspace::set_docked(docked, cx);
@@ -931,7 +931,7 @@ impl Render for Desktop {
             })
             .when(PREVIEW, |page| {
                 page.bg(appearance::background(palette, self.options))
-                    .children(appearance::wave(palette, self.options))
+                    .children(appearance::wave(palette, self.options, 1.))
             })
             .text_color(color(palette, ColorToken::TextPrimary))
             .child(if self.onboarding.is_some() {

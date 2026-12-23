@@ -1,5 +1,6 @@
 //! Empty and disconnected states for the Containers workspace.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::api::EngineState;
 use marsa_ui::{
     ColorToken, Locale, TextKey,
@@ -218,7 +219,8 @@ pub(super) fn render(
         TableState::Empty => {
             const SAMPLE_COMMAND: &str = "docker run --rm hello-world";
             content = content.child(
-                Button::new("copy-container-example")
+                ActionIcon::Copy
+                    .button("copy-container-example")
                     .outline()
                     .label(isolate_technical_text(SAMPLE_COMMAND))
                     .accessibility_label(gui::GUI_DESKTOP_CONTAINERS_COPY_EXAMPLE.text(locale))
@@ -231,7 +233,8 @@ pub(super) fn render(
         }
         TableState::NoMatches => {
             content = content.child(
-                Button::new("reset-container-filters")
+                ActionIcon::ResetFilter
+                    .button("reset-container-filters")
                     .outline()
                     .label(gui::GUI_WORKLOAD_CLEAR_FILTERS.text(locale))
                     .on_click(cx.listener(|view, _, window, cx| {

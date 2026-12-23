@@ -1,5 +1,6 @@
 //! The same typed option editor powers reusable sets and individual container drafts.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::{cell::RefCell, rc::Rc};
 
 use marsa_client::docker::container_config::{
@@ -299,7 +300,8 @@ impl OptionsEditor {
                 let index = section as usize;
                 let entries = &contents.entries[index];
                 let add = draft.clone();
-                let add_button = Button::new(("add-config-row", index))
+                let add_button = ActionIcon::Add
+                    .button(("add-config-row", index))
                     .outline()
                     .label(section.add_label(locale))
                     .disabled(entries.len() >= section.limit())

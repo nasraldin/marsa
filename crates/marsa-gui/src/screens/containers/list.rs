@@ -442,15 +442,18 @@ pub(super) fn render(
         view.display.ui_font_size,
         marsa_ui::preferences::UiFontSize::Large | marsa_ui::preferences::UiFontSize::ExtraLarge
     );
-    let overview = PREVIEW
-        && policy.summary
-        && available >= if options.collapsed { 1320. } else { 1580. }
-        && !large
-        && window.viewport_size().height >= px(720.)
-        && status == states::TableState::Rows
-        && !options.show_id
-        && !docked;
-    let tabs = PREVIEW && policy.tabs && !overview && available >= 1160. && !large;
+    let (overview, tabs) = if PREVIEW {
+        policy.sections(
+            options,
+            available,
+            f32::from(window.viewport_size().height),
+            large,
+            docked,
+            status == states::TableState::Rows,
+        )
+    } else {
+        (false, false)
+    };
     let mut layout = Columns::for_width(available, density);
     if PREVIEW {
         // Donate unused state width to long image references. Badges and
@@ -589,6 +592,8 @@ pub(super) fn render(
                     } else {
                         224.
                     }))
+                    // Reserve the outset focus band inside the clipped list viewport.
+                    .when(PREVIEW, |el| el.px_1())
                     .child(
                         resource_input(input)
                             .when(PREVIEW, |i| workspace::controls::field(i, palette))
@@ -609,6 +614,9 @@ pub(super) fn render(
                 .child(
                     row(cx)
                         .gap_2()
+                        .when(PREVIEW, |r| {
+                            r.child(Icon::default().path("icons/list-filter.svg").size(px(16.)))
+                        })
                         .child(filter_label)
                         .child(Icon::new(IconName::ChevronDown).size(px(14.))),
                 )

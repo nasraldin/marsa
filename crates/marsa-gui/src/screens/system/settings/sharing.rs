@@ -1,5 +1,6 @@
 //! Explicit folder sharing and owner responses to pending bind requests.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::api::{
     AddShareRequest, BindApproval, BindApprovalDecision, RemoveShareRequest, ResolveBindRequest,
 };
@@ -57,7 +58,8 @@ impl SystemView {
                             .text(locale),
                     ))
                     .child(
-                        Button::new("add-folder")
+                        ActionIcon::Add
+                            .button("add-folder")
                             .primary()
                             .h(px(Space::S36.pixels()))
                             .rounded(px(Radius::R8.pixels()))

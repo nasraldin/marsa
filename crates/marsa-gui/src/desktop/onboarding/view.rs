@@ -1,5 +1,6 @@
 //! Language, appearance, sharing and Docker setup layouts from Figma Flows.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::path::Path;
 
 use marsa_ui::{
@@ -320,7 +321,8 @@ fn sharing(setup: &Setup, screen: &ScreenContext<'_>, cx: &Context<Desktop>) -> 
             .child(gui::GUI_SETUP_DROP_FOLDERS_HINT.text(locale)),
         )
         .child(
-            Button::new("setup-choose-folder")
+            ActionIcon::Browse
+                .button("setup-choose-folder")
                 .outline()
                 .mt_1()
                 .label(gui::GUI_SETUP_BROWSE_FOLDER.text(locale))
@@ -510,18 +512,24 @@ fn setup_footer(setup: &Setup, palette: Palette, cx: &Context<Desktop>) -> Div {
         .border_t_1()
         .border_color(color(palette, ColorToken::BorderSubtle))
         .child(div().children((setup.step != Step::Language).then(|| {
-            Button::new("setup-back")
+            ActionIcon::Back
+                .button("setup-back")
                 .outline()
                 .label(gui::GUI_SETUP_BACK.text(locale))
                 .disabled(setup.pending)
                 .on_click(cx.listener(|desktop, _, _, cx| desktop.setup_step(false, cx)))
         })))
         .child(
-            Button::new("setup-next")
-                .primary()
-                .label(primary.text(locale))
-                .disabled(setup.pending)
-                .on_click(cx.listener(|desktop, _, _, cx| desktop.setup_step(true, cx))),
+            (if setup.step == Step::Docker {
+                ActionIcon::Confirm
+            } else {
+                ActionIcon::Next
+            })
+            .button("setup-next")
+            .primary()
+            .label(primary.text(locale))
+            .disabled(setup.pending)
+            .on_click(cx.listener(|desktop, _, _, cx| desktop.setup_step(true, cx))),
         )
 }
 

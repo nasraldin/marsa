@@ -117,6 +117,7 @@ impl Palette {
     pub fn apply_workspace_controls(self, cx: &mut App) {
         let [face, ink] = self.workspace_action().map(Hsla::from);
         Theme::update(cx, |theme| {
+            theme.radius = px(super::workspace::CONTROL_RADIUS);
             let c = &mut theme.colors;
             c.button_primary = face;
             c.button_primary_foreground = ink;

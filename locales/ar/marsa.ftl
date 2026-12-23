@@ -1565,6 +1565,7 @@ gui-style-comfortable = مريحة
 gui-style-compact = متقاربة
 gui-style-sample = معاينة بحاويات تجريبية
 gui-style-skip = تخطّي
+gui-style-selected = محدّد
 gui-style-change = تغيير النمط
 gui-style-personalize = تخصيص المظهر
 gui-style-previous = النمط السابق

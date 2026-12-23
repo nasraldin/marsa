@@ -1,5 +1,6 @@
 //! An explicit path and destination for downloading from the pinned container.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::{path::Path, rc::Rc};
 
 use marsa_client::docker::{ContainerFileFormat, ContainerPath};
@@ -11,7 +12,7 @@ use marsa_ui::{
     },
     gpui_component::{
         Disableable as _, WindowExt as _,
-        button::{Button, ButtonVariants as _},
+        button::ButtonVariants as _,
         input::{InputEvent, InputState},
     },
     gui_keys as gui,
@@ -46,7 +47,8 @@ pub(super) fn render(
         )
         .child(
             row(locale).child(
-                Button::new("container-download")
+                ActionIcon::Download
+                    .button("container-download")
                     .primary()
                     .label(gui::GUI_CONTAINER_DOWNLOAD_PATH.text(locale))
                     .disabled(view.file_operation.is_some() || view.services.is_none())
@@ -181,13 +183,15 @@ impl ContainerView {
                 .footer(
                     dialog_actions(locale, palette)
                         .child(
-                            Button::new("cancel-file-download")
+                            ActionIcon::Close
+                                .button("cancel-file-download")
                                 .outline()
                                 .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(
-                            Button::new("confirm-file-download")
+                            ActionIcon::Download
+                                .button("confirm-file-download")
                                 .primary()
                                 .label(gui::GUI_CONTAINER_DOWNLOAD_CONTINUE.text(locale))
                                 .disabled(!can_submit)

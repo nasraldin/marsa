@@ -1565,6 +1565,7 @@ gui-style-comfortable = Comfortable
 gui-style-compact = Compact
 gui-style-sample = Preview with sample containers
 gui-style-skip = Skip
+gui-style-selected = Selected
 gui-style-change = Change style
 gui-style-personalize = Customize appearance
 gui-style-previous = Previous style

@@ -8,6 +8,7 @@ use marsa_ui::{
         ease_out_quint, px,
     },
     gpui_component::{
+        Icon,
         button::{Button, ButtonVariants},
         input::Input,
     },
@@ -16,7 +17,86 @@ use marsa_ui::{
 
 pub(crate) const ACTION: f32 = 40.;
 pub(crate) const FIELD: f32 = 36.;
-const CORNER: f32 = 14.;
+pub(crate) use marsa_ui::tokens::workspace::CONTROL_RADIUS as CORNER;
+
+/// A single visual vocabulary for labelled actions. The caller chooses the
+/// intent, independently of button IDs, translations, colour and emphasis.
+/// Segments, tabs and value choices stay text-only unless they show a state.
+#[derive(Clone, Copy)]
+pub(crate) enum ActionIcon {
+    Add,
+    Close,
+    Confirm,
+    Save,
+    Edit,
+    Restore,
+    ResetFilter,
+    Refresh,
+    Browse,
+    Manage,
+    Copy,
+    Inspect,
+    Clean,
+    Test,
+    Install,
+    Scan,
+    Download,
+    Remove,
+    Run,
+    Stop,
+    Upload,
+    Attach,
+    Detach,
+    Deploy,
+    Tag,
+    Back,
+    Next,
+}
+
+impl ActionIcon {
+    pub(crate) fn button(self, id: impl Into<ElementId>) -> Button {
+        let path = match self {
+            Self::Add => "icons/plus.svg",
+            Self::Close => "icons/x.svg",
+            Self::Confirm => "icons/check.svg",
+            Self::Save => "icons/save.svg",
+            Self::Edit => "icons/pencil.svg",
+            Self::Restore => "icons/rotate-ccw.svg",
+            Self::ResetFilter => "icons/funnel-x.svg",
+            Self::Refresh => "icons/refresh-cw.svg",
+            Self::Browse => "icons/folder-open.svg",
+            Self::Manage => "icons/settings-2.svg",
+            Self::Copy => "icons/copy.svg",
+            Self::Inspect => "icons/eye.svg",
+            Self::Clean => "icons/brush-cleaning.svg",
+            Self::Test => "icons/network.svg",
+            Self::Install => "icons/package-check.svg",
+            Self::Scan => "icons/scan-line.svg",
+            Self::Download => "icons/download.svg",
+            Self::Remove => "icons/trash.svg",
+            Self::Run => "icons/play.svg",
+            Self::Stop => "icons/square.svg",
+            Self::Upload => "icons/upload.svg",
+            Self::Attach => "icons/link.svg",
+            Self::Detach => "icons/unlink.svg",
+            Self::Deploy => "icons/file.svg",
+            Self::Tag => "icons/tag.svg",
+            Self::Back => marsa_ui::direction::BACK_ICON,
+            Self::Next => marsa_ui::direction::NEXT_ICON,
+        };
+        with_icon(Button::new(id), path)
+    }
+}
+
+/// Keep the visible action label and the accessible name in sync. Component
+/// icons inherit the button's foreground, including disabled and hover states.
+pub(crate) fn with_icon(button: Button, path: &'static str) -> Button {
+    if super::PREVIEW {
+        button.icon(Icon::default().path(path).size(px(16.)))
+    } else {
+        button
+    }
+}
 
 pub(crate) fn action(button: Button) -> Button {
     button

@@ -1,5 +1,6 @@
 //! Collect the exact Compose scope and keep secret values out of Settings state.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::{compose::valid_project_name, docker::DeploySecretStore};
 use marsa_ui::{
     ColorToken, Locale, Palette, TextKey,
@@ -46,7 +47,8 @@ impl SystemView {
                     .gap_2()
                     .flex_wrap()
                     .child(
-                        Button::new("save-compose-keychain")
+                        ActionIcon::Save
+                            .button("save-compose-keychain")
                             .outline()
                             .disabled(busy)
                             .label(gui::GUI_DEPLOY_SECRETS_SAVE.text(locale))
@@ -55,7 +57,8 @@ impl SystemView {
                             })),
                     )
                     .child(
-                        Button::new("remove-compose-keychain")
+                        ActionIcon::Remove
+                            .button("remove-compose-keychain")
                             .outline()
                             .disabled(busy)
                             .label(gui::GUI_DEPLOY_SECRETS_REMOVE.text(locale))
@@ -139,7 +142,8 @@ impl SystemView {
                 .footer(
                     dialog_actions(locale, palette)
                         .child(
-                            Button::new("cancel-deploy-secret")
+                            ActionIcon::Close
+                                .button("cancel-deploy-secret")
                                 .outline()
                                 .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                                 .on_click(|_, window, cx| window.close_dialog(cx)),

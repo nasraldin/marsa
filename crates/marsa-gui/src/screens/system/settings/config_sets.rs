@@ -1,5 +1,6 @@
 //! Manage the owner's reusable container configurations through revisioned settings.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::{cell::Cell, rc::Rc};
 
 use marsa_client::docker::container_config::{ContainerConfigSet, MAX_CONFIG_SETS};
@@ -10,10 +11,7 @@ use marsa_ui::{
         App, Context, Div, FontWeight, ParentElement as _, PromptButton, PromptLevel, Styled as _,
         Window, div, px,
     },
-    gpui_component::{
-        Disableable as _, WindowExt as _,
-        button::{Button, ButtonVariants as _},
-    },
+    gpui_component::{Disableable as _, WindowExt as _, button::ButtonVariants as _},
     gui_keys as gui,
     tokens::typography::{Role, ui_size},
 };
@@ -51,7 +49,8 @@ impl SystemView {
                         gui::GUI_CONFIG_SETS_HELP.text(locale),
                     ))
                     .child(
-                        Button::new("add-container-config-set")
+                        ActionIcon::Add
+                            .button("add-container-config-set")
                             .primary()
                             .label(gui::GUI_CONFIG_ADD_SET.text(locale))
                             .disabled(!available || sets.len() >= MAX_CONFIG_SETS)
@@ -102,7 +101,8 @@ impl SystemView {
                         row(locale)
                             .gap_2()
                             .child(
-                                Button::new(("edit-container-config-set", index))
+                                ActionIcon::Edit
+                                    .button(("edit-container-config-set", index))
                                     .outline()
                                     .label(gui::GUI_CONFIG_EDIT_SET.text(locale))
                                     .disabled(!available)
@@ -117,7 +117,8 @@ impl SystemView {
                                     })),
                             )
                             .child(
-                                Button::new(("remove-container-config-set", index))
+                                ActionIcon::Remove
+                                    .button(("remove-container-config-set", index))
                                     .outline()
                                     .label(gui::GUI_DESKTOP_REMOVE.text(locale))
                                     .disabled(!available)
@@ -235,13 +236,15 @@ impl SystemView {
                         .child(
                             dialog_actions(locale, palette)
                                 .child(
-                                    Button::new("cancel-config-set")
+                                    ActionIcon::Close
+                                        .button("cancel-config-set")
                                         .outline()
                                         .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                                         .on_click(|_, window, cx| window.close_dialog(cx)),
                                 )
                                 .child(
-                                    Button::new("save-config-set")
+                                    ActionIcon::Save
+                                        .button("save-config-set")
                                         .primary()
                                         .label(gui::GUI_CONFIG_SAVE_SET.text(locale))
                                         .on_click(move |_, window, cx| {

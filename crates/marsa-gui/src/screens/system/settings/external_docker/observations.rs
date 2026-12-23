@@ -1,5 +1,6 @@
 //! Read current events and inventory for the active environment.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::{
     api::{DiskCategory, EngineState, PrunePreviewRequest, PrunePreviewResponse},
     docker::{DockerActivity, EnvironmentReport, ExternalEndpoint},
@@ -235,7 +236,8 @@ impl SystemView {
                 ColorToken::TextMuted,
             ))
             .child(
-                Button::new("retry-environment-connection")
+                ActionIcon::Refresh
+                    .button("retry-environment-connection")
                     .label(gui::GUI_DESKTOP_REFRESH.text(screen.locale))
                     .disabled(self.external_inventory_pending())
                     .on_click(cx.listener(|this, _, _, cx| this.refresh_external_inventory(cx))),
@@ -487,7 +489,8 @@ fn report_body(screen: &ScreenContext<'_>, body: Div, snapshot: &EnvironmentRepo
                         ColorToken::TextPrimary,
                     ))
                     .child(
-                        Button::new("copy-environment-report")
+                        ActionIcon::Copy
+                            .button("copy-environment-report")
                             .outline()
                             .label(gui::GUI_ENVIRONMENT_REPORT_COPY.text(locale))
                             .on_click(move |_, _, cx| {

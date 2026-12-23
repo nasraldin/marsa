@@ -1,5 +1,6 @@
 //! Engine controls, resource preferences and startup diagnostics.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 use marsa_ui::tokens::typography::ui_size;
 
@@ -208,7 +209,8 @@ impl SystemView {
             }));
         let detail = engine.cloned();
         let resource_action = (!self.restart_required).then(|| {
-            Button::new("edit-machine-resources")
+            ActionIcon::Edit
+                .button("edit-machine-resources")
                 .outline()
                 .disabled(self.settings.is_none() || self.busy())
                 .label(gui::GUI_DESKTOP_EDIT_RESOURCES.text(locale))
@@ -236,7 +238,8 @@ impl SystemView {
             .flatten()
             .map(mono),
         );
-        let startup = Button::new("startup-details")
+        let startup = ActionIcon::Inspect
+            .button("startup-details")
             .outline()
             .label(gui::GUI_DESKTOP_VIEW_STARTUP_DETAILS.text(locale))
             .on_click(cx.listener(move |view, _, window, cx| {
@@ -311,7 +314,8 @@ impl SystemView {
                 connection,
             )
         };
-        let refresh = Button::new("refresh-machine-connection")
+        let refresh = ActionIcon::Refresh
+            .button("refresh-machine-connection")
             .outline()
             .label(gui::GUI_DESKTOP_REFRESH.text(locale))
             .on_click(cx.listener(|this, _, window, cx| this.refresh_lima_selection(window, cx)));
@@ -644,7 +648,8 @@ impl SystemView {
                     dialog_actions(locale, palette)
                         .child(cancel_button("cancel-machine-resources", locale))
                         .child(
-                            Button::new("confirm-machine-resources")
+                            ActionIcon::Confirm
+                                .button("confirm-machine-resources")
                                 .primary()
                                 .small()
                                 .label(gui::GUI_SYSTEM_MACHINE_SAVE_CHANGES.text(locale))
@@ -729,7 +734,8 @@ impl SystemView {
                 .footer(
                     dialog_actions(locale, palette)
                         .child(
-                            Button::new("close-startup-details")
+                            ActionIcon::Close
+                                .button("close-startup-details")
                                 .outline()
                                 .small()
                                 .label(gui::GUI_DESKTOP_CLOSE.text(locale))
@@ -950,7 +956,8 @@ fn resource(screen: &ScreenContext<'_>, icon: &'static str, key: TextKey, value:
 }
 
 fn cancel_button(id: &'static str, locale: Locale) -> Button {
-    Button::new(id)
+    ActionIcon::Close
+        .button(id)
         .outline()
         .small()
         .label(gui::GUI_DESKTOP_CANCEL.text(locale))

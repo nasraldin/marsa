@@ -1,5 +1,6 @@
 //! Manage desktop registry credentials and verify the registry over HTTPS.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::docker::{
     RegistryAddress, RegistryCredentials, RegistryEntry, RegistryError, RegistryStore,
 };
@@ -11,7 +12,7 @@ use marsa_ui::{
     },
     gpui_component::{
         Disableable, WindowExt,
-        button::{Button, ButtonVariants},
+        button::ButtonVariants,
         input::{Input, InputEvent, InputState},
     },
     gui_keys as gui,
@@ -95,7 +96,8 @@ impl SystemView {
                             .gap_2()
                             .flex_wrap()
                             .child(
-                                Button::new("add-registry")
+                                ActionIcon::Add
+                                    .button("add-registry")
                                     .primary()
                                     .label(gui::GUI_REGISTRIES_ADD.text(locale))
                                     .disabled(!available)
@@ -106,7 +108,8 @@ impl SystemView {
                                     })),
                             )
                             .child(
-                                Button::new("refresh-registries")
+                                ActionIcon::Refresh
+                                    .button("refresh-registries")
                                     .outline()
                                     .label(gui::GUI_REGISTRIES_REFRESH.text(locale))
                                     .disabled(busy || self.services.is_none())
@@ -234,13 +237,15 @@ impl SystemView {
                 .footer(
                     dialog_actions(locale, palette)
                         .child(
-                            Button::new("cancel-registry")
+                            ActionIcon::Close
+                                .button("cancel-registry")
                                 .outline()
                                 .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(
-                            Button::new("save-registry")
+                            ActionIcon::Save
+                                .button("save-registry")
                                 .primary()
                                 .label(gui::GUI_REGISTRIES_SAVE.text(locale))
                                 .disabled(!valid_address || !valid_credential)
@@ -453,55 +458,54 @@ fn registry_row(
                 .gap_2()
                 .flex_wrap()
                 .child(
-                    Button::new(SharedString::from(format!(
-                        "configure-registry:{}",
-                        address.as_str()
-                    )))
-                    .outline()
-                    .label(gui::GUI_REGISTRIES_CONFIGURE.text(locale))
-                    .disabled(!available)
-                    .on_click(cx.listener(move |view, _, window, cx| {
-                        view.registry_editor(
-                            Some(configure.clone()),
-                            current.clone(),
-                            locale,
-                            palette,
-                            window,
-                            cx,
-                        );
-                    })),
+                    ActionIcon::Manage
+                        .button(SharedString::from(format!(
+                            "configure-registry:{}",
+                            address.as_str()
+                        )))
+                        .outline()
+                        .label(gui::GUI_REGISTRIES_CONFIGURE.text(locale))
+                        .disabled(!available)
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.registry_editor(
+                                Some(configure.clone()),
+                                current.clone(),
+                                locale,
+                                palette,
+                                window,
+                                cx,
+                            );
+                        })),
                 )
                 .children(entry.cloned().map(|entry| {
                     let testing = entry.clone();
                     row(locale)
                         .gap_2()
                         .child(
-                            Button::new(SharedString::from(format!(
-                                "test-registry:{}",
-                                address.as_str()
-                            )))
-                            .outline()
-                            .label(gui::GUI_REGISTRIES_TEST.text(locale))
-                            .disabled(!available)
-                            .on_click(cx.listener(
-                                move |view, _, _, cx| {
+                            ActionIcon::Test
+                                .button(SharedString::from(format!(
+                                    "test-registry:{}",
+                                    address.as_str()
+                                )))
+                                .outline()
+                                .label(gui::GUI_REGISTRIES_TEST.text(locale))
+                                .disabled(!available)
+                                .on_click(cx.listener(move |view, _, _, cx| {
                                     view.registry_command(Command::Test(testing.clone()), cx);
-                                },
-                            )),
+                                })),
                         )
                         .child(
-                            Button::new(SharedString::from(format!(
-                                "remove-registry:{}",
-                                address.as_str()
-                            )))
-                            .outline()
-                            .label(gui::GUI_REGISTRIES_REMOVE.text(locale))
-                            .disabled(!available)
-                            .on_click(cx.listener(
-                                move |view, _, window, cx| {
+                            ActionIcon::Remove
+                                .button(SharedString::from(format!(
+                                    "remove-registry:{}",
+                                    address.as_str()
+                                )))
+                                .outline()
+                                .label(gui::GUI_REGISTRIES_REMOVE.text(locale))
+                                .disabled(!available)
+                                .on_click(cx.listener(move |view, _, window, cx| {
                                     view.confirm_remove_registry(entry.clone(), locale, window, cx);
-                                },
-                            )),
+                                })),
                         )
                 })),
         )

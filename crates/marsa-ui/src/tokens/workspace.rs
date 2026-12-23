@@ -3,6 +3,9 @@
 use super::scale::Space;
 use crate::preferences::PageCorners;
 
+/// Corner radius for buttons, fields and their attached menus.
+pub const CONTROL_RADIUS: f32 = 14.;
+
 /// Outer radius of the workspace page in logical pixels. Scale this same
 /// geometry down for the style picker, without changing control radii.
 pub const fn page_radius(corners: PageCorners) -> f32 {

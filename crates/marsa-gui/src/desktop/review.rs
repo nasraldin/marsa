@@ -638,13 +638,28 @@ pub(crate) async fn capture(
                     window.refresh();
                     window.draw(cx).clear(cx);
                     if PREVIEW && case.ends_with("-toolbar") {
+                        let shell = root.read(cx);
+                        if shell.controls_layout
+                            != Some((locale, window.viewport_size().width, shell.collapsed))
+                        {
+                            return Err(format!(
+                                "{case}-{name}: native controls did not follow the locale"
+                            ));
+                        }
                         pointer("brand", locale, window, cx);
                         pointer("toggle-hover", locale, window, cx);
+                    } else if PREVIEW && case == "tide-fit" {
+                        pointer("route-hover", locale, window, cx);
                     } else if PREVIEW && case.ends_with("-layout") {
                         pointer(&case, locale, window, cx);
                     } else if PREVIEW && case.ends_with("-engine") {
                         pointer("navigation-engine", locale, window, cx);
                     } else if PREVIEW && case.ends_with("-style-menu") {
+                        if marsa_ui::gpui_component::Theme::global(cx).radius != px(14.) {
+                            return Err(format!(
+                                "{case}-{name}: menu radius differs from controls"
+                            ));
+                        }
                         pointer("style-trigger", locale, window, cx);
                     } else if PREVIEW
                         && matches!(
@@ -758,6 +773,21 @@ pub(crate) async fn capture(
                     pixels
                         .save(folder.join(format!("{case}-{name}.png")))
                         .map_err(|e| e.to_string())?;
+                    if PREVIEW && matches!(case.as_str(), "tide-fit" | "tide") {
+                        for (target, route) in [
+                            ("first-route", Route::Overview),
+                            ("last-route", Route::Settings),
+                            ("inventory-route", Route::Containers),
+                        ] {
+                            pointer(target, locale, window, cx);
+                            assert_eq!(
+                                root.read(cx).route,
+                                route,
+                                "{case}-{name}: clipped {target}"
+                            );
+                            window.draw(cx).clear(cx);
+                        }
+                    }
                     if PREVIEW && case.ends_with("-style-menu") {
                         let previous = root.read(cx).options;
                         let mut expected = previous;
@@ -1078,15 +1108,15 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
     let options = workspace::columns(cx).0;
     let style = workspace::layouts::layout(options.design);
     let y = if style.horizontal { 86. } else { 36. };
-    let end = if locale == Locale::Arabic && !style.horizontal {
-        1346.
-    } else {
-        1416.
-    };
+    let end = f32::from(window.viewport_size().width) - 24.;
     let position = match case {
+        "route-hover" => logical(274., 33.),
+        "first-route" => logical(249., 33.),
+        "inventory-route" => logical(365., 33.),
+        "last-route" => logical(f32::from(window.viewport_size().width) - 126., 33.),
         // In either direction, the same point must collapse and expand navigation.
         "navigation-engine" | "toggle-hover" | "toggle-labels" if style.horizontal => {
-            let inset = if locale == Locale::Arabic { 114. } else { 36. };
+            let inset = 36.;
             let offset = if case == "navigation-engine" { 48. } else { 0. };
             logical(
                 f32::from(window.viewport_size().width) - inset - offset,
@@ -1158,7 +1188,7 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
         cx,
     );
     window.draw(cx).clear(cx);
-    if !matches!(case, "hover" | "toggle-hover") {
+    if !matches!(case, "hover" | "toggle-hover" | "route-hover") {
         window.dispatch_event(
             PlatformInput::MouseDown(MouseDownEvent {
                 position,

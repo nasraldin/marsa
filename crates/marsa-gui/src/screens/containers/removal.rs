@@ -1,5 +1,6 @@
 //! Explicit confirmation for stopped and running container removal.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 
 use marsa_ui::{gui_keys as gui, tokens::typography::ui_size};
@@ -11,9 +12,7 @@ use marsa_ui::{
     direction::{LogicalStyle as _, isolate_technical_text, row},
     gpui::{Context, InteractiveElement as _, ParentElement as _, Styled as _, Window, div, px},
     gpui_component::{
-        Disableable as _, WindowExt as _,
-        button::{Button, ButtonVariants as _},
-        checkbox::Checkbox,
+        Disableable as _, WindowExt as _, button::ButtonVariants as _, checkbox::Checkbox,
     },
 };
 
@@ -261,13 +260,15 @@ pub(super) fn open(
             .footer(
                 dialog_actions(locale, palette)
                     .child(
-                        Button::new("cancel-container-removal")
+                        ActionIcon::Close
+                            .button("cancel-container-removal")
                             .outline()
                             .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .child(
-                        Button::new("confirm-container-removal")
+                        ActionIcon::Remove
+                            .button("confirm-container-removal")
                             .danger()
                             .label(action.clone())
                             .disabled(force_required && !force.get())

@@ -1,5 +1,6 @@
 //! A single inventory of Marsa, saved connections, and detected Docker engines.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 
 use std::{iter, sync::Arc};
@@ -193,7 +194,8 @@ impl SystemView {
                     })),
             )
             .child(
-                Button::new("test-all-environments")
+                ActionIcon::Test
+                    .button("test-all-environments")
                     .outline()
                     .label(gui::GUI_ENVIRONMENT_TEST_ALL.text(locale))
                     .disabled(disabled || discovering || self.services.is_none())
@@ -202,7 +204,8 @@ impl SystemView {
                     })),
             )
             .child(
-                Button::new("refresh-environments")
+                ActionIcon::Refresh
+                    .button("refresh-environments")
                     .outline()
                     .label(gui::GUI_DESKTOP_REFRESH.text(locale))
                     .disabled(disabled || discovering || self.services.is_none())

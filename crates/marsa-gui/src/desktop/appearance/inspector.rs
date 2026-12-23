@@ -10,6 +10,7 @@ use marsa_ui::{
         switch::Switch,
     },
 };
+use selector::selection_mark;
 
 const PANEL_WIDTH: f32 = 360.;
 const PANEL_INSET: f32 = 16.;
@@ -52,6 +53,7 @@ impl Desktop {
         edit: &Editor,
         o: Options,
         disabled: bool,
+        viewport: preview::Viewport,
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let (l, p) = (self.locale, self.palette);
@@ -61,7 +63,7 @@ impl Desktop {
             .w_full()
             .h(px(78.))
             .px_3()
-            .rounded(px(16.))
+            .rounded(px(controls::CORNER))
             .bg(color(p, ColorToken::WorkspaceRail))
             .track_focus(&edit.style_entry)
             .tooltip(gui::GUI_STYLE_CHANGE.text(l))
@@ -75,7 +77,7 @@ impl Desktop {
                 row(l)
                     .w_full()
                     .gap_3()
-                    .child(selector::thumbnail(o, l, p))
+                    .child(viewport.thumbnail(o, l, p))
                     .child(
                         align(group().flex_1().min_w_0().gap_0(), l)
                             .child(label(l, selected.name.text(l)).text_size(ui_size(17.)))
@@ -102,7 +104,6 @@ impl Desktop {
                 };
                 let menu = menu
                     .accessibility_label(gui::GUI_STYLE_TITLE.text(l))
-                    .check_side(direction::MENU_CHECK_END)
                     .min_w(px(PANEL_WIDTH - 2. * PANEL_INSET - 2.));
                 workspace::layouts::ALL
                     .iter()
@@ -119,13 +120,17 @@ impl Desktop {
                                     .flex_1()
                                     .gap_3()
                                     .py(padding)
-                                    .child(selector::thumbnail(preview, l, p))
-                                    .child(label(l, name).when(current, |el| {
+                                    .child(viewport.thumbnail(preview, l, p))
+                                    .child(label(l, name).flex_1().when(current, |el| {
                                         el.text_color(color(p, ColorToken::AccentDefault))
                                     }))
+                                    .children(current.then(|| selection_mark(p)))
                             })
-                            .accessibility_label(name)
-                            .checked(current)
+                            .accessibility_label(if current {
+                                format!("{name}. {}", gui::GUI_STYLE_SELECTED.text(l))
+                            } else {
+                                name.to_owned()
+                            })
                             .on_click(move |_, window, cx| {
                                 let _ = desktop.update(cx, |this, cx| {
                                     this.choose_style(index, window, cx);
@@ -403,7 +408,11 @@ impl Desktop {
             )
     }
 
-    pub(in crate::desktop) fn appearance_panel(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(in crate::desktop) fn appearance_panel(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
         let edit = self.editor.as_ref()?;
         if edit.selector.is_some() {
             return None;
@@ -494,7 +503,7 @@ impl Desktop {
             .border_color(rule)
             .flex_shrink_0()
             .child(
-                controls::secondary(Button::new("appearance-cancel"))
+                controls::secondary(controls::ActionIcon::Close.button("appearance-cancel"))
                     .label(gui::GUI_DESKTOP_CANCEL.text(l))
                     .flex_1()
                     .disabled(edit.saving)
@@ -503,7 +512,7 @@ impl Desktop {
                     ),
             )
             .child(
-                controls::primary(Button::new("appearance-apply"))
+                controls::primary(controls::ActionIcon::Confirm.button("appearance-apply"))
                     .label(gui::GUI_WORKSPACE_APPLY.text(l))
                     .flex_1()
                     .disabled(edit.saving || invalid)
@@ -536,7 +545,13 @@ impl Desktop {
                     }
                 }))
                 .child(header)
-                .child(self.style_dropdown(edit, o, edit.saving || invalid, cx))
+                .child(self.style_dropdown(
+                    edit,
+                    o,
+                    edit.saving || invalid,
+                    preview::Viewport::new(window, self.display),
+                    cx,
+                ))
                 .child(tabs)
                 .child(
                     div()

@@ -10,7 +10,6 @@ pub(crate) struct Layout {
     pub id: Id,
     pub name: TextKey,
     pub description: TextKey,
-    pub collapsed: bool,
     pub horizontal: bool,
     pub summary: bool,
     pub tabs: bool,
@@ -39,13 +38,38 @@ pub(crate) struct PagePolicy {
     pub status_chip: bool,
 }
 
+impl PagePolicy {
+    /// Resolve mutually exclusive summary and tab strips for both the inventory
+    /// and its example in the style picker. A docked editor consumes page width.
+    pub(crate) fn sections(
+        self,
+        options: WorkspacePreferences,
+        available: f32,
+        height: f32,
+        large: bool,
+        docked: bool,
+        loaded: bool,
+    ) -> (bool, bool) {
+        let summary = self.summary
+            && available >= if options.collapsed { 1320. } else { 1580. }
+            && !large
+            && height >= 720.
+            && loaded
+            && !options.show_id
+            && !docked;
+        (
+            summary,
+            self.tabs && !summary && available >= 1160. && !large,
+        )
+    }
+}
+
 impl Layout {
     const fn new(id: Id, name: TextKey, description: TextKey) -> Self {
         Self {
             id,
             name,
             description,
-            collapsed: id.recommends_icons(),
             horizontal: false,
             summary: false,
             tabs: false,
@@ -199,6 +223,22 @@ mod tests {
     };
 
     #[test]
+    fn samples_follow_the_same_summary_and_tab_breakpoints_as_the_inventory() {
+        let mut o = WorkspacePreferences::default();
+        o.select(Id::Harbor);
+        o.set_summary(true);
+        let policy = HARBOR.resolve(&o);
+        let at =
+            |width, height, large, docked| policy.sections(o, width, height, large, docked, true);
+        assert_eq!(at(1440., 900., false, false), (false, true));
+        assert_eq!(at(1600., 900., false, false), (true, false));
+        assert_eq!(at(1600., 700., false, false), (false, true));
+        assert_eq!(at(1600., 900., false, true), (false, true));
+        assert_eq!(at(1600., 900., true, false), (false, false));
+        assert_eq!(at(960., 600., false, false), (false, false));
+    }
+
+    #[test]
     fn independently_register_change_remove_and_replace_a_layout() {
         let mut options = WorkspacePreferences::decode(br#"{"design":"sample","language":"ar","theme":"dark","accent":"ocean","compact":true}"#).unwrap();
         let sample = Layout {
@@ -256,7 +296,7 @@ mod tests {
             assert_eq!(layout(item.id).id, item.id);
             let mut prefs = WorkspacePreferences::default();
             prefs.select(item.id);
-            assert_eq!(item.collapsed, prefs.collapsed);
+            assert_eq!(item.id.recommends_icons(), prefs.collapsed);
             prefs.set_summary(true);
             assert_eq!(item.resolve(&prefs).summary, item.summary);
             assert!(prefs.summary());

@@ -1,5 +1,6 @@
 //! Image details dialog — layers stack (screenshot design) plus image action icons.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::{collections::BTreeSet, sync::Arc};
 
 use marsa_client::docker::{ImageDetails, ImageHistoryLayer, ImageId};
@@ -160,7 +161,8 @@ impl ResourcesView {
                 .on_ok(|_, _, _| false)
                 .footer(
                     dialog_actions(locale, palette).child(
-                        Button::new("close-image-detail")
+                        ActionIcon::Close
+                            .button("close-image-detail")
                             .outline()
                             .label(message(locale, gui::GUI_DESKTOP_CLOSE))
                             .on_click({

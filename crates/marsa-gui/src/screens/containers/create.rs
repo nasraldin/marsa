@@ -1,5 +1,6 @@
 //! Launch a container from an existing image on the pinned environment.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -452,13 +453,15 @@ pub(super) fn open(view: &ContainerView, window: &mut Window, cx: &mut Context<C
             .footer(
                 dialog_actions(locale, palette)
                     .child(
-                        Button::new("cancel-create-container")
+                        ActionIcon::Close
+                            .button("cancel-create-container")
                             .outline()
                             .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .child(
-                        Button::new("run-new-container")
+                        ActionIcon::Run
+                            .button("run-new-container")
                             .primary()
                             .label(gui::GUI_DESKTOP_RUN_IMAGE.text(locale))
                             .disabled(!can_submit)

@@ -14,6 +14,7 @@ mod run;
 mod volume_files;
 
 use crate::screens::common::message;
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::gui_keys as gui;
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -644,7 +645,8 @@ pub(crate) fn render(
                     .child(instruction.text(screen.locale)),
             );
         let empty = empty.children(filtered.then(|| {
-            Button::new("clear-resource-filter")
+            ActionIcon::ResetFilter
+                .button("clear-resource-filter")
                 .outline()
                 .label(gui::GUI_WORKLOAD_CLEAR_FILTERS.text(screen.locale))
                 .on_click(move |_, window, cx| {
@@ -756,7 +758,9 @@ fn details(
             let service = screen.services.cloned();
             let source = row.source().cloned();
             let guarded = action.destructive();
-            let button = Button::new(("resource-detail-action", index))
+            let button = action
+                .icon()
+                .button(("resource-detail-action", index))
                 .h(px(Space::S36.pixels()))
                 .label(action.title(locale));
             let button = match action {
@@ -794,23 +798,26 @@ fn details(
         let controls = [
             (
                 marsa_client::docker::ContainerAction::Start,
+                ActionIcon::Run,
                 "Start project",
                 "ابدأ المشروع",
             ),
             (
                 marsa_client::docker::ContainerAction::Stop,
+                ActionIcon::Stop,
                 "Stop project",
                 "أوقف المشروع",
             ),
             (
                 marsa_client::docker::ContainerAction::Restart,
+                ActionIcon::Refresh,
                 "Restart project",
                 "أعد تشغيل المشروع",
             ),
         ]
         .into_iter()
         .enumerate()
-        .map(|(index, (action, en, ar))| {
+        .map(|(index, (action, icon, en, ar))| {
             let service = screen.services.cloned();
             let endpoint = source.endpoint.clone();
             let members = row
@@ -819,7 +826,7 @@ fn details(
                 .map(|(id, _)| id.clone())
                 .collect::<Vec<_>>();
             let view = view.clone();
-            Button::new(("external-compose-action", index))
+            icon.button(("external-compose-action", index))
                 .h(px(Space::S36.pixels()))
                 .outline()
                 .label(crate::screens::common::label(screen, en, ar))

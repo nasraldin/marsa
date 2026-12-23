@@ -76,9 +76,6 @@ pub const POPOVER_TOP_START: Anchor = Anchor::TopLeft;
 /// Bottom-start anchor for a component popover. GPUI Kit resolves it for the current direction.
 pub const POPOVER_BOTTOM_START: Anchor = Anchor::BottomLeft;
 
-/// The menu lays out the check after the item in both reading directions.
-pub const MENU_CHECK_END: gpui_component::Side = gpui_component::Side::Right;
-
 /// Align element text to the inline start for the specified language.
 pub fn align_to_start(element: Div, locale: Locale) -> Div {
     match locale {
@@ -117,6 +114,11 @@ pub fn position_window_controls(window: &Window, locale: Locale, compact: bool) 
     };
     window.set_traffic_light_position(point(inset, px(TRAFFIC_LIGHT_Y)));
 }
+
+/// Logical navigation icons. The component resolver mirrors them exactly once.
+pub const BACK_ICON: &str = "icons/arrow-left.svg";
+/// Forward action in a localized sequence.
+pub const NEXT_ICON: &str = "icons/arrow-right.svg";
 
 /// Return the sidebar toggle glyph for the component resolver to mirror.
 pub fn sidebar_toggle(compact: bool) -> gpui_component::IconName {

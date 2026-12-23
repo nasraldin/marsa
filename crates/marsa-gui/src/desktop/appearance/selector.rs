@@ -2,13 +2,9 @@
 //! and one six-row example are stateless GPUI elements. No live inventories,
 //! navigation subscriptions or per-layout entities are constructed here.
 use super::*;
-use crate::screens::{
-    common::technical,
-    containers::{lifecycle_ring, project_meter},
-};
 use marsa_ui::{
     FocusTrapElement as _,
-    gpui::{Hsla, KeyDownEvent, img, svg},
+    gpui::{KeyDownEvent, img, svg},
 };
 use workspace::layouts::ALL;
 
@@ -148,6 +144,7 @@ impl Desktop {
         let edit = self.editor.as_ref()?;
         let selector = edit.selector.as_ref()?;
         let (p, l, o) = (self.palette, self.locale, self.current_options(cx));
+        let viewport = preview::Viewport::new(window, self.display);
         let short = window.viewport_size().height < px(750.);
         let narrow = window.viewport_size().width < px(1120.);
         let onboard = selector.onboarding;
@@ -232,19 +229,16 @@ impl Desktop {
                 .child(
                     row(l)
                         .gap_3()
-                        .when(!short && !scaled, |el| el.child(thumbnail(o, l, p)))
+                        .when(!short && !scaled, |el| {
+                            el.child(viewport.thumbnail(o, l, p))
+                        })
                         .child(
                             div()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_size(ui_size(18.))
                                 .child(style.name.text(l)),
                         )
-                        .child(
-                            svg()
-                                .path("icons/circle-check.svg")
-                                .size(px(18.))
-                                .text_color(color(p, ColorToken::AccentDefault)),
-                        ),
+                        .child(selection_mark(p)),
                 )
                 .child(section(gui::GUI_WORKSPACE_THEME, self.theme_choices(o, cx)))
                 .child(section(
@@ -266,7 +260,7 @@ impl Desktop {
                     .role(gpui::accesskit::Role::RadioGroup)
                     .aria_orientation(gpui::accesskit::Orientation::Vertical)
                     .aria_label(gui::GUI_STYLE_TITLE.text(l))
-                    .child(self.style_rows(o, short, &selector.selected, cx)),
+                    .child(self.style_rows(o, viewport, short, &selector.selected, cx)),
             )
         };
         let toolbar = row(l)
@@ -280,21 +274,26 @@ impl Desktop {
                     .disabled(edit.saving || o.design == previous.design)
             })
             .child(
-                controls::tool(Button::new("style-tune"))
-                    .secondary()
-                    .px_3()
-                    .label(
-                        if personalize {
-                            gui::GUI_SETUP_BACK
-                        } else {
-                            gui::GUI_STYLE_PERSONALIZE
-                        }
-                        .text(l),
-                    )
-                    .disabled(edit.saving)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.style_personalize(window, cx);
-                    })),
+                controls::with_icon(
+                    controls::tool(Button::new("style-tune")).secondary().px_2(),
+                    if personalize {
+                        direction::BACK_ICON
+                    } else {
+                        "icons/palette.svg"
+                    },
+                )
+                .label(
+                    if personalize {
+                        gui::GUI_SETUP_BACK
+                    } else {
+                        gui::GUI_STYLE_PERSONALIZE
+                    }
+                    .text(l),
+                )
+                .disabled(edit.saving)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.style_personalize(window, cx);
+                })),
             );
 
         let middle = row(l)
@@ -322,7 +321,8 @@ impl Desktop {
                     .flex_col()
                     .gap_3()
                     .child(controls::reveal(
-                        sample(o, l, p, narrow, short, cx)
+                        viewport
+                            .sample(o, l, p, cx)
                             .id("style-example")
                             .role(gpui::accesskit::Role::Image)
                             .aria_label(gui::GUI_STYLE_SAMPLE.text(l))
@@ -345,6 +345,7 @@ impl Desktop {
             .flex_wrap()
             .child(
                 controls::secondary(Button::new("style-cancel"))
+                    .when(!onboard, |b| controls::with_icon(b, "icons/x.svg"))
                     .min_w(px(112.))
                     .label(
                         if onboard {
@@ -366,7 +367,7 @@ impl Desktop {
                 row(l)
                     .gap_3()
                     .children((!onboard).then(|| {
-                        controls::secondary(Button::new("style-appearance"))
+                        controls::secondary(controls::ActionIcon::Back.button("style-appearance"))
                             .disabled(edit.saving)
                             .label(gui::GUI_STYLE_RETURN.text(l))
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -378,20 +379,29 @@ impl Desktop {
                             }))
                     }))
                     .child(
-                        controls::primary(Button::new("style-apply"))
-                            .min_w(px(112.))
-                            .label(
-                                if onboard {
-                                    gui::GUI_DESKTOP_CONTINUE
-                                } else {
-                                    gui::GUI_WORKSPACE_APPLY
-                                }
-                                .text(l),
-                            )
-                            .disabled(edit.saving || edit.invalid(cx))
-                            .on_click(cx.listener(|this, _, window, cx| {
+                        controls::primary(
+                            (if onboard {
+                                controls::ActionIcon::Next
+                            } else {
+                                controls::ActionIcon::Confirm
+                            })
+                            .button("style-apply"),
+                        )
+                        .min_w(px(112.))
+                        .label(
+                            if onboard {
+                                gui::GUI_DESKTOP_CONTINUE
+                            } else {
+                                gui::GUI_WORKSPACE_APPLY
+                            }
+                            .text(l),
+                        )
+                        .disabled(edit.saving || edit.invalid(cx))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| {
                                 this.dismiss_editor(true, window, cx)
-                            })),
+                            }),
+                        ),
                     ),
             );
         let gap = if short { 10. } else { 26. };
@@ -447,7 +457,14 @@ impl Desktop {
         )
     }
 
-    fn style_rows(&self, o: Options, short: bool, focus: &FocusHandle, cx: &Context<Self>) -> Div {
+    fn style_rows(
+        &self,
+        o: Options,
+        viewport: preview::Viewport,
+        short: bool,
+        focus: &FocusHandle,
+        cx: &Context<Self>,
+    ) -> Div {
         let (p, l) = (self.palette, self.locale);
         let scale = rem_size(self.display.ui_font_size) / 16.;
         let height = (if short { 76. } else { 94. }) + 36. * (scale - 1.).max(0.);
@@ -483,46 +500,45 @@ impl Desktop {
                     })
                     .when(selected, |b| b.bg(color(p, ColorToken::AccentSubtle)))
                     .child(
-                        row(l).w_full().gap_3().child(thumbnail(next, l, p)).child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .gap_1()
-                                .child(
-                                    row(l)
-                                        .gap_2()
-                                        .text_size(ui_size(16.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(color(
-                                            p,
-                                            if selected {
-                                                ColorToken::AccentDefault
-                                            } else {
-                                                ColorToken::TextPrimary
-                                            },
-                                        ))
-                                        .child(name)
-                                        .children(selected.then(|| {
-                                            svg()
-                                                .path("icons/circle-check.svg")
-                                                .size(px(18.))
-                                                .text_color(color(p, ColorToken::AccentDefault))
-                                        })),
-                                )
-                                .child(
-                                    align(
-                                        div()
-                                            .text_size(ui_size(13.))
-                                            .line_height(ui_size(19.))
-                                            .whitespace_normal()
-                                            .text_color(color(p, ColorToken::TextMuted)),
-                                        l,
+                        row(l)
+                            .w_full()
+                            .gap_3()
+                            .child(viewport.thumbnail(next, l, p))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(
+                                        row(l)
+                                            .gap_2()
+                                            .text_size(ui_size(16.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(color(
+                                                p,
+                                                if selected {
+                                                    ColorToken::AccentDefault
+                                                } else {
+                                                    ColorToken::TextPrimary
+                                                },
+                                            ))
+                                            .child(name)
+                                            .children(selected.then(|| selection_mark(p))),
                                     )
-                                    .child(description),
-                                ),
-                        ),
+                                    .child(
+                                        align(
+                                            div()
+                                                .text_size(ui_size(13.))
+                                                .line_height(ui_size(19.))
+                                                .whitespace_normal()
+                                                .text_color(color(p, ColorToken::TextMuted)),
+                                            l,
+                                        )
+                                        .child(description),
+                                    ),
+                            ),
                     )
                     .on_click(
                         cx.listener(move |this, _, window, cx| {
@@ -533,309 +549,22 @@ impl Desktop {
     }
 }
 
-// Keep these diagrams small enough to compare at laptop widths. The real
-// labels, technical names and statuses live in the adjacent selected example.
-pub(super) fn thumbnail(o: Options, l: Locale, p: Palette) -> Div {
-    let style = layout(o.design);
-    let ink = color(p, ColorToken::TextMuted);
-    let accent = color(p, ColorToken::AccentDefault);
-    let bar = |width, active| {
-        div().rounded_full().w(px(width)).h(px(3.)).bg(if active {
-            accent
-        } else {
-            ink.opacity(0.48)
-        })
-    };
-    let navigation = div()
-        .flex()
-        .gap_1()
-        .when(style.horizontal, |_| row(l).gap_1())
-        .when(!style.horizontal, |el| el.flex_col())
-        .children((0..5).map(|i| bar(if style.collapsed { 4. } else { 11. }, i == 1)));
-    let body = div()
-        .flex()
-        .flex_col()
-        .justify_between()
-        .p_1()
-        .bg(color(p, ColorToken::Workspace))
-        .h_full()
-        .flex_1()
-        .min_w_0()
-        .rounded(px(page_radius(o.corners) * 0.2))
-        .child(
-            row(l)
-                .justify_between()
-                .child(bar(25., false))
-                .child(bar(9., true)),
-        )
-        .when(style.tabs, |el| {
-            el.child(
-                row(l)
-                    .gap_1()
-                    .child(bar(10., true))
-                    .child(bar(9., false))
-                    .child(bar(8., false)),
-            )
-        })
-        .children([20., 15., 24.].map(|w| {
-            row(l)
-                .justify_between()
-                .child(bar(w, false))
-                .child(bar(4., false))
-        }));
-    let frame = if style.horizontal {
-        div().flex().flex_col()
-    } else {
-        row(l)
-    };
-    frame
-        .w(px(88.))
-        .h(px(58.))
+/// A fixed success colour separates the current style from hover and theme accents.
+pub(super) fn selection_mark(p: Palette) -> Div {
+    div()
+        .size(px(20.))
         .flex_shrink_0()
-        .p_1()
-        .gap_1()
-        .rounded(px(8.))
-        .bg(background(p, o))
-        .border_1()
-        .border_color(color(p, ColorToken::BorderSubtle))
-        .child(navigation)
-        .child(body)
-        .when(style.summary && o.summary(), |el| {
-            el.child(
-                div()
-                    .w(px(11.))
-                    .h(px(14.))
-                    .rounded(px(3.))
-                    .bg(color(p, ColorToken::BrandInk)),
-            )
-        })
-}
-
-/// A bounded illustration of the selected layout, deliberately no actions.
-fn sample(o: Options, l: Locale, p: Palette, narrow: bool, short: bool, cx: &App) -> Div {
-    let style = layout(o.design);
-    let muted = color(p, ColorToken::TextMuted);
-    let ink = color(p, ColorToken::TextPrimary);
-    let accent = color(p, ColorToken::AccentDefault);
-    let surface = color(p, ColorToken::Workspace);
-    let horizontal = style.horizontal;
-    let labels = !o.collapsed && (!narrow || (!horizontal && !o.summary()));
-    let nav = if horizontal {
-        row(l).w_full().gap_3()
-    } else {
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .w(px(if labels { 128. } else { 32. }))
-    };
-    let nav = nav
-        .flex_shrink_0()
-        .child(if labels {
-            img(marsa_ui::workspace_logo(l, p.is_dark()))
-                .w(px(128.))
-                .h(px(128. * 210. / 848.))
-                .flex_shrink_0()
-        } else {
-            img(marsa_ui::MARSA_MARK).size(px(26.))
-        })
-        .children(
-            Route::WORKSPACE
-                .iter()
-                .take(if horizontal && labels { 4 } else { 6 })
-                .map(|route| {
-                    let active = *route == Route::Containers;
-                    let fg = if active { accent } else { muted };
-                    row(l)
-                        .gap_2()
-                        .text_color(fg)
-                        .text_size(px(12.))
-                        .p_1()
-                        .when(active, |el| {
-                            el.bg(color(p, ColorToken::AccentSubtle))
-                                .rounded(px(7.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                        })
-                        .child(svg().path(route.icon()).size(px(16.)).text_color(fg))
-                        .when(labels, |el| el.child(route.name(l)))
-                }),
-        );
-    let [face, action_ink] = p.workspace_action();
-    let content = div()
+        .rounded_full()
         .flex()
-        .flex_col()
-        .flex_1()
-        .min_w_0()
-        .p_3()
-        .bg(surface)
-        .rounded(px(page_radius(o.corners) * 0.6))
+        .items_center()
+        .justify_center()
+        .bg(color(p, ColorToken::StatusRunning))
         .child(
-            row(l)
-                .justify_between()
-                .gap_2()
-                .pb_2()
-                .child(
-                    div()
-                        .text_size(px(20.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(Route::Containers.name(l)),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .px_3()
-                        .py_1()
-                        .bg(Hsla::from(face))
-                        .text_color(action_ink)
-                        .rounded(px(9.))
-                        .child(gui::GUI_DESKTOP_NEW_CONTAINER.text(l)),
-                ),
+            svg()
+                .path("icons/check.svg")
+                .size(px(14.))
+                .text_color(color(p, ColorToken::Workspace)),
         )
-        .when(style.tabs, |el| {
-            el.child(
-                row(l)
-                    .gap_4()
-                    .text_size(px(12.))
-                    .text_color(muted)
-                    .mb_1()
-                    .child(
-                        div()
-                            .pb_1()
-                            .border_b_2()
-                            .border_color(accent)
-                            .text_color(accent)
-                            .child(gui::GUI_DESKTOP_ALL.text(l)),
-                    )
-                    .child(gui::GUI_DESKTOP_RUNNING.text(l))
-                    .child(gui::GUI_DESKTOP_PAUSED.text(l)),
-            )
-        })
-        .children(
-            [
-                ("atlas", ["atlas-api-1", "atlas-cache-1", "atlas-worker-1"]),
-                (
-                    "observatory",
-                    [
-                        "observatory-collector-1",
-                        "observatory-grafana-1",
-                        "observatory-prometheus-1",
-                    ],
-                ),
-            ]
-            .into_iter()
-            .map(|(project, services)| {
-                let [tile, _, tint] = p.project_mark(Some(project));
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        row(l)
-                            .gap_2()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .py_1()
-                            .px_1()
-                            .rounded(px(6.))
-                            .when(style.page.tint_projects, |el| el.bg(Hsla::from(tint)))
-                            .child(div().size(px(14.)).rounded(px(4.)).bg(Hsla::from(tile)))
-                            .child(technical(project))
-                            .when(style.page.project_meter && !o.compact, |el| {
-                                el.child(project_meter(services.len(), 2, p, cx))
-                            }),
-                    )
-                    .children(services.iter().map(|name| {
-                        let (state, status, fill) = match *name {
-                            "atlas-worker-1" => (
-                                gui::GUI_DESKTOP_PAUSED,
-                                ColorToken::StatusPaused,
-                                ColorToken::StatusPausedBg,
-                            ),
-                            "observatory-collector-1" => (
-                                gui::GUI_OVERVIEW_RESTARTING,
-                                ColorToken::StatusStarting,
-                                ColorToken::StatusStartingBg,
-                            ),
-                            _ => (
-                                gui::GUI_DESKTOP_RUNNING,
-                                ColorToken::StatusRunning,
-                                ColorToken::StatusRunningBg,
-                            ),
-                        };
-                        row(l)
-                            .gap_2()
-                            .justify_between()
-                            .px_1()
-                            .h(px(if o.compact {
-                                24.
-                            } else if short {
-                                26.
-                            } else {
-                                34.
-                            }))
-                            .border_b_1()
-                            .border_color(color(p, ColorToken::WorkspaceRule))
-                            .child(
-                                align(div().flex_1().min_w_0().truncate().text_size(px(12.)), l)
-                                    .child(technical(name)),
-                            )
-                            .child(
-                                row(l)
-                                    .gap_1()
-                                    .text_size(px(12.))
-                                    .text_color(color(p, status))
-                                    .when(style.page.status_chip, |el| {
-                                        el.rounded(px(7.)).px_2().bg(color(p, fill))
-                                    })
-                                    .child(div().size(px(5.)).rounded_full().bg(color(p, status)))
-                                    .child(state.text(l)),
-                            )
-                    }))
-            }),
-        );
-    let body = row(l)
-        .items_start()
-        .flex_1()
-        .min_h_0()
-        .gap_2()
-        .h_full()
-        .child(content.h_full())
-        .when(style.summary && o.summary(), |el| {
-            el.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .w(px(122.))
-                    .h(px(122.))
-                    .rounded(px(14.))
-                    .bg(color(p, ColorToken::BrandInk))
-                    .text_color(color(
-                        p.with_appearance(marsa_ui::tokens::Appearance::Dark),
-                        ColorToken::TextPrimary,
-                    ))
-                    .child(lifecycle_ring([4, 1, 0, 1, 0], l, 106.)),
-            )
-        });
-    let frame = if horizontal {
-        div().flex().flex_col()
-    } else {
-        row(l).items_start()
-    };
-    frame
-        .h(px(if short { 316. } else { 400. }))
-        .w_full()
-        .rounded(px(18.))
-        .overflow_hidden()
-        .p_3()
-        .flex()
-        .gap_2()
-        .text_color(ink)
-        .text_size(px(13.))
-        .line_height(px(18.))
-        .bg(background(p, o))
-        .child(nav)
-        .child(body)
 }
 
 #[cfg(test)]

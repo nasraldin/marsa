@@ -1,5 +1,6 @@
 //! Idle and selection toolbars for resource tables.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::{
     ColorToken, Locale,
     gpui::{App, Div, ParentElement as _, SharedString, Styled as _, div, px},
@@ -155,7 +156,8 @@ pub(crate) fn selection_toolbar(
                         .child(summary),
                 )
                 .child(
-                    Button::new("clear-image-selection")
+                    ActionIcon::Close
+                        .button("clear-image-selection")
                         .ghost()
                         .compact()
                         .label(message(locale, gui::GUI_DESKTOP_CLEAR_SELECTION))

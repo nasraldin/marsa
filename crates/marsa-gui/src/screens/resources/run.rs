@@ -1,5 +1,6 @@
 //! Create-container dialog opened from the Images table Run action.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 use marsa_client::docker::{
@@ -352,7 +353,8 @@ impl ResourcesView {
                 .footer(
                     dialog_actions(locale, palette)
                         .child(
-                            Button::new("cancel-create-container")
+                            ActionIcon::Close
+                                .button("cancel-create-container")
                                 .outline()
                                 .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
