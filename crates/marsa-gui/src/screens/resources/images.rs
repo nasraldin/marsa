@@ -973,6 +973,14 @@ fn action_icon(
 
 #[cfg(feature = "qualification")]
 impl ResourcesView {
+    pub(crate) fn select_fixture(&mut self, count: usize, cx: &mut Context<Self>) {
+        let rows = self.image_rows.0.borrow().as_ref().map(|p| p.rows.clone());
+        if let Some(rows) = rows {
+            self.select_visible_images(&rows, true, cx);
+        }
+        assert_eq!(self.images.selected.len(), count);
+    }
+
     pub(crate) fn exercise_images(&mut self, index: usize, list: bool, cx: &mut Context<Self>) {
         self.images.view = if list {
             TableViewMode::List

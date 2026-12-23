@@ -173,6 +173,9 @@ fn ready(data: DockerInventory) -> AppState {
 
 async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> Result<(), String> {
     let timer = cx.background_executor().clone();
+    if std::env::var_os("MARSA_BENCH_VISIBLE").is_some() {
+        return visible(cx, ready(generate(50_000))).await;
+    }
     let variants = [
         ("en-light", Locale::EnglishUs, Palette::Light),
         ("en-dark", Locale::EnglishUs, Palette::Dark),
@@ -184,11 +187,22 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
         let start = Instant::now();
         let state = ready(data);
         println!("index,{count},{}", start.elapsed().as_micros());
+        for i in 0..5 {
+            let start = Instant::now();
+            let containers = state.containers().values().cloned().collect::<Vec<_>>();
+            let images = state.images().values().cloned().collect::<Vec<_>>();
+            let (outdated, _) = marsa_client::docker::local_image_updates(&containers, &images);
+            assert_eq!(outdated, 0);
+            println!("updates,{count},{i},{}", start.elapsed().as_micros());
+        }
         for (name, locale, palette) in variants {
             if count != 1_000 && name != "en-light" {
                 continue;
             }
-            for page in ["containers", "images", "list"] {
+            for page in ["containers", "images", "list", "selected"] {
+                if page == "selected" && name != "en-light" {
+                    continue;
+                }
                 let case = format!("{page}-{name}-{count}");
                 let start = Instant::now();
                 let fixture = cx.update(|cx| {
@@ -196,6 +210,11 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
                 })?;
                 println!("open,{case},{}", start.elapsed().as_micros());
                 for step in 0..=30 {
+                    if page == "selected" && step == 1 {
+                        fixture
+                            .resources
+                            .update(cx, |view, cx| view.select_fixture(count, cx));
+                    }
                     let index = step * (count - 20) / 30;
                     cx.update(|cx| {
                         let input = Instant::now();
@@ -281,6 +300,107 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
         println!("close,{i},{}", start.elapsed().as_micros());
     }
     Ok(())
+}
+
+// Opt in separately. Occlusion, the Dock and the user's current display
+// affect these intervals. A frame callback is not a presentation timestamp.
+async fn visible(cx: &mut AsyncApp, state: AppState) -> Result<(), String> {
+    let timer = cx.background_executor().clone();
+    let (handle, view) = cx.update(|cx| {
+        let locale = Locale::EnglishUs;
+        let palette = Palette::Light;
+        palette.apply_to_components(locale, Default::default(), cx);
+        let environment = cx.new(|_| Environment::Marsa);
+        let view = cx.new(|cx| ContainerView::new(None, locale, palette, environment, cx));
+        view.update(cx, |view, cx| view.replace_snapshot(state, cx));
+        let root = view.clone();
+        let handle = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(1120.), px(720.)),
+                    cx,
+                ))),
+                ..Default::default()
+            },
+            move |window, cx| cx.new(|cx| Root::new(root, window, cx)),
+        );
+        (handle, view)
+    });
+    let handle = AnyWindowHandle::from(handle.await.map_err(|e| e.to_string())?);
+    timer.timer(Duration::from_millis(600)).await;
+    for (phase, width) in [
+        ("resize", 940.),
+        ("expand", 1120.),
+        ("minimize", 0.),
+        ("restore", 0.),
+    ] {
+        let start = Instant::now();
+        cx.update_window(handle, |_, window, _| match phase {
+            "minimize" => window.minimize_window(),
+            "restore" => window.activate_window(),
+            _ => window.resize(size(px(width), px(720.))),
+        })
+        .map_err(|e| e.to_string())?;
+        loop {
+            let done = cx
+                .update_window(handle, |_, window, _| {
+                    window.is_visible() == (phase != "minimize")
+                        && (width == 0. || window.viewport_size().width == px(width))
+                })
+                .map_err(|e| e.to_string())?;
+            if done {
+                break;
+            }
+            if start.elapsed() > Duration::from_secs(4) {
+                return Err(format!("window did not {phase}"));
+            }
+            timer.timer(Duration::from_millis(2)).await;
+        }
+        println!("transition,{phase},{}", start.elapsed().as_micros());
+        timer.timer(Duration::from_millis(500)).await;
+    }
+    let done = std::rc::Rc::new(Cell::new(false));
+    let start = Instant::now();
+    cx.update_window(handle, |_, window, _| {
+        scroll_frame(window, view, 0, start, done.clone());
+    })
+    .map_err(|e| e.to_string())?;
+    while !done.get() {
+        if start.elapsed() > Duration::from_secs(30) {
+            return Err("onscreen scroll timed out".to_owned());
+        }
+        timer.timer(Duration::from_millis(10)).await;
+    }
+    cx.update_window(handle, |_, window, _| window.remove_window())
+        .map_err(|e| e.to_string())
+}
+
+fn scroll_frame(
+    window: &mut Window,
+    view: Entity<ContainerView>,
+    step: usize,
+    last: Instant,
+    done: std::rc::Rc<Cell<bool>>,
+) {
+    window.on_next_frame(move |window, cx| {
+        let now = Instant::now();
+        println!(
+            "callback,{step},{},{}",
+            now.duration_since(last).as_micros(),
+            window.is_visible()
+        );
+        if step == 120 {
+            done.set(true);
+            return;
+        }
+        view.update(cx, |view, cx| {
+            view.list_scroll
+                .scroll_to_item_strict(step * 400, ScrollStrategy::Top);
+            cx.notify();
+        });
+        scroll_frame(window, view, step + 1, now, done);
+    });
 }
 
 /// Measure production views, injected log streams and window lifetimes without contacting Docker.
