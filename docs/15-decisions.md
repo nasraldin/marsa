@@ -48,6 +48,7 @@ To add a record: copy the template at the bottom, take the next number, and link
 | D-040 | Ship build-time SSH and plan user-controlled runtime forwarding | Accepted |
 | D-041 | [Adopt the Manta identity](#d-041-adopt-the-manta-identity) | Accepted |
 | D-042 | Finish container management before independent VM hosting | Accepted |
+| D-043 | Scope desktop work to the current inventory | Proposed |
 
 ---
 
@@ -341,3 +342,11 @@ Independent redraws and theme-tinted logos would give the same engine different 
 On 2026-12-23 the owner prioritized the complete container workflow. The shared Linux guest in D-009 is an implementation detail of the managed engine. Keep container actions, cache, idle policy, factory reset and permissions scoped to that engine. A Docker context does not authorize a machine operation.
 
 When container workflows are qualified, review independent VM hosting as a separate product capability. Reuse platform primitives where appropriate. A VM will require its own identity, lifecycle, data ownership and authorization. Until then do not install a second service, probe for arbitrary machines on startup or add empty UI routes. See the [ownership boundaries](02-architecture-overview.md#container-and-machine-ownership) and [platform designs](14-future-platforms.md).
+
+<a id="d-042-scope-desktop-work-to-the-current-inventory"></a>
+
+## D-043 Scope desktop work to the current inventory
+
+**Proposed.** Keep one derived ordering per active container view. Use exact container identities for update results. Scope selection counts to the displayed image rows. Bound log delivery by both bytes and lines, and render only a viewport even for wrapped output. Keep lifecycle authority with the daemon under D-034 and D-041.
+
+The [release measurements](spikes/M4-29-apple-silicon.md) showed that a virtual table could still sort every row or copy a full selection per draw. A global cache would retain retired inventories and complicate endpoint isolation. Revisit the single-view cache if measured first-load cost, retained memory or update frequency exceeds the desktop budget. Compare matched native runs before raising queue limits.

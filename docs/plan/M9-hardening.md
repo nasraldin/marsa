@@ -204,7 +204,7 @@ redirected stage member was refused and its target remained intact.
 - **Depends on:** M9-03, M9-04, M9-05, M9-06
 - **Docs:** [13 Soak test](../13-testing-and-benchmarks.md#soak-test)
 - **Do:** Build the 72-hour soak harness with sleep and wake cycles, network changes, a steady log stream with the GUI open, repeated Compose up and down, pulls and prunes. Record memory of `marsad`, the GUI and the VM over time.
-- **Deliver:** soak harness and a results report.
+- **Deliver:** soak harness and a results report. Extend the [M4-29 fixture](../../tests/bench/README.md) with recorded physical sleep and network changes. Its short run does not satisfy this gate.
 - **Accept when:**
   - The run completes with no crash, no stuck state and no unbounded memory growth in any process.
   - All disk space is reclaimed at the end.

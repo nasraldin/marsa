@@ -9,7 +9,7 @@ Marsa runs one shared Linux VM on Apple silicon. The packaged runtime implements
 
 ## Why two backends
 
-- The signed runtime uses Virtualization.framework. Measure memory return using the [packaged fixture](spikes/M9-04-memory.md).
+- The signed runtime uses Virtualization.framework. Measure memory return using the [packaged fixture](spikes/M9-04-memory.md). The [M3 Max rerun](spikes/M4-29-apple-silicon.md) records daemon, VZ and helper footprints separately. The guest working set already contributes to VZ footprint.
 - The [libkrun crate](../crates/marsa-vm-krun/src/lib.rs) reserves a dependency edge. The spike does not provide a selectable production backend. Require isolation parity before comparing performance.
 - The VZ backend exposes the macOS Intel Linux translator to the guest. A replacement default backend must qualify native arm64 and translated amd64 workloads (D-039).
 

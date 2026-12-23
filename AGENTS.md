@@ -57,7 +57,7 @@ Fast-moving dependencies that always need checking: GPUI, gpui-component, libkru
 - **Never commit secrets,** signing identities, tokens or private keys. Never print them in logs.
 - **No `left` or `right` in GUI layout code.** Use the `start` and `end` API from `marsa-ui`.
 - **Every user-facing string exists in both `en-US` and `ar`.** The build must fail otherwise.
-- **Protect desktop performance.** Keep inventory indexes scoped to the endpoint. Use viewport rendering for large fixed-height lists and bounded delivery for logs. Follow the [desktop stress checks](docs/13-testing-and-benchmarks.md#desktop-inventory-and-streaming-stress) and distinguish algorithm tests from native GPU results.
+- **Protect desktop performance.** Keep inventory indexes scoped to the endpoint. Use viewport rendering for large fixed-height lists and bounded delivery for logs. Follow the [desktop stress checks](docs/13-testing-and-benchmarks.md#desktop-inventory-and-streaming-stress) and distinguish algorithm tests from native GPU results. For [native measurements](tests/bench/README.md) use a disposable home, an explicit private socket and pinned guest and client artifacts. Report callback time, draw time and GPU readback separately. Keep private traces and host identifiers out of commits.
 - **Every GUI change is checked in four variants:** English light, English dark, Arabic light, Arabic dark.
 - **No root.** Nothing in Marsa runs as root on the host. The one optional administrator action is the `/var/run/docker.sock` symlink.
 - **No telemetry** unless a task explicitly adds an opt-in.

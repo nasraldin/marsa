@@ -73,3 +73,7 @@ On a signed Apple silicon runner, follow the [packaged socket instructions](../0
 - Record stopped, ready-empty, active, one minute after workload exit and after idle timeout. The shipping default is 300 seconds. The [M9-04 fixture](../spikes/M9-04-memory.md) used **four** seconds and observed the worker and helper gone by 4,417 ms. Balloon inflation alone did not return equivalent host footprint. Do not extrapolate the fixture timeout to users.
 - Compare beginning and end of each workload phase. Capture logs, event counts, pending requests and process identities on growth. Never dump raw Docker payloads or credentials into benchmark artifacts.
 - The earlier UI-only Linux software-rendering comparison cannot qualify this workspace's patched GPUI build, Apple virtualization, WSL2 or rootless Docker. Keep targets separate from release results.
+
+### Isolated Apple silicon measurements
+
+The [release fixture](../../tests/bench/README.md) bypasses the user's Docker context completely. Record the daemon-only baseline before the first activating call. Use a fresh bundle, private data disk and explicit private socket. Time Docker version through readiness separately from GUI socket acceptance, first usable input and window restoration. Validate teardown by observing worker exit. Never stop a process identified by a global name search. The [M3 Max results](../spikes/M4-29-apple-silicon.md) leave the 30-pair and 72-hour gates open.

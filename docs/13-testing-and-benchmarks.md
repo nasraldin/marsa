@@ -104,10 +104,12 @@ On Unix the [projection tests](../crates/marsa-gui/src/projection.rs) check 10,0
 
 On Apple silicon use the native workspace tests and exercise English and Arabic with both light and dark appearances. Capture the following on a fixed display scale, power mode, hardware and release build. Record the engine payload size. If the response limit is reached, use in-memory fixtures for projection tests and report that limit separately.
 
-1. Load 100, 1,000 and 10,000 containers and images. Include multiple tags, duplicate names on separate endpoints and stopped workloads. Check scrolling, keyboard navigation, sort changes, filtering, collapse, and selection beyond the viewport. Verify endpoint identity on every action without issuing destructive commands.
+1. Load 100, 1,000, 5,000, 10,000 and 50,000 synthetic containers and images. Include multiple tags, duplicate names on separate endpoints and stopped workloads. Check scrolling, keyboard navigation, sort changes, filtering, collapse, and selection beyond the viewport. Verify endpoint identity on every action without issuing destructive commands.
 2. Profile a stationary list, rapid scroll and sustained updates. Count constructed row elements including measurement rows. Record p50/p95 frame time and input latency, missed frames, main-thread CPU, process footprint, GPU time and allocation peaks using Instruments. Separate data preparation from Metal work.
-3. Follow one stream and then 32 streams with mixed Arabic, English, timestamps and ANSI colors. Exercise filtering, pause, eviction, resume, export, wrapping and switching endpoints. Repeat open and close. Check live tasks, memory and file descriptors return to a stable range. Compare the displayed matches with a full scan.
+3. Pace an aggregate 1,000, 10,000, 50,000 and 100,000 lines per second. Follow one stream and then 32 streams with mixed Arabic, English, timestamps and ANSI colors. Exercise filtering, pause, eviction, resume, export, wrapping and switching endpoints. Repeat open and close. Check live tasks, memory and file descriptors return to a stable range. Compare the displayed matches with a full scan.
 4. Run the [soak test](#soak-test) before claiming long-term stability. A headless Linux pass cannot validate the native GPUI views or GPU behavior.
+
+Use the [release fixture and raw data format](../tests/bench/README.md) and [M4-29 report](spikes/M4-29-apple-silicon.md). Keep the initial draw separate from the 30 scroll draws per case. Report programmatic input to draw, synchronous readback and visible frame callback intervals independently. A callback gap can indicate missed opportunities. Only compositor evidence can establish dropped presentations. A shared GPU gauge includes unrelated work.
 
 ## Security tests
 
@@ -158,7 +160,9 @@ See [runtime qualification](reference/runtime-qualification.md) for process boun
 
 ## Soak test
 
-72 hours on a real Mac with: periodic sleep and wake, network changes, a steady log stream, repeated Compose up and down, image pulls and prunes. Pass means no crash, no stuck state, no unbounded memory growth in `marsad`, the GUI or the VM, and all space reclaimed at the end.
+The [VZ harness](../tests/bench/soak.py) defaults to 72 hours. Follow the [runner instructions](../tests/bench/README.md) to arrange and record sleep, wake and network changes externally. A short smoke run validates the fixture only.
+
+Run for 72 hours on a real Mac with periodic sleep and wake, network changes, a steady log stream, repeated Compose up and down, image pulls and prunes. Pass means no crash, no stuck state, no unbounded memory growth in `marsad`, the GUI or the VM, and all space reclaimed at the end.
 
 ## Definition of done for any task
 

@@ -189,6 +189,8 @@ flowchart LR
 - The formatter uses a fixed timestamp and UUID, one compression worker, and path ordering. It runs as the host user inside the build container. The format preserves the numeric ownership in the staging archive.
 - The image stage writes `rootfs.img` and `guest-manifest.json` to `target/guest/`. The manifest records the workspace release, architecture, filesystem format, component releases, and SHA-256 of the raw boot `Image` and `rootfs.img`. The manifest records the full Git commit when the source checkout is clean. Guest release builds remap workspace and Cargo registry paths to stable virtual paths. The core reader uses a size limit and streams artifact verification. M2-09 adds the full package inventory and verifies whole-build reproducibility in CI.
 
+The [Apple silicon fixture](../tests/bench/README.md) copies the kernel, root filesystem and manifest into a disposable signed bundle. Its Buildx context contains just BusyBox and its loader from the matching arm64 root archive. Record the actual guest source commit and digests separately from the host revision, as in the [hardware report](spikes/M4-29-apple-silicon.md).
+
 ## Versioning and upgrades
 
 - The guest image version is tied to the app version. An app update replaces kernel and root filesystem together.

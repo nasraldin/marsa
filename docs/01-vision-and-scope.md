@@ -2,7 +2,7 @@
 
 ## Problem
 
-Marsa aims to reduce idle footprint, start latency and shared-folder overhead while retaining Docker compatibility. Compare equivalent workloads on the same hardware using [the benchmark method](13-testing-and-benchmarks.md). Performance goals are not measurements.
+Marsa aims to reduce idle footprint, start latency and shared-folder overhead while retaining Docker compatibility. Compare equivalent workloads on the same hardware using [the benchmark method](13-testing-and-benchmarks.md). See the [Apple silicon measurements and limits](spikes/M4-29-apple-silicon.md) before comparing results with targets.
 
 The Linux guest runs the upstream engine. The host ships client tools including Compose and Buildx. No Docker Desktop installation is required.
 
@@ -78,5 +78,5 @@ These are the targets the benchmarks in [13 Testing and benchmarks](13-testing-a
 ## Licence and trademark
 
 - **Decided:** Marsa is open source.
-- **Open:** the exact licence. Apache-2.0 is recommended because the Docker engine (Moby), gpui-component and libkrun use it. See [open questions](16-risks-and-open-questions.md).
+- **Decided:** [MIT](15-decisions.md#d-022-licence-marsa-under-mit) for Marsa. Preserve each upstream component’s licence and notices.
 - Marsa may describe itself as "Docker-compatible". It must not use "Docker" in its name, logo or binary names beyond what compatibility requires (for example the bundled upstream `docker` CLI). This is not legal advice; have it reviewed.

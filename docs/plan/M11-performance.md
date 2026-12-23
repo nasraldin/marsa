@@ -80,5 +80,6 @@ Design: [13 Benchmarks](../13-testing-and-benchmarks.md#benchmarks), [04 Choosin
 - **Depends on:** M11-01, M4-29
 - **Docs:** [Qualification guide](../reference/runtime-qualification.md#resource-accounting), [Soak test](../13-testing-and-benchmarks.md#soak-test)
 - **Do:** Exercise GUI remap and process recreation separately from daemon restart, sleep, cold activation and warm workload launch. Compare stable and changing inventory with the same dataset. Include a large collection above the checkpoint limit.
+- **Starting point:** [M4-29 native results](../spikes/M4-29-apple-silicon.md). Repeat visible restoration with input and account for stalled callbacks, cold rebuilds and actual presentations.
 - **Deliver:** Per-process traces, cache write counts, responsiveness percentiles and evidence of workload continuity on the signed Apple silicon runner.
 - **Accept when:** Report failures and p50/p95 by phase with host and guest settings, show no passive VM starts, and reconcile memory, subscriptions and descriptors after the 72-hour soak. Keep unqualified hosts out of comparisons.

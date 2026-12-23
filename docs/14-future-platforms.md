@@ -6,7 +6,7 @@
 
 | Host | Local runtime | Ownership and resource boundary | Evidence |
 |---|---|---|---|
-| macOS 27+ Apple silicon | One VZ VM, rootful guest Docker | Per-user daemon, signed guest artifacts, sparse data disk, approved virtiofs shares | [Packaged runtime](../crates/marsad/src/platform/runtime.rs) and [memory measurements](spikes/M9-04-memory.md) |
+| macOS 27+ Apple silicon | One VZ VM, rootful guest Docker | Per-user daemon, signed guest artifacts, sparse data disk, approved virtiofs shares | [Packaged runtime](../crates/marsad/src/platform/runtime.rs), [memory measurements](spikes/M9-04-memory.md) and [M3 Max qualification limits](spikes/M4-29-apple-silicon.md) |
 | Windows | Dedicated Marsa WSL2 distribution, Linux containers | Own the distribution and workload state. WSL VM resources can be shared with unrelated distributions | Design only. No shipping Win32 daemon transport |
 | Linux | Native rootless Docker by default | Own an isolated user service and its data. No guest kernel, VM disk or balloon | Design only. Optional KVM isolation needs separate qualification |
 

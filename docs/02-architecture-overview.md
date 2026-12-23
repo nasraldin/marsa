@@ -17,6 +17,8 @@ This is the Apple silicon runtime. [Host matrix](14-future-platforms.md) separat
 
 **Before revisiting hosting**, qualify container and Compose lifecycles, builds, logs and exec, networking, mounts, restart recovery, and the [long-running workload](reference/runtime-qualification.md#resource-accounting) on supported hosts. Record outstanding issues per backend.
 
+The desktop derives view rows from immutable client inventory maps. A projection belongs to one selected environment and cannot authorize a Docker operation. [D-043](15-decisions.md#d-043-scope-desktop-work-to-the-current-inventory) describes the proposed performance checks. The opt-in native fixture injects data at the client boundary. The [packaged exercise](../tests/bench/README.md) goes through the normal daemon, guest and socket paths.
+
 ## 1. System context
 
 Who and what talks to Marsa.

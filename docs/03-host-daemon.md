@@ -453,6 +453,10 @@ MARSA_VZ_NETWORK_HELPER=/absolute/path/to/marsa-net-helper \
 
 After the test prints `M3-11 ready for manual system sleep`, choose Sleep from the Apple menu. Wake the Mac within two minutes. The test requires the event stream to report host sleep, engine pause, host wake, and engine readiness in that order. It brackets Docker's guest `SystemTime` sample with host timestamps and checks both bounds against the one-second limit. Set `MARSA_POWER_WATCHER_PREFLIGHT=1` to verify guest boot, notification registration, and clock sampling before attempting a sleep cycle. [Pinned Docker clock source](https://github.com/moby/moby/blob/docker-v29.10.0/daemon/info.go#L52)
 
+### Measuring managed lifetime
+
+In the [isolated Mac exercise](spikes/M4-29-apple-silicon.md), ten Docker clients shared a cold activation. Running, paused and restarting containers prevented idle shutdown. The test also checks disappearance of the helper and VZ worker independently of the reported engine state. An empty list or a closed window cannot replace the supervisor's workload and connection checks. Use the [resource accounting protocol](reference/runtime-qualification.md#resource-accounting) when the GUI reconnects.
+
 ## Observability
 
 - Structured logs with levels use JSON lines and rotate daily in `~/.marsa/logs/`. The daemon keeps at most seven dated logs. `marsad.log` points to the current log.

@@ -1,0 +1,19 @@
+{
+  "samples": 6968,
+  "inclusive_stack_samples": {
+    "collect_rows": 390,
+    "render_snapshot": 2646,
+    "render_table": 269,
+    "uniform_list": 1421,
+    "line_element": 0
+  },
+  "active_intervals": 1647,
+  "interval_ns_p50_p95_p99": [
+    113375,
+    141542,
+    466750
+  ],
+  "active_union_ns": 176639250,
+  "first_ns": 1021625000,
+  "last_ns": 9779004041
+}

@@ -1,9 +1,9 @@
 """Sample only a fixture PID. The optional GPU gauge is machine-wide."""
+import argparse
 import json
 from pathlib import Path
 import re
 import subprocess
-import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,10 +27,12 @@ def gpu():
     return int(match[1]) if match else None
 
 
-def desktop(executable, label):
+def desktop(executable, label, visible=False):
     compile_sampler()
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", label):
+        raise ValueError("invalid measurement label")
     folder = OUT / label
-    folder.mkdir()
+    folder.mkdir(mode=0o700)
     env = dict(HOME=str(folder), PATH='/usr/bin:/bin', MARSA_CAPTURE_DIR=str(folder))
     with (folder / 'frames.csv').open('x') as frames, (folder / 'process.jsonl').open('x') as stats:
         start = time.monotonic()
@@ -52,7 +54,16 @@ def desktop(executable, label):
             raise SystemExit(proc.returncode)
     if sum(line.startswith('close,') for line in (folder / 'frames.csv').read_text().splitlines()) != 100:
         raise RuntimeError('incomplete window lifecycle run')
+    if visible:
+        with (folder / 'visible.csv').open('x') as stream:
+            subprocess.run([Path(executable).resolve()], env=dict(env, MARSA_BENCH_VISIBLE='1'),
+                           stdout=stream, check=True, timeout=60)
 
 
 if __name__ == '__main__':
-    desktop(*sys.argv[1:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("executable", type=Path)
+    parser.add_argument("label")
+    parser.add_argument("--visible", action="store_true", help="also activate and resize a visible window")
+    options = parser.parse_args()
+    desktop(options.executable, options.label, options.visible)
