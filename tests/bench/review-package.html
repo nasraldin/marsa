@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marsa · Native workspace review</title>
+<style>
+:root{color-scheme:light dark;font:15px/1.5 system-ui;--muted:light-dark(#536071,#abbacd);--line:light-dark(#d0d6e1,#364051);background:light-dark(#f4f6fa,#111824);color:light-dark(#111824,#f5f7fb)}
+body{margin:2vw auto;padding:0 2.5vw;max-width:2200px}
+h1,h2{letter-spacing:-.035em;margin:0}header,nav,.tools,footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+header{justify-content:space-between}p,figcaption{color:var(--muted);margin:6px 0 14px}
+nav{padding:14px 0;border-block:1px solid var(--line)}
+button,select{padding:8px 12px;background:light-dark(white,#182234);color:inherit;border-radius:10px;border:1px solid var(--line);font:inherit;cursor:pointer;max-width:100%}
+button:hover,select:hover{border-color:#fa7549}a{color:inherit}main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25vw;margin:20px 0}
+figure{margin:0;min-width:0}img,video{display:block;width:100%;height:auto;border-radius:12px}
+.tools{margin:0 0 14px}video{max-width:1200px}footer{gap:20px;margin:18px 0 48px}
+@media(max-width:840px){main{grid-template-columns:1fr}}
+</style>
+<header><h1>Marsa · مرسى</h1><strong>Desktop review &nbsp; / &nbsp; M6-17 &nbsp; / &nbsp; V3</strong></header>
+<p>Compare native GPUI renders. Choose the release and scene on each side. Open a capture at its original resolution by clicking the image.</p>
+<nav aria-label="Comparisons">
+<button data-pair="windows lagoon windows harbor">Lagoon / Harbor</button>
+<button data-pair="windows studio windows tide">Studio / Tide</button>
+<button data-pair="original main v3 harbor">Original / Harbor</button>
+<button data-pair="v1 main v2 studio">V1 / V2</button>
+<button data-pair="v2 studio v3 studio">Stop control</button>
+<button data-pair="v3 harbor v3 harbor-cards">Table / Cards</button>
+<button data-pair="v3 harbor v3 harbor-compact">Density</button>
+<button data-pair="v3 onboarding v3 style-selector">Style picker</button>
+<button data-pair="v3 switch v3 switched">Live switch</button>
+<button data-pair="v3 custom-editor v3 ocean">Colors</button>
+<button data-pair="v3 reverse v3 soft">Gradient</button>
+<button data-pair="v3 harbor-min v3 harbor-wide">Resizing</button>
+<a href="#recording">Recording</a></nav>
+<main></main>
+<h2 id="recording">One window, two workflows</h2>
+<p>Scripted native interaction with synthetic services. Follow onboarding, search, hidden selection, a workspace change, Cards, language, density and a reset preview.</p>
+<video controls preload="metadata" src="tour.mp4" aria-label="Native desktop walkthrough"></video>
+<footer><a href="onboarding-native.png">Arabic onboarding</a><a href="restored.png">Saved choices after relaunch</a><a href="tour.mp4">Open video</a><a href="#">Back to comparisons</a></footer>
+<script>
+const index=/*DATA*/{};
+const versions={windows:"V3 · macOS window",original:"Original",v1:"V1",v2:"V2",v3:"V3",pass1:"First pass",pass2:"Second pass",pass3:"Third pass"};
+const variants={"en-light":"English · Light","en-dark":"English · Dark","ar-light":"العربية · فاتح","ar-dark":"العربية · داكن"};
+function panel(side){
+ const figure=document.createElement("figure");
+ figure.innerHTML='<div class="tools"></div><a target="_blank" rel="noopener"><img alt=""></a><figcaption></figcaption>';
+ document.querySelector("main").append(figure);
+ function control(name,choices){
+  const s=document.createElement("select");
+  s.setAttribute("aria-label",side+" "+name);
+  for(const [v,t] of Object.entries(choices))if(name!=="release"||index[v])s.add(new Option(t,v));
+  figure.firstChild.append(s);
+  return s;
+ }
+ const version=control("release",versions),scene=control("scene",{}),variant=control("appearance",variants);
+ function draw(){
+  const [path,w,h]=index[version.value][scene.value][variant.value];
+  const label=[versions[version.value],scene.value,variants[variant.value]].join(" · ");
+  const image=figure.querySelector("img");
+  image.alt=label;image.src=path;image.parentNode.href=path;
+  figure.lastChild.textContent=label+" · "+w+" × "+h;
+ }
+ function change(v,key){
+  version.value=v;
+  const scenes=Object.keys(index[v]);
+  scene.replaceChildren(...scenes.map(k=>new Option(k.replaceAll("-"," "),k)));
+  scene.value=[key,"harbor","main",scenes[0]].find(k=>scenes.includes(k));
+  draw();
+ }
+ version.onchange=()=>change(version.value,scene.value);
+ scene.onchange=variant.onchange=draw;
+ return change;
+}
+const first=panel("First"),second=panel("Second");
+for(const b of document.querySelectorAll("[data-pair]")){
+ b.onclick=()=>{const [a,x,c,y]=b.dataset.pair.split(" ");first(a,x);second(c,y)};
+}
+document.querySelector("[data-pair]").click();
+</script>
+</html>
