@@ -55,7 +55,7 @@ pub(super) struct ImagesTableState {
 
 // Keep one local projection per active image view. Weak identities prevent
 // retaining retired Docker snapshots. External workspaces are never mixed in.
-pub(super) struct Projection {
+struct Projection {
     containers: Weak<BTreeMap<ContainerId, ContainerSummary>>,
     images: Weak<BTreeMap<String, ImageSummary>>,
     locale: Locale,
@@ -967,4 +967,50 @@ fn action_icon(
                 });
             }
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{AppState, ResourceSnapshot};
+    use marsa_ui::Palette;
+
+    #[test]
+    fn local_image_projection_reuses_rows_until_filters_or_inventory_change() {
+        let state = AppState::index_resources(ResourceSnapshot {
+            images: (0..1_000)
+                .map(|i| ImageSummary {
+                    id: format!("sha256:{i:064x}"),
+                    repo_tags: vec![format!("app:{i}")],
+                    repo_digests: vec![],
+                    created: 0,
+                    size: 1,
+                })
+                .collect(),
+            ..Default::default()
+        });
+        let cache = ImageRows::default();
+        let controls = ImagesTableState::default();
+        for locale in [Locale::EnglishUs, Locale::Arabic] {
+            for palette in [Palette::Light, Palette::Dark] {
+                let screen = ScreenContext {
+                    locale,
+                    palette,
+                    state: &state,
+                    display: Default::default(),
+                    services: None,
+                };
+                let rows = cache.local(&screen, "", &controls);
+                assert_eq!(rows.len(), 1_000);
+                assert!(Rc::ptr_eq(&rows, &cache.local(&screen, "", &controls)));
+                assert!(cache.local(&screen, "absent-image", &controls).is_empty());
+                let empty = AppState::default();
+                let next = ScreenContext {
+                    state: &empty,
+                    ..screen
+                };
+                assert!(cache.local(&next, "", &controls).is_empty());
+            }
+        }
+    }
 }

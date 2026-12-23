@@ -90,6 +90,25 @@ locally, then review the four variants before committing the images. New
 screen fixtures can use the same capture and comparison helpers with their
 own native render root.
 
+### Desktop inventory and streaming stress
+
+Run these checks with the pinned toolchain and protoc.
+
+```sh
+cargo test --locked -p marsa-gui --lib
+cargo test --locked -p marsa-client --lib docker::overview::
+cargo clippy --locked -p marsa-gui -p marsa-client --all-targets -- -D warnings
+```
+
+On Unix the [projection tests](../crates/marsa-gui/src/projection.rs) check 10,000 image and container associations and a fixed search over 1,000 batches of 100 lines. At most 8,000 lines are retained. At every batch compare the matched positions with a complete scan. The old scan examines 7,684,000 positions, compared with 100,000 predicate calls for the incremental scan. Count index rebasing, snapshot pointer copies and result allocation separately when profiling. The [store test](../crates/marsa-gui/src/store.rs) also checks 10,000 real image summaries for tag coverage, unchanged map identity and stale-result rejection. These fixtures do not launch Docker.
+
+On Apple silicon use the native workspace tests and exercise English and Arabic with both light and dark appearances. Capture the following on a fixed display scale, power mode, hardware and release build. Record the engine payload size. If the response limit is reached, use in-memory fixtures for projection tests and report that limit separately.
+
+1. Load 100, 1,000 and 10,000 containers and images. Include multiple tags, duplicate names on separate endpoints and stopped workloads. Check scrolling, keyboard navigation, sort changes, filtering, collapse, and selection beyond the viewport. Verify endpoint identity on every action without issuing destructive commands.
+2. Profile a stationary list, rapid scroll and sustained updates. Count constructed row elements including measurement rows. Record p50/p95 frame time and input latency, missed frames, main-thread CPU, process footprint, GPU time and allocation peaks using Instruments. Separate data preparation from Metal work.
+3. Follow one stream and then 32 streams with mixed Arabic, English, timestamps and ANSI colors. Exercise filtering, pause, eviction, resume, export, wrapping and switching endpoints. Repeat open and close. Check live tasks, memory and file descriptors return to a stable range. Compare the displayed matches with a full scan.
+4. Run the [soak test](#soak-test) before claiming long-term stability. A headless Linux pass cannot validate the native GPUI views or GPU behavior.
+
 ## Security tests
 
 | Test | Expectation |

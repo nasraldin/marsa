@@ -58,6 +58,7 @@ pub(super) struct LogsState {
     pub(super) search_input: Option<Entity<InputState>>,
     subscription: Option<Subscription>,
     search_task: Option<Task<()>>,
+    redraw: Option<Task<()>>,
 }
 
 struct Line {
@@ -241,9 +242,27 @@ pub(super) fn follow(
                             return;
                         }
                     }
-                    if view.logs.paused.is_none() {
-                        view.logs.update_matches(cx);
+                    if view.logs.paused.is_some() || view.logs.redraw.is_some() {
+                        return;
                     }
+                    if view.logs.open_streams <= 1 {
+                        view.logs.update_matches(cx);
+                        return;
+                    }
+                    // A project can have 32 independently batched streams.
+                    // Share one search and invalidation per delivery window.
+                    let timer = cx
+                        .background_executor()
+                        .timer(std::time::Duration::from_millis(16));
+                    view.logs.redraw = Some(cx.spawn(async move |view, cx| {
+                        timer.await;
+                        let _ = view.update(cx, |view, cx| {
+                            view.logs.redraw = None;
+                            if view.logs.paused.is_none() {
+                                view.logs.update_matches(cx);
+                            }
+                        });
+                    }));
                 })
                 .is_err()
             {
