@@ -6,27 +6,44 @@
 
 ## Harbor engine picker
 
-The latest Harbor preview puts the active engine and its status above the scrolling navigation routes. The search field aligns with the content sheet. Collapsing the sidebar keeps the engine icon, status dot, tooltip and accessible name. The control still opens the same environment menu. At 1440 × 900 the ten rows and the width of the table are unchanged. On short windows the pinned picker leaves less height for routes.
+The engine now sits above the routes. Search begins 8 px inside the page edge and follows it as navigation collapses. The toggle, style picker and Appearance stay together at the other end. Compare the original header with the current sidebar or [review the intermediate version](https://github.com/nasraldin/marsa/blob/ca1c7d724b27cd216e259d927fdd7a4c65a66ed3/docs/design/v3/README.md#harbor-engine-picker).
 
-| Variant | Header at [3907e01f](https://github.com/nasraldin/marsa/commit/3907e01fa3d277d60932fde20cb03688ac3acfe5) | Sidebar in the current preview |
+| Variant | Header at 3907e01f | Current preview |
 |---|---|---|
-| العربية · فاتح | [![Harbor header ar-light](captures/harbor-ar-light.jpg)](captures/harbor-ar-light.jpg) | [![Harbor sidebar ar-light](captures/harbor-sidebar-ar-light.jpg)](captures/harbor-sidebar-ar-light.jpg) |
-| العربية · داكن | [![Harbor header ar-dark](captures/harbor-ar-dark.jpg)](captures/harbor-ar-dark.jpg) | [![Harbor sidebar ar-dark](captures/harbor-sidebar-ar-dark.jpg)](captures/harbor-sidebar-ar-dark.jpg) |
-| English · Light | [![Harbor header en-light](captures/harbor-en-light.jpg)](captures/harbor-en-light.jpg) | [![Harbor sidebar en-light](captures/harbor-sidebar-en-light.jpg)](captures/harbor-sidebar-en-light.jpg) |
-| English · Dark | [![Harbor header en-dark](captures/harbor-en-dark.jpg)](captures/harbor-en-dark.jpg) | [![Harbor sidebar en-dark](captures/harbor-sidebar-en-dark.jpg)](captures/harbor-sidebar-en-dark.jpg) |
+| العربية · فاتح | [![Header ar-light](captures/harbor-ar-light.jpg)](captures/harbor-ar-light.jpg) | [![Sidebar ar-light](captures/current-harbor-ar-light.jpg)](captures/current-harbor-ar-light.jpg) |
+| العربية · داكن | [![Header ar-dark](captures/harbor-ar-dark.jpg)](captures/harbor-ar-dark.jpg) | [![Sidebar ar-dark](captures/current-harbor-ar-dark.jpg)](captures/current-harbor-ar-dark.jpg) |
+| English · Light | [![Header en-light](captures/harbor-en-light.jpg)](captures/harbor-en-light.jpg) | [![Sidebar en-light](captures/current-harbor-en-light.jpg)](captures/current-harbor-en-light.jpg) |
+| English · Dark | [![Header en-dark](captures/harbor-en-dark.jpg)](captures/harbor-en-dark.jpg) | [![Sidebar en-dark](captures/current-harbor-en-dark.jpg)](captures/current-harbor-en-dark.jpg) |
 
-The earlier four-workspace comparison, recording and benchmark series below retain the header version. The [shared navigation implementation](../../../crates/marsa-gui/src/desktop/sidebar.rs) limits the move to the integrated composition. The new native captures use the same synthetic services, grouped table, default text and comfortable density. macOS accessibility inspection returned a named engine button in all four variants.
+## Engine placement across workspaces
+
+The [shared picker](../../../crates/marsa-gui/src/desktop/sidebar.rs) stays pinned when the routes scroll. Lagoon starts with icons. Studio and Harbor start with labels. Tide puts the engine and routes in the native title bar and the commands directly above the page. Use ⌘B to toggle labels where space allows.
+
+Expanded navigation uses the [English or Arabic artwork](../../../assets/brand/logo) for the current appearance. [Icon mode](captures/current-harbor-collapsed-en-dark.jpg) keeps the mark. A running engine is in color and pulses on activation and while hovered. A [stopped engine](captures/current-harbor-stopped-ar-dark.jpg) has a still grayscale mark and a state glyph. Hover or use the accessibility label for the exact status. The wordmark and external provider logos stay unchanged.
 
 ## Same data, same task
 
-The four windows below use ten synthetic services at 1440 × 900 logical pixels, 2× scale, comfortable spacing, default text, Marsa Coral and grouped Table. Each cell links to its own macOS window capture. Traffic lights reflect the actual window activation state. JPEGs are proportional reductions from the PNGs. No hand retouching or overlays. Relative ages can change between launches.
+Each workspace shows the same ten synthetic services at 1440 × 900 with comfortable spacing, default text and grouped Table. The first four rows are native macOS windows. The controls below them are native GPUI gallery captures with Reduce Motion enabled and no window chrome. JPEGs are proportional reductions from 2× PNGs. The earlier Cards, relaunch and performance evidence predates this toolbar.
 
-| Workspace | English light | English dark | العربية فاتح | العربية داكن |
+| Workspace | English · Light | English · Dark | العربية · فاتح | العربية · داكن |
 |---|---|---|---|---|
-| **Lagoon** | [![Lagoon en-light](captures/lagoon-en-light.jpg)](captures/lagoon-en-light.jpg) | [![Lagoon en-dark](captures/lagoon-en-dark.jpg)](captures/lagoon-en-dark.jpg) | [![Lagoon ar-light](captures/lagoon-ar-light.jpg)](captures/lagoon-ar-light.jpg) | [![Lagoon ar-dark](captures/lagoon-ar-dark.jpg)](captures/lagoon-ar-dark.jpg) |
-| **Studio** | [![Studio en-light](captures/studio-en-light.jpg)](captures/studio-en-light.jpg) | [![Studio en-dark](captures/studio-en-dark.jpg)](captures/studio-en-dark.jpg) | [![Studio ar-light](captures/studio-ar-light.jpg)](captures/studio-ar-light.jpg) | [![Studio ar-dark](captures/studio-ar-dark.jpg)](captures/studio-ar-dark.jpg) |
-| **Tide** | [![Tide en-light](captures/tide-en-light.jpg)](captures/tide-en-light.jpg) | [![Tide en-dark](captures/tide-en-dark.jpg)](captures/tide-en-dark.jpg) | [![Tide ar-light](captures/tide-ar-light.jpg)](captures/tide-ar-light.jpg) | [![Tide ar-dark](captures/tide-ar-dark.jpg)](captures/tide-ar-dark.jpg) |
-| **Harbor** | [![Harbor en-light](captures/harbor-en-light.jpg)](captures/harbor-en-light.jpg) | [![Harbor en-dark](captures/harbor-en-dark.jpg)](captures/harbor-en-dark.jpg) | [![Harbor ar-light](captures/harbor-ar-light.jpg)](captures/harbor-ar-light.jpg) | [![Harbor ar-dark](captures/harbor-ar-dark.jpg)](captures/harbor-ar-dark.jpg) |
+| **Lagoon** | [![Lagoon en-light](captures/current-lagoon-en-light.jpg)](captures/current-lagoon-en-light.jpg) | [![Lagoon en-dark](captures/current-lagoon-en-dark.jpg)](captures/current-lagoon-en-dark.jpg) | [![Lagoon ar-light](captures/current-lagoon-ar-light.jpg)](captures/current-lagoon-ar-light.jpg) | [![Lagoon ar-dark](captures/current-lagoon-ar-dark.jpg)](captures/current-lagoon-ar-dark.jpg) |
+| **Studio** | [![Studio en-light](captures/current-studio-en-light.jpg)](captures/current-studio-en-light.jpg) | [![Studio en-dark](captures/current-studio-en-dark.jpg)](captures/current-studio-en-dark.jpg) | [![Studio ar-light](captures/current-studio-ar-light.jpg)](captures/current-studio-ar-light.jpg) | [![Studio ar-dark](captures/current-studio-ar-dark.jpg)](captures/current-studio-ar-dark.jpg) |
+| **Tide** | [![Tide en-light](captures/current-tide-en-light.jpg)](captures/current-tide-en-light.jpg) | [![Tide en-dark](captures/current-tide-en-dark.jpg)](captures/current-tide-en-dark.jpg) | [![Tide ar-light](captures/current-tide-ar-light.jpg)](captures/current-tide-ar-light.jpg) | [![Tide ar-dark](captures/current-tide-ar-dark.jpg)](captures/current-tide-ar-dark.jpg) |
+| **Harbor** | [![Harbor en-light](captures/current-harbor-en-light.jpg)](captures/current-harbor-en-light.jpg) | [![Harbor en-dark](captures/current-harbor-en-dark.jpg)](captures/current-harbor-en-dark.jpg) | [![Harbor ar-light](captures/current-harbor-ar-light.jpg)](captures/current-harbor-ar-light.jpg) | [![Harbor ar-dark](captures/current-harbor-ar-dark.jpg)](captures/current-harbor-ar-dark.jpg) |
+
+## Shared controls
+
+Use ⌥⌘A to open the Colors and Layout tabs, ⌥⌘S for workspace style, and ⌘K for search. Onboarding and Appearance share the same theme, preset and row spacing controls. Primary actions use the selected accent’s deeper stop with white text on light surfaces and its brighter stop with ink text on dark surfaces.
+
+| Screen | English · Light | English · Dark | العربية · فاتح | العربية · داكن |
+|---|---|---|---|---|
+| **Onboarding** | [![Onboarding en-light](captures/current-onboarding-en-light.jpg)](captures/current-onboarding-en-light.jpg) | [![Onboarding en-dark](captures/current-onboarding-en-dark.jpg)](captures/current-onboarding-en-dark.jpg) | [![Onboarding ar-light](captures/current-onboarding-ar-light.jpg)](captures/current-onboarding-ar-light.jpg) | [![Onboarding ar-dark](captures/current-onboarding-ar-dark.jpg)](captures/current-onboarding-ar-dark.jpg) |
+| **Personalization** | [![Personalization en-light](captures/current-onboarding-colors-en-light.jpg)](captures/current-onboarding-colors-en-light.jpg) | [![Personalization en-dark](captures/current-onboarding-colors-en-dark.jpg)](captures/current-onboarding-colors-en-dark.jpg) | [![Personalization ar-light](captures/current-onboarding-colors-ar-light.jpg)](captures/current-onboarding-colors-ar-light.jpg) | [![Personalization ar-dark](captures/current-onboarding-colors-ar-dark.jpg)](captures/current-onboarding-colors-ar-dark.jpg) |
+| **Colors** | [![Colors en-light](captures/current-tide-appearance-en-light.jpg)](captures/current-tide-appearance-en-light.jpg) | [![Colors en-dark](captures/current-tide-appearance-en-dark.jpg)](captures/current-tide-appearance-en-dark.jpg) | [![Colors ar-light](captures/current-tide-appearance-ar-light.jpg)](captures/current-tide-appearance-ar-light.jpg) | [![Colors ar-dark](captures/current-tide-appearance-ar-dark.jpg)](captures/current-tide-appearance-ar-dark.jpg) |
+| **Layout** | [![Layout en-light](captures/current-tide-layout-en-light.jpg)](captures/current-tide-layout-en-light.jpg) | [![Layout en-dark](captures/current-tide-layout-en-dark.jpg)](captures/current-tide-layout-en-dark.jpg) | [![Layout ar-light](captures/current-tide-layout-ar-light.jpg)](captures/current-tide-layout-ar-light.jpg) | [![Layout ar-dark](captures/current-tide-layout-ar-dark.jpg)](captures/current-tide-layout-ar-dark.jpg) |
+
+The [native checks](../../../crates/marsa-gui/src/desktop/review.rs) click both ends of search before and after toggling navigation, open the engine menu, switch styles and open Appearance in every layout, language and appearance. The gallery includes minimum windows and larger text. The controls tour exercises keyboard shortcuts on a native window. Set `MARSA_REVIEW_TOUR=controls` on the isolated interactive executable to record that sequence.
 
 | Choice | Best fit | Trade-off |
 |---|---|---|
@@ -39,13 +56,9 @@ The first reference suggested the inset work surface, soft surround and selectiv
 
 ## Make Marsa yours · اجعل مرسى على ذوقك
 
-| Choose a style | Personalize if useful |
-|---|---|
-| ![Native onboarding](captures/onboarding-en-light.jpg) | ![Arabic choices](captures/onboarding-colors-ar-light.jpg) |
+The [Arabic dark window](captures/current-onboarding-ar-dark.jpg) shows the same four named choices. Pick a miniature or use ↑ and ↓ or 1–4. Continue, skip, restore the recommendations or enter Colors and spacing for System, Light, Dark, accent and density. Return without losing the draft. No account or live engine is involved.
 
-The [Arabic dark window](captures/onboarding-ar-dark.jpg) shows the same four named choices. Pick a miniature or use ↑ and ↓ or 1–4. Continue, skip, restore the recommendations or enter Colors and spacing for System, Light, Dark, accent and density. Return without losing the draft. No account or live engine is involved.
-
-In Settings → Appearance, choose Workspace style. ⌥⌘A opens [Appearance](captures/appearance-en-light.jpg) and ⌥⌘S opens [the picker](captures/style-selector-en-light.jpg) directly. Try a different style, then Previous style, Back to Appearance, Apply or Escape. ⌘Enter confirms valid edits. ⌘B toggles labels. Inspect [the minimum selector](captures/style-min-ar-dark.jpg), [custom colors](captures/custom-editor-ar-dark.jpg), [a saved profile after relaunch](captures/restored.jpg) and [view options](captures/view-options-en-dark.jpg).
+In Settings → Appearance, choose Workspace style. ⌥⌘A opens [Appearance](captures/current-tide-appearance-en-light.jpg) and ⌥⌘S opens [the picker](captures/current-style-selector-en-light.jpg) directly. Try a different style, then Previous style, Back to Appearance, Apply or Escape. ⌘Enter confirms valid edits. ⌘B toggles labels. Inspect [the minimum selector](captures/style-min-ar-dark.jpg), [custom colors](captures/current-custom-editor-ar-dark.jpg), [a saved profile after relaunch](captures/restored.jpg) and [view options](captures/view-options-en-dark.jpg).
 
 | Harbor with unhealthy filter | Same window after switching to Studio |
 |---|---|
@@ -87,12 +100,14 @@ Follow [the build prerequisites and commands](../../../tests/bench/README.md#des
 ./tests/bench/review.sh gallery
 ```
 
-The local package is `target/qualification/v3/review/index.html`. It was rebuilt on this machine using the preserved historical revisions. Open it offline, compare releases side by side, switch locale or scene, and click either image to see its original resolution. The silent video is a scripted native session captured from the review PID's own window. It uses GPUI keyboard dispatch and fixture actions, including injected search and selection. It is separate from the rendering benchmarks.
+The latest local package is `target/qualification/v3/current/review/index.html`. The earlier package remains at `target/qualification/v3/review/index.html`. It was rebuilt on this machine using the preserved historical revisions. Open it offline, compare releases side by side, switch locale or scene, and click either image to see its original resolution. The silent video is a scripted native session captured from the review PID's own window. It uses GPUI keyboard dispatch and fixture actions, including injected search and selection. It is separate from the rendering benchmarks.
 
 To reproduce the package, collect the historical galleries as `original-images`, `v1-images`, `v2-images`, and the current gallery as `v3-images` under one directory. Use the qualifying revision listed in [the measurements](performance.md). Add optional `pass1-images`, `pass2-images` and `pass3-images`. Save the 16 chrome-bearing windows in `windows` with names such as `harbor-ar-dark.png`. Record the isolated interactive executable with `MARSA_REVIEW_TOUR=1`, save `tour.mp4`, and capture `onboarding-native.png` and `restored.png`. Run `python3 tests/bench/review-package.py target/qualification/v3` with Python, Node and FFmpeg available. The [generator](../../../tests/bench/review-package.py) validates PNG chunks, variant sets, JavaScript syntax and video decoding. Keep the full package local. Only scaled native evidence and sanitized measurements are versioned.
 
 ## Verification and next gate
 
-The locked release desktop build, qualification executable, formatting, workspace check, both Clippy configurations, brand validation, preview library tests and workspace tests passed locally. A concurrent build first consumed an outdated compiled core. A later run lacked a port-owner result under load. The owner lookup has a one-second deadline. The isolated retry and full rerun passed without changing that check. Platform-dependent ignored tests remain outside this evidence.
+For the toolbar and controls update, the locked preview build, default GUI check, formatting, preview Clippy, 103 library tests and the 664-frame native gallery passed locally. The native host initially took keyboard focus after creating the desktop. Restoring desktop focus after mount made the shortcuts available before the first click. The review tour checks both navigation states, Appearance, style selection and Escape. The pulse now finishes after four seconds unless the pointer stays on the engine. The earlier timing series does not qualify the updated controls.
+
+In the earlier V3 review, the locked release desktop build, qualification executable, formatting, workspace check, both Clippy configurations, brand validation, preview library tests and workspace tests passed locally. A concurrent build first consumed an outdated compiled core. A later run lacked a port-owner result under load. The owner lookup has a one-second deadline. The isolated retry and full rerun passed without changing that check. Platform-dependent ignored tests remain outside this evidence.
 
 The next decision belongs to the owner. Choose whether Harbor is the recommended starting point and which visual changes remain. Only after separate authorization should a later task qualify live service continuity, assistive technology, prolonged stability and the migration sequence in [the original review](../README.md#acceptance-and-migration-order). No default or production onboarding change is part of this review.
