@@ -11,8 +11,15 @@ use std::{path::PathBuf, time::Instant};
 
 use marsa_ui::preferences::WorkspaceDesign;
 
+#[cfg(feature = "design-preview")]
+mod v3;
+
 fn design(name: &str) -> WorkspaceDesign {
     match name.split('-').next() {
+        Some("harbor" | "onboarding" | "style" | "switch") => WorkspaceDesign::Harbor,
+        Some("sample") => workspace::layouts::fixture()
+            .map(|item| item.id)
+            .unwrap_or_default(),
         Some("studio") => WorkspaceDesign::Studio,
         Some("tide") => WorkspaceDesign::Tide,
         _ => WorkspaceDesign::Lagoon,
@@ -20,7 +27,17 @@ fn design(name: &str) -> WorkspaceDesign {
 }
 
 pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> Entity<Desktop> {
-    bind_keys(cx);
+    // GPUI appends bindings to the application keymap. Opening another
+    // snapshot or reopening the preview must not register them again.
+    if cx
+        .key_bindings()
+        .borrow()
+        .bindings_for_action(&OpenCommandPalette)
+        .next()
+        .is_none()
+    {
+        bind_keys(cx);
+    }
     cx.new(|cx| {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
@@ -43,11 +60,13 @@ pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> E
             };
             if PREVIEW {
                 let requested = std::env::var("MARSA_REVIEW_DESIGN").unwrap_or_default();
-                let stored = appearance::load_profile();
+                let (stored, recovered) = appearance::load_profile();
+                shell.profile_notice = recovered.then_some(gui::GUI_PREVIEW_RECOVERY);
                 let mut options = stored.unwrap_or_default();
                 if stored.is_none() || !requested.is_empty() {
-                    options.design = design(&requested);
-                    options.collapsed = options.design == WorkspaceDesign::Lagoon;
+                    if !requested.is_empty() {
+                        options.select(design(&requested));
+                    }
                     options.language = if variant.starts_with("ar-") {
                         Language::Arabic
                     } else {
@@ -58,6 +77,13 @@ pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> E
                 shell.apply_options(options, window, cx);
             }
             shell.sync_appearance(window, cx);
+            if PREVIEW && std::env::var_os("MARSA_REVIEW_ONBOARD").is_some() {
+                // The component Root owns dialog state and wraps this entity
+                // only after construction. Wait for the first mounted frame.
+                cx.on_next_frame(window, |shell, window, cx| {
+                    shell.select_style(true, window, cx);
+                });
+            }
             if PREVIEW && std::env::var_os("MARSA_REVIEW_TOUR").is_some() {
                 tour(window, cx);
             }
@@ -71,10 +97,16 @@ pub(crate) fn workspace(window: &mut Window, cx: &mut App, state: AppState) -> E
     })
 }
 
-pub(crate) fn capture(
+pub(crate) async fn capture(
     app: &mut gpui::AsyncApp,
     generate: impl Fn(usize) -> DockerInventory,
 ) -> Result<(), String> {
+    #[cfg(feature = "design-preview")]
+    if let Ok(mode) = std::env::var("MARSA_REVIEW")
+        && matches!(mode.as_str(), "stress" | "matrix")
+    {
+        return v3::run(app, generate, &mode).await;
+    }
     let folder =
         PathBuf::from(std::env::var_os("MARSA_CAPTURE_DIR").ok_or("capture directory required")?);
     let bench = std::env::var("MARSA_REVIEW").as_deref() == Ok("bench");
@@ -82,6 +114,40 @@ pub(crate) fn capture(
     if !bench {
         cases.extend(
             [
+                "harbor",
+                "harbor-min",
+                "harbor-cards",
+                "harbor-cards-compact",
+                "harbor-cards-appearance",
+                "harbor-metrics-id",
+                "harbor-cards-long",
+                "harbor-cards-hidden",
+                "harbor-cards-menu",
+                "harbor-cards-pending",
+                "view-options",
+                "onboarding-colors",
+                "onboarding-studio",
+                "style-lagoon",
+                "style-tide",
+                "harbor-compact",
+                "harbor-collapsed",
+                "harbor-appearance",
+                "harbor-wide",
+                "harbor-large-text",
+                "harbor-summary",
+                "harbor-stacked",
+                "harbor-flat",
+                "harbor-metrics",
+                "harbor-cards-min",
+                "studio-cards-min",
+                "tide-cards-min",
+                "lagoon-cards-min",
+                "onboarding",
+                "onboarding-min",
+                "style-selector",
+                "style-min",
+                "sample",
+                "switch",
                 "lagoon",
                 "studio",
                 "tide",
@@ -181,6 +247,12 @@ pub(crate) fn capture(
                 .flat_map(|(_, tabs)| tabs.iter().map(|t| format!("settings-{t:?}"))),
         );
     }
+    if let Ok(subset) = std::env::var("MARSA_REVIEW_CASES") {
+        cases.retain(|case| subset.split(',').any(|wanted| wanted == case));
+        if cases.is_empty() {
+            return Err("unknown review cases".into());
+        }
+    }
     for case in cases {
         let count = match case.as_str() {
             "inventory" => 50_000,
@@ -197,7 +269,7 @@ pub(crate) fn capture(
             _ => EngineState::Ready,
         };
         let mut data = generate(count);
-        if case == "long" {
+        if case == "long" || case.ends_with("-long") {
             data.containers[0].names = vec![
                 "/atlas-api-integration-tests-internationalization-release-candidate-020".into(),
             ];
@@ -210,12 +282,14 @@ pub(crate) fn capture(
             snapshot(data, engine)
         };
         let (width, height) = match case.as_str() {
-            "minimum" | "lagoon-min" | "studio-min" | "tide-min" => (960., 600.),
+            "minimum" | "harbor-min" | "lagoon-min" | "studio-min" | "tide-min"
+            | "onboarding-min" | "style-min" | "harbor-cards-min" | "studio-cards-min"
+            | "tide-cards-min" | "lagoon-cards-min" => (960., 600.),
             "narrow" | "narrow-editor" => (1024., 700.),
             "medium" => (1280., 800.),
             "laptop" => (1512., 982.),
             "desktop" => (1728., 1117.),
-            "wide" => (1920., 1080.),
+            "wide" | "harbor-wide" | "harbor-summary" => (1920., 1080.),
             "large" => (2560., 1440.),
             _ => (1440., 900.),
         };
@@ -277,9 +351,9 @@ pub(crate) fn capture(
                     }
                     direction::set_locale(locale, cx);
                     root.update(cx, |shell, cx| {
-                        if case == "large-text" || case == "small-text" {
+                        if case.ends_with("large-text") || case == "small-text" {
                             use marsa_ui::preferences::UiFontSize;
-                            shell.display.ui_font_size = if case == "large-text" {
+                            shell.display.ui_font_size = if case.ends_with("large-text") {
                                 UiFontSize::ExtraLarge
                             } else {
                                 UiFontSize::Small
@@ -320,16 +394,38 @@ pub(crate) fn capture(
                                 Language::English
                             };
                             o.theme = theme;
-                            o.design = if bench {
+                            o.select(if bench {
                                 design(&std::env::var("MARSA_REVIEW_DESIGN").unwrap_or_default())
                             } else {
                                 design(&case)
-                            };
-                            o.collapsed = shell.collapsed
-                                || (o.design == WorkspaceDesign::Lagoon && case != "expanded");
+                            });
+                            if case == "onboarding-studio" {
+                                o.select(WorkspaceDesign::Studio);
+                            }
+                            if case == "style-lagoon" {
+                                o.select(WorkspaceDesign::Lagoon);
+                            }
+                            if case == "style-tide" {
+                                o.select(WorkspaceDesign::Tide);
+                            }
+                            if case == "expanded" || case == "harbor-collapsed" || shell.collapsed {
+                                o.set_collapsed(case != "expanded");
+                            }
+                            if case == "harbor-summary" {
+                                o.set_summary(true);
+                            }
+                            o.containers.cards = case.contains("-cards") || case == "cards";
+                            o.containers.table_metrics = case.starts_with("harbor-metrics");
+                            o.containers.stacked =
+                                matches!(case.as_str(), "harbor-stacked" | "list" | "calm");
+                            o.containers.flat =
+                                matches!(case.as_str(), "harbor-flat" | "list" | "calm");
                             o.compact = case.ends_with("-compact")
                                 || matches!(case.as_str(), "compact" | "developer");
-                            o.show_id = matches!(case.as_str(), "developer" | "columns");
+                            o.show_id = matches!(
+                                case.as_str(),
+                                "developer" | "columns" | "harbor-metrics-id"
+                            );
                             o.show_age = case != "columns";
                             o.show_ports = case != "columns";
                             o.accent = match case.as_str() {
@@ -353,6 +449,12 @@ pub(crate) fn capture(
                             }
                             shell.editor = None;
                             shell.apply_options(o, window, cx);
+                            if case.starts_with("onboarding") || case.starts_with("style-") {
+                                shell.select_style(case.starts_with("onboarding"), window, cx);
+                                if case == "onboarding-colors" {
+                                    shell.style_personalize(window, cx);
+                                }
+                            }
                             if case == "calm" {
                                 workspace::set_density(
                                     marsa_ui::tokens::workspace::Density::Airy,
@@ -362,6 +464,8 @@ pub(crate) fn capture(
                             if matches!(
                                 case.as_str(),
                                 "appearance"
+                                    | "harbor-appearance"
+                                    | "harbor-cards-appearance"
                                     | "studio-appearance"
                                     | "tide-appearance"
                                     | "reset"
@@ -380,7 +484,20 @@ pub(crate) fn capture(
                         }
                         shell.sync_appearance(window, cx);
                         shell.containers.update(cx, |view, cx| {
-                            view.review_state(state.clone(), &case, window, cx)
+                            view.review_state(
+                                state.clone(),
+                                if case.contains("-cards-min") {
+                                    "cards"
+                                } else if case == "switch" || case == "harbor-cards-hidden" {
+                                    "hidden"
+                                } else if case == "harbor-cards-pending" {
+                                    "pending"
+                                } else {
+                                    &case
+                                },
+                                window,
+                                cx,
+                            )
                         });
                         cx.notify();
                     });
@@ -448,6 +565,8 @@ pub(crate) fn capture(
                         && matches!(
                             case.as_str(),
                             "menu"
+                                | "view-options"
+                                | "harbor-cards-menu"
                                 | "hover"
                                 | "context"
                                 | "advanced"
@@ -489,6 +608,54 @@ pub(crate) fn capture(
                     pixels
                         .save(folder.join(format!("{case}-{name}.png")))
                         .map_err(|e| e.to_string())?;
+                    if PREVIEW
+                        && matches!(
+                            case.as_str(),
+                            "onboarding" | "style-selector" | "style-min" | "onboarding-min"
+                        )
+                    {
+                        assert!(root.read(cx).selecting_style());
+                        press("2", window, cx)?;
+                        assert_eq!(root.read(cx).options.design, WorkspaceDesign::Studio);
+                        press("up", window, cx)?;
+                        assert_eq!(root.read(cx).options.design, WorkspaceDesign::Lagoon);
+                        press("down", window, cx)?;
+                        assert_eq!(root.read(cx).options.design, WorkspaceDesign::Studio);
+                        press("escape", window, cx)?;
+                        assert_eq!(root.read(cx).options.design, WorkspaceDesign::Harbor);
+                        assert!(!root.read(cx).selecting_style());
+                    }
+                    if PREVIEW && case == "switch" {
+                        root.read(cx).focus.clone().focus(window, cx);
+                        window.draw(cx).clear(cx);
+                        press("cmd-alt-s", window, cx)?;
+                        assert!(root.read(cx).selecting_style());
+                        press("2", window, cx)?;
+                        press("cmd-enter", window, cx)?;
+                        assert_eq!(root.read(cx).options.design, WorkspaceDesign::Studio);
+                        assert!(root.read(cx).editor.is_none());
+                        root.read(cx).containers.read(cx).assert_context();
+                        window.draw(cx).clear(cx);
+                        let frame = window.render_snapshot().map_err(|e| e.to_string())?;
+                        frame
+                            .save(folder.join(format!("switched-{name}.png")))
+                            .map_err(|e| e.to_string())?;
+                    }
+                    if PREVIEW && case == "sample" {
+                        let o = root.read(cx).options;
+                        let sample = workspace::layouts::fixture().ok_or("fixture missing")?;
+                        assert_eq!(o.design, sample.id);
+                        assert_eq!(root.read(cx).locale, locale);
+                        assert_eq!(o.theme, theme);
+                        assert!(workspace::policy(cx).tabs);
+                        root.update(cx, |shell, cx| {
+                            let mut next = o;
+                            next.select(WorkspaceDesign::Harbor);
+                            shell.apply_options(next, window, cx);
+                        });
+                        window.draw(cx).clear(cx);
+                        assert_eq!(root.read(cx).options.design, WorkspaceDesign::Harbor);
+                    }
                     if PREVIEW && case == "appearance" {
                         // Both hit areas stay put as checkmarks appear and disappear.
                         for (target, reverse, soft) in [
@@ -501,13 +668,36 @@ pub(crate) fn capture(
                             let o = root.read(cx).options;
                             assert_eq!((o.reverse_gradient, o.soft_gradient), (reverse, soft));
                         }
+                        root.update(cx, |shell, cx| shell.focus_reverse(window, cx));
+                        window.draw(cx).clear(cx);
+                        press("space", window, cx)?;
+                        assert!(root.read(cx).options.reverse_gradient);
+                        window.draw(cx).clear(cx);
+                        press("tab", window, cx)?;
+                        window.draw(cx).clear(cx);
+                        press("space", window, cx)?;
+                        assert!(root.read(cx).options.soft_gradient);
                     }
-                    if PREVIEW && matches!(case.as_str(), "menu" | "context" | "advanced") {
+                    if PREVIEW && case == "view-options" {
+                        pointer("choose-cards", locale, window, cx);
+                    }
+                    if PREVIEW
+                        && matches!(
+                            case.as_str(),
+                            "menu" | "context" | "advanced" | "harbor-cards-menu"
+                        )
+                    {
                         press("escape", window, cx)?;
                     }
                     if case == "confirm" || case == "create" {
                         use marsa_ui::gpui_component::WindowExt as _;
                         assert!(window.has_active_dialog(cx));
+                        if PREVIEW {
+                            root.update(cx, |shell, cx| shell.select_style(false, window, cx));
+                            assert!(
+                                !root.read(cx).selecting_style() && window.has_active_dialog(cx)
+                            );
+                        }
                         window.dispatch_keystroke(
                             gpui::Keystroke::parse("escape").map_err(|e| e.to_string())?,
                             cx,
@@ -519,6 +709,10 @@ pub(crate) fn capture(
                 })
             })
             .map_err(|e| e.to_string())??;
+            #[cfg(feature = "design-preview")]
+            if case == "view-options" {
+                app.update(|cx| root.read(cx).containers.read(cx).assert_cards(true));
+            }
         }
         app.update(|cx| {
             cx.update_window(handle.into(), |_, window, cx| -> Result<(), String> {
@@ -537,7 +731,7 @@ pub(crate) fn capture(
                     let original = root.read(cx).palette;
                     root.update(cx, |shell, cx| {
                         let mut next = shell.options;
-                        next.design = WorkspaceDesign::Studio;
+                        next.select(WorkspaceDesign::Studio);
                         next.custom_accent = Some([0; 3]);
                         next.language = Language::English;
                         next.theme = Theme::Light;
@@ -578,6 +772,17 @@ pub(crate) fn capture(
             })
         })
         .map_err(|e| e.to_string())??;
+        if !bench {
+            // Let AppKit release closed snapshots between cases. A synchronous
+            // loop can retain autoreleased native objects across the gallery.
+            let weak = root.downgrade();
+            drop(root);
+            app.background_executor()
+                .timer(std::time::Duration::from_millis(10))
+                .await;
+            app.update(|cx| assert!(cx.windows().is_empty()));
+            assert!(weak.upgrade().is_none(), "retained desktop after {case}");
+        }
     }
     Ok(())
 }
@@ -612,7 +817,10 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
     };
     let position = match case {
         "lagoon-running" => logical(1290., 420.),
-        "studio-running" => logical(440., 108.),
+        "studio-running" => logical(440., if locale == Locale::Arabic { 128. } else { 108. }),
+        "choose-cards" => logical(1075., 242.),
+        "view-options" => logical(1060., 176.),
+        "harbor-cards-menu" => logical(438., 289.),
         "reset" => logical(1390., 112.),
         "reverse-toggle" => logical(1162., 570.),
         "soft-toggle" => logical(1318., 570.),
@@ -623,7 +831,7 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
         "context" => point(px(728.), px(316.)),
         _ => point(px(x), px(316.)),
     };
-    let button = if case == "context" {
+    let button = if matches!(case, "context" | "harbor-cards-menu") {
         gpui::MouseButton::Right
     } else {
         gpui::MouseButton::Left
@@ -666,78 +874,93 @@ fn tour(window: &mut Window, cx: &mut Context<Desktop>) {
     window.activate_window();
     cx.spawn_in(window, async move |weak, cx| {
         for step in [
-            "images",
-            "containers",
-            "narrow",
-            "scroll",
-            "wide",
+            "onboarding",
+            "1",
+            "3",
+            "4",
+            "colors",
+            "colors",
+            "cmd-enter",
+            "cmd-f",
             "search",
+            "select",
             "filter",
+            "cmd-alt-a",
+            "styles",
+            "2",
+            "cmd-enter",
+            "cards",
             "clear",
-            "advanced",
-            "escape",
-            "context",
-            "escape",
-            "multi",
-            "clear",
+            "table",
             "rail",
-            "studio",
-            "studio-cards",
-            "tide",
-            "main",
-            "lagoon",
             "editor",
             "ocean",
             "dark",
             "arabic",
-            "close",
+            "compact",
+            "gradient",
+            "cmd-enter",
+            "editor",
+            "reset",
+            "escape",
         ] {
             cx.background_executor()
-                .timer(std::time::Duration::from_millis(900))
+                .timer(std::time::Duration::from_millis(1250))
                 .await;
             println!("tour,{step}");
             if cx
                 .update(|window, cx| {
                     window.refresh();
                     match step {
-                        "escape" => {
-                            let _ = press("escape", window, cx);
+                        "cmd-alt-a" | "cmd-enter" | "escape" | "cmd-f" | "1" | "2" | "3" | "4" => {
+                            if let Err(e) = press(step, window, cx) {
+                                eprintln!("{e}");
+                            }
                         }
-                        "advanced" | "context" => pointer(step, Locale::EnglishUs, window, cx),
                         _ => {
                             let _ = weak.update(cx, |shell, cx| {
+                                let mut o = shell.current_options(cx);
                                 match step {
-                                    "images" => shell.navigate(Route::Images, cx),
-                                    "containers" => shell.navigate(Route::Containers, cx),
-                                    "narrow" => window.resize(size(px(1000.), px(620.))),
-                                    "wide" => window.resize(size(px(1440.), px(900.))),
-                                    "scroll" => shell.containers.read(cx).review_scroll(7),
-                                    "rail" => shell.collapsed = !shell.collapsed,
-                                    "studio" | "tide" | "lagoon" => {
-                                        let mut next = shell.options;
-                                        next.design = design(step);
-                                        next.collapsed = next.design == WorkspaceDesign::Lagoon;
-                                        shell.apply_options(next, window, cx);
-                                    }
+                                    "onboarding" => shell.select_style(true, window, cx),
+                                    "styles" => shell.select_style(false, window, cx),
+                                    "colors" => shell.style_personalize(window, cx),
+                                    "rail" => shell.toggle_navigation(cx),
                                     "editor" => shell.edit_appearance(window, cx),
-                                    "ocean" | "dark" | "arabic" => {
-                                        let mut settings = shell.options;
-                                        settings.language = if step == "arabic" {
-                                            Language::Arabic
-                                        } else {
-                                            Language::English
-                                        };
-                                        settings.theme = if step == "ocean" {
-                                            Theme::Light
-                                        } else {
-                                            Theme::Dark
-                                        };
-                                        settings.accent = AccentColor::Ocean;
-                                        settings.compact = true;
-                                        settings.collapsed = false;
-                                        shell.apply_options(settings, window, cx);
+                                    "table" | "cards" => {
+                                        o.containers.cards = step == "cards";
+                                        shell.apply_options(o, window, cx);
                                     }
-                                    "close" => shell.dismiss_editor(false, window, cx),
+                                    "ocean" | "dark" | "arabic" | "compact" | "gradient"
+                                    | "reset" => {
+                                        match step {
+                                            "ocean" => o.accent = AccentColor::Ocean,
+                                            "dark" => o.theme = Theme::Dark,
+                                            "arabic" => o.language = Language::Arabic,
+                                            "compact" => o.compact = true,
+                                            "gradient" => {
+                                                o.reverse_gradient = true;
+                                                o.soft_gradient = true;
+                                            }
+                                            _ => {
+                                                let language = o.language;
+                                                o = Default::default();
+                                                o.language = language;
+                                            }
+                                        }
+                                        shell.apply_options(o, window, cx);
+                                    }
+                                    "search" | "select" | "filter" => {
+                                        shell.containers.update(cx, |view, cx| match step {
+                                            "search" => view.review_edit("diagnose", window, cx),
+                                            "select" => view.review_edit("single", window, cx),
+                                            _ => view.review_state(
+                                                shell.state.clone(),
+                                                "hidden",
+                                                window,
+                                                cx,
+                                            ),
+                                        })
+                                    }
                                     _ => shell.containers.update(cx, |v, cx| {
                                         v.review_state(shell.state.clone(), step, window, cx)
                                     }),

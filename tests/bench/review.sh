@@ -5,8 +5,8 @@ cd "$(dirname "$0")/../.."
 mode=${1:-interactive}
 variant=${2:-en-light}
 design=${3:-}
-case "$design" in ""|lagoon|studio|tide) ;; *) echo 'Expected lagoon, studio or tide' >&2; exit 2;; esac
-case "$mode" in interactive|gallery|bench) ;; *) echo 'Expected interactive, gallery or bench' >&2; exit 2;; esac
+case "$design" in ""|lagoon|studio|tide|harbor) ;; *) echo 'Expected lagoon, studio, tide or harbor' >&2; exit 2;; esac
+case "$mode" in interactive|gallery|bench|onboarding) ;; *) echo 'Expected interactive, onboarding, gallery or bench' >&2; exit 2;; esac
 case "$variant" in en-light|en-dark|ar-light|ar-dark) ;; *) echo 'Expected en-light, en-dark, ar-light or ar-dark' >&2; exit 2;; esac
 out="$PWD/target/qualification"
 mkdir -p "$out"
@@ -21,5 +21,10 @@ assert len(paths)==1
 print(paths[0])' <"$home/build.jsonl")
 folder=$(mktemp -d "$out/review.XXXXXX")
 echo "Review output in $folder"
+extras=()
+if [ "$mode" = onboarding ]; then
+  mode=interactive
+  extras+=(MARSA_REVIEW_ONBOARD=1)
+fi
 exec env -i PATH=/usr/bin:/bin HOME="$home" DOCKER_HOST="unix://$home/docker.sock" \
-  MARSA_REVIEW_LARGE=1 MARSA_REVIEW_DESIGN="$design" MARSA_REVIEW_PROFILE="$out/appearance-v2.json" MARSA_CAPTURE_DIR="$folder" MARSA_REVIEW="$mode" MARSA_REVIEW_VARIANT="$variant" "$fixture"
+  MARSA_REVIEW_LARGE=1 MARSA_REVIEW_DESIGN="$design" MARSA_REVIEW_PROFILE="$out/appearance-v3.json" MARSA_REVIEW_LEGACY="$out/appearance-v2.json" ${extras[@]+"${extras[@]}"} MARSA_CAPTURE_DIR="$folder" MARSA_REVIEW="$mode" MARSA_REVIEW_VARIANT="$variant" "$fixture"
