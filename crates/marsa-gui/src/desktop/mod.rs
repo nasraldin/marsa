@@ -4,6 +4,8 @@ mod background;
 mod environment;
 mod environment_health;
 mod overview;
+#[cfg(feature = "qualification")]
+pub(crate) mod review;
 
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 mod navigation;
@@ -121,6 +123,16 @@ impl Desktop {
         let initial_focus = focus.clone();
         window.on_next_frame(move |window, cx| initial_focus.focus(window, cx));
         let services = session::attach(window, locale, cx);
+        Self::compose(window, locale, services, focus, cx)
+    }
+
+    fn compose(
+        window: &mut Window,
+        locale: Locale,
+        services: Option<Arc<Services>>,
+        focus: FocusHandle,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let accent = AccentColor::default();
         let palette = palette_for(window, Theme::System).with_accent(accent);
         let _appearance_subscription = cx.observe_window_appearance(window, |this, window, cx| {

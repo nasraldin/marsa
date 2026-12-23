@@ -41,9 +41,10 @@ pub(super) fn open(
     window: &mut Window,
     cx: &mut Context<ContainerView>,
 ) {
-    let Some(services) = view.services.clone() else {
+    let services = view.services.clone();
+    if services.is_none() && !cfg!(feature = "qualification") {
         return;
-    };
+    }
     if view.command_pending || window.has_active_dialog(cx) {
         return;
     }
@@ -101,6 +102,9 @@ pub(super) fn open(
         let pending_view = view.clone();
         let endpoint = endpoint.clone();
         let submit = Rc::new(move |cx: &mut marsa_ui::gpui::App| {
+            let Some(services) = &services else {
+                return false;
+            };
             if force_required && !force_for_action.get() {
                 return false;
             }

@@ -169,12 +169,16 @@ impl Fixture {
 }
 
 fn ready(data: DockerInventory) -> AppState {
+    snapshot(data, EngineState::Ready)
+}
+
+pub(crate) fn snapshot(data: DockerInventory, engine: EngineState) -> AppState {
     let store = Store::default();
     store.apply(
         DaemonEvent {
             body: Some(Body::Snapshot(DaemonSnapshot {
                 engine: Some(EngineStatus {
-                    state: EngineState::Ready.into(),
+                    state: engine.into(),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -188,6 +192,25 @@ fn ready(data: DockerInventory) -> AppState {
 }
 
 async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> Result<(), String> {
+    if std::env::var_os("MARSA_REVIEW").is_some() {
+        // A synchronous run otherwise finishes before GPUI can publish its first PNG.
+        use marsa_ui::gpui::{ImgResourceLoader, Resource};
+        let source = Resource::Embedded(marsa_ui::MARSA_MARK.into());
+        let start = Instant::now();
+        loop {
+            if let Some(result) = cx.update(|cx| cx.fetch_asset::<ImgResourceLoader>(&source)) {
+                result.map_err(|e| e.to_string())?;
+                break;
+            }
+            if start.elapsed() > Duration::from_secs(5) {
+                return Err("brand asset did not load".into());
+            }
+            cx.background_executor()
+                .timer(Duration::from_millis(5))
+                .await;
+        }
+        return cx.update(|cx| crate::desktop::review::capture(cx, generate));
+    }
     let timer = cx.background_executor().clone();
     if std::env::var_os("MARSA_BENCH_VISIBLE").is_some() {
         return visible(cx, ready(generate(50_000))).await;
@@ -548,6 +571,12 @@ fn scroll_frame(
 
 /// Measure production views, injected log streams and window lifetimes without contacting Docker.
 pub fn qualify(generate: impl Fn(usize) -> DockerInventory + 'static) {
+    if std::env::var("MARSA_REVIEW").as_deref() == Ok("interactive") {
+        let _ = marsa_ui::run(move |window, cx, _| {
+            crate::desktop::review::workspace(window, cx, ready(generate(10)))
+        });
+        return;
+    }
     marsa_ui::run_qualification(move |cx| {
         cx.spawn(async move |cx| {
             if let Err(error) = run(cx, generate).await {
@@ -558,4 +587,88 @@ pub fn qualify(generate: impl Fn(usize) -> DockerInventory + 'static) {
         })
         .detach();
     });
+}
+
+impl ContainerView {
+    pub(crate) fn review_state(
+        &mut self,
+        state: AppState,
+        case: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.replace_snapshot(state, cx);
+        self.prepare_search(window, cx);
+        let ids = self.state.containers();
+        let n = match case {
+            "single" => 1,
+            "multi" | "confirm" | "pending" => 3,
+            "all" => ids.len(),
+            _ => 0,
+        };
+        self.selected = Rc::new(ids.keys().take(n).cloned().collect());
+        self.command_pending = case == "pending";
+        self.command_failed = case == "failure";
+        if case == "confirm" {
+            self.request_remove(self.selected.iter().cloned().collect(), window, cx);
+        }
+        for (name, tab) in [
+            ("detail", Tab::Overview),
+            ("logs", Tab::Logs),
+            ("stats", Tab::Stats),
+            ("inspect", Tab::Inspect),
+            ("terminal", Tab::Terminal),
+            ("files", Tab::Files),
+        ] {
+            if case == name
+                && let Some(id) = ids.keys().next()
+            {
+                self.open_detail(ContainerTarget::Marsa(id.clone()), cx);
+                self.set_tab(tab, cx);
+            }
+        }
+        self.mode = match case {
+            "cards" => list::ViewMode::Cards,
+            "tree" => list::ViewMode::Tree,
+            "list" => list::ViewMode::List,
+            _ => list::ViewMode::Table,
+        };
+        if case == "filter" {
+            self.set_status_filter(StatusFilter::Running, cx);
+        }
+        if matches!(case, "search" | "none" | "focus")
+            && let Some(input) = &self.input
+        {
+            let text = match case {
+                "search" => "atlas",
+                "none" => "not-deployed",
+                _ => "",
+            };
+            input.update(cx, |input, cx| {
+                input.set_value(text, window, cx);
+                input.focus(window, cx);
+            });
+            self.query = text.into();
+        }
+    }
+
+    pub(crate) fn review_edit(&mut self, case: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match case {
+            "search" => self.query = "worker-20".into(),
+            "filter" => {
+                self.query.clear();
+                self.set_status_filter(StatusFilter::Running, cx);
+            }
+            "single" => {
+                self.selected = Rc::new(self.state.containers().keys().take(1).cloned().collect())
+            }
+            "all" => self.selected = Rc::new(self.state.containers().keys().cloned().collect()),
+            _ => self.prepare_search(window, cx),
+        }
+        cx.notify();
+    }
+    pub(crate) fn review_scroll(&self, index: usize) {
+        self.list_scroll
+            .scroll_to_item_strict(index, ScrollStrategy::Top);
+    }
 }

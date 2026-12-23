@@ -122,6 +122,12 @@ enum Notice {
 }
 
 impl SystemView {
+    #[cfg(feature = "qualification")]
+    pub(crate) fn review_tab(&mut self, tab: SettingsTab) {
+        self.settings = Some((Settings::default(), 1));
+        self.settings_tab = tab;
+    }
+
     pub(crate) fn external_inventory_pending(&self) -> bool {
         self.external_inventory_task.is_some()
     }
