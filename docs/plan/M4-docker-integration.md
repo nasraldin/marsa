@@ -438,3 +438,12 @@ MACOSX_DEPLOYMENT_TARGET=27.0 cargo test --locked -p marsad --test packaged_runt
   - A clean installation exposes no runtime agent. A build grant ends with its session. A runtime grant lets the chosen development container authenticate without storing key material in the container or image.
   - Revoking the grant closes existing connections. Container removal, replacement, VM stop and daemon restart leave new requests denied until reauthorized. Other workloads receive only the access permitted by the approved threat model.
   - The release compatibility matrix links each supported workflow to a passing test and identifies provider limitations.
+
+### M4-29 Audit the container runtime and bound inventory persistence
+
+- **Status:** in progress
+- **Depends on:** M4-26
+- **Docs:** [Overview](../02-architecture-overview.md), [Daemon](../03-host-daemon.md), [Ports](../14-future-platforms.md)
+- **Do:** Trace a Desktop-free Docker request, reconcile the platform boundaries and eliminate redundant inventory writes in the running daemon.
+- **Deliver:** Runtime diagrams, host qualification checks and daemon regression tests.
+- **Accept when:** Document shipped versus proposed paths, activation and recovery, and a repeatable verification procedure. Unchanged reads advance in-memory observation time without replacing the file. Changed sections survive reopen. Failed writes can retry. Slow refreshes do not queue catch-up polls.
