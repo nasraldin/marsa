@@ -11,7 +11,9 @@ pub use maintenance_reviews::{MaintenanceReview, ReviewCadence, ReviewTarget};
 mod preferences;
 mod vm;
 mod workspace;
-pub use workspace::{BackgroundStyle, WorkspaceDesign, WorkspacePreferences};
+pub use workspace::{
+    BackgroundStyle, ContainerPreferences, LayoutKey, WorkspaceDesign, WorkspacePreferences,
+};
 
 pub use network::{NetworkMode, NetworkSettings, ProxySettings};
 pub use preferences::{

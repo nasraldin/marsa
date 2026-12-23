@@ -361,7 +361,10 @@ impl Palette {
         let (start, end) = match (design, self.is_dark()) {
             (Lagoon, false) => (0xeff0fc, 0xe5eff8),
             (Lagoon, true) => (0x202239, 0x111b2a),
-            (Studio, _) => (0x171b32, 0x3d3267),
+            (Studio, false) => (0xe4e6fa, 0xdfe3f5),
+            (Studio, true) => (0x171b32, 0x3d3267),
+            (Harbor | Named(_), false) => (0xffe7da, 0xe2eafa),
+            (Harbor | Named(_), true) => (0x352536, 0x122338),
             (Tide, false) => (0xffdccd, 0xdddeff),
             (Tide, true) => (0x442936, 0x1b2544),
         };

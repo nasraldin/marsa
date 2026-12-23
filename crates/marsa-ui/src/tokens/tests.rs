@@ -376,12 +376,8 @@ fn preview_controls_and_navigation_keep_contrast_across_designs() {
             ] {
                 let [face, ink] = p.workspace_action();
                 assert!(ratio(face, ink) >= 4.5);
-                for design in [Lagoon, Studio, Tide] {
-                    let nav = if design == Studio {
-                        p.with_appearance(Appearance::Dark)
-                    } else {
-                        p
-                    };
+                for design in [Lagoon, Studio, Tide, Harbor] {
+                    let nav = p;
                     for soft in [true, false] {
                         for bg in p.workspace_wash(design, Some(raw), soft) {
                             for role in [TextPrimary, TextMuted, StatusRunning] {

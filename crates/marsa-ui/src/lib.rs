@@ -38,11 +38,12 @@ pub use {
 /// Typed preferences shared with the daemon.
 pub mod preferences {
     pub use marsa_core::settings::{
-        AccentColor, ActivityRetention, BackgroundStyle, DisplaySettings, DownloadFormat,
-        EnvironmentAppearance, EnvironmentIcon, EnvironmentMonitoring, Language, LogBufferSize,
-        LogSettings, MaintenanceReview, NetworkMode, NotificationSettings, OperateApproval,
-        ReviewCadence, ReviewTarget, Settings, TerminalFont, Theme, TimeFormat, UiFont, UiFontSize,
-        UpdateChannel, VmBackend, WorkspaceDesign, WorkspacePreferences, valid_compose_template,
+        AccentColor, ActivityRetention, BackgroundStyle, ContainerPreferences, DisplaySettings,
+        DownloadFormat, EnvironmentAppearance, EnvironmentIcon, EnvironmentMonitoring, Language,
+        LayoutKey, LogBufferSize, LogSettings, MaintenanceReview, NetworkMode,
+        NotificationSettings, OperateApproval, ReviewCadence, ReviewTarget, Settings, TerminalFont,
+        Theme, TimeFormat, UiFont, UiFontSize, UpdateChannel, VmBackend, WorkspaceDesign,
+        WorkspacePreferences, valid_compose_template,
     };
 }
 
