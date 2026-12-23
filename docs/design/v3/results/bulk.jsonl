@@ -1,0 +1,14 @@
+{"cpu_ns":326930083,"rss":113147904,"footprint":83002208,"peak":103531336,"read":0,"written":348160,"energy_nj":738897925,"wakeups":13,"threads":6,"fds":7,"ms":2.8,"host_gpu":23}
+{"cpu_ns":498527375,"rss":113213440,"footprint":83051360,"peak":103531336,"read":0,"written":348160,"energy_nj":1150332111,"wakeups":62,"threads":6,"fds":7,"ms":705.5,"host_gpu":18}
+{"cpu_ns":691937083,"rss":103661568,"footprint":86033224,"peak":107447112,"read":0,"written":720896,"energy_nj":1609431495,"wakeups":102,"threads":6,"fds":7,"ms":937.1,"host_gpu":20}
+{"cpu_ns":877406750,"rss":117391360,"footprint":87147336,"peak":107447112,"read":0,"written":1093632,"energy_nj":2056544336,"wakeups":142,"threads":6,"fds":7,"ms":1166.1,"host_gpu":20}
+{"cpu_ns":1054730875,"rss":105938944,"footprint":87147360,"peak":107447112,"read":0,"written":1093632,"energy_nj":2478051097,"wakeups":190,"threads":6,"fds":7,"ms":1398.3000000000002,"host_gpu":19}
+{"cpu_ns":1242844833,"rss":119046144,"footprint":88114016,"peak":109200224,"read":0,"written":1478656,"energy_nj":2925935033,"wakeups":228,"threads":6,"fds":7,"ms":1629.5,"host_gpu":13}
+{"cpu_ns":1431173500,"rss":105938944,"footprint":88851248,"peak":109380424,"read":0,"written":1867776,"energy_nj":3384387177,"wakeups":266,"threads":6,"fds":7,"ms":1860.5,"host_gpu":11}
+{"cpu_ns":1616545333,"rss":118980608,"footprint":88032072,"peak":109380424,"read":0,"written":1867776,"energy_nj":3811580289,"wakeups":311,"threads":6,"fds":7,"ms":2094.1,"host_gpu":16}
+{"cpu_ns":1824676375,"rss":123207680,"footprint":96011104,"peak":117474144,"read":0,"written":2252800,"energy_nj":4303127262,"wakeups":343,"threads":6,"fds":7,"ms":2334.2999999999997,"host_gpu":32}
+{"cpu_ns":2026849833,"rss":124633088,"footprint":96027488,"peak":117474144,"read":0,"written":2252800,"energy_nj":4736035443,"wakeups":387,"threads":6,"fds":7,"ms":2573.2,"host_gpu":37}
+{"cpu_ns":2268056625,"rss":139771904,"footprint":111231888,"peak":132563856,"read":0,"written":2637824,"energy_nj":5319917158,"wakeups":421,"threads":6,"fds":7,"ms":2890.0,"host_gpu":51}
+{"cpu_ns":2448971708,"rss":148406272,"footprint":117572496,"peak":132563856,"read":0,"written":2637824,"energy_nj":5729763990,"wakeups":455,"threads":6,"fds":7,"ms":3128.5,"host_gpu":57}
+{"cpu_ns":2679538167,"rss":230326272,"footprint":199525264,"peak":203801536,"read":0,"written":2637824,"energy_nj":6585037162,"wakeups":456,"threads":7,"fds":7,"ms":3364.1,"host_gpu":45}
+{"cpu_ns":2864037292,"rss":244662272,"footprint":213746600,"peak":235160512,"read":0,"written":3035136,"energy_nj":6996157823,"wakeups":495,"threads":7,"fds":7,"ms":3595.5,"host_gpu":26}

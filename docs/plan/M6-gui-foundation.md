@@ -356,15 +356,15 @@ context. CLI link management and four-variant acceptance remain open.
 
 ### M6-17 Audit the desktop and prototype the shell and Containers
 
-- **Status:** in progress
+- **Status:** done
 - **Depends on:** M6-16, M4-29
 - **Docs:** [Desktop](../08-gui.md), [Identity](../reference/brand.md), [Desktop qualification](../../tests/bench/README.md)
 - **Do:** Audit existing routes with isolated native fixtures. Compare three original directions. Implement the proposed shell and Containers only behind a development opt-in.
 - **Deliver:** Native review build, bilingual captures, measured comparison, audit, proposed design contract and migration sequence.
 - **Accept when:** Review the four variants, exercise keyboard, responsive, selection and destructive paths, compare bounded draws, and record gaps. Keep the existing default. Owner approval and migration are separate.
 - **V3 extension:** Keep all three styles and add Harbor in the isolated preview. Share resource views, consolidate redundant layouts, demonstrate onboarding and live preferences, test style replacement and compare native release runs on the new Mac. The owner reserves visual acceptance and any migration.
-- **Owner review:** V2 prototype delivered for review. V1 remains at `dd438d16bd80d8cc8f5cc9f5e3986d695aeaf05d`. The [V2 comparison](../design/v2/README.md) matches inventory, density and view mode across three designs on #170. Approval is pending and M6-18 stays gated.
-- **Evidence:** [Native design review](../design/README.md), [audit](../design/audit.md) and matched release measurements for [V1](../design/performance.md) and [V2](../design/v2/performance.md). Owner review is pending. The opt-in remains off.
+- **Owner review:** [V3](../design/v3/README.md) delivered as an isolated preview. [D-045](../15-decisions.md#d-045-retain-multiple-workspace-styles-in-the-isolated-preview) records the choice to retain multiple styles. Explicit approval of the visuals is still pending. V1 remains at `dd438d16bd80d8cc8f5cc9f5e3986d695aeaf05d`. The [V2 comparison](../design/v2/README.md) matches inventory, density and view mode across three designs on #170. Approval is pending and M6-18 stays gated.
+- **Evidence:** [Native design review](../design/README.md), [audit](../design/audit.md) and matched release measurements for [V1](../design/performance.md), [V2](../design/v2/performance.md) and [V3](../design/v3/performance.md). Owner review is pending. The opt-in remains off.
 
 ### M6-18 Qualify the desktop direction selected by the owner
 
