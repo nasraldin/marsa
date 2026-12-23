@@ -77,10 +77,10 @@ record the SHA-256 published for each download.
 
 | Binary | Verified release | Published checksum |
 |---|---|---|
-| Docker CLI | 29.10.0 | [Docker static download](https://download.docker.com/mac/static/stable/aarch64/docker-cli_29.10.0.tgz.sha256) |
-| Compose | 5.8.0 | [Compose release checksum](https://github.com/docker/compose/releases/download/v5.8.0/docker-compose-darwin-aarch64.sha256) |
+| Docker CLI | 29.10.2 | [Docker static download](https://download.docker.com/mac/static/stable/aarch64/docker-cli_29.10.2.tgz.sha256) |
+| Compose | 5.8.1 | [Compose release checksum](https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-darwin-aarch64.sha256) |
 | Buildx | 0.39.1 | [Buildx macOS checksum list](https://github.com/docker/buildx/releases/download/v0.39.1/checksums-signed.txt) |
-| Keychain helper | 0.9.13 | [Keychain helper checksum list](https://github.com/docker/docker-credential-helpers/releases/download/v0.9.13/checksums.txt) |
+| Keychain helper | 0.9.14 | [Keychain helper checksum list](https://github.com/docker/docker-credential-helpers/releases/download/v0.9.14/checksums.txt) |
 
 From the repository root, run `cargo xtask fetch-upstream` with `curl` and
 `tar` available. Use the printed staging directory under `target/upstream/`.

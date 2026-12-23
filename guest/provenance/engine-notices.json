@@ -4,7 +4,7 @@
       "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
     },
     "repository": "moby/buildkit",
-    "tag": "v0.35.0"
+    "tag": "v0.35.2"
   },
   "containerd": {
     "notices": {
@@ -12,7 +12,7 @@
       "NOTICE": "03f0b4bcaecfdb491ef5a7d320e2c2adf886c732d34e3fff87d52dbaec64d8c3"
     },
     "repository": "containerd/containerd",
-    "tag": "v2.4.2"
+    "tag": "v2.4.3"
   },
   "dockerd": {
     "notices": {
@@ -20,7 +20,7 @@
       "NOTICE": "a249c4197359eee43031d16cecb172326f92ee7b6701af99dfe5c3e5b3d5eca9"
     },
     "repository": "moby/moby",
-    "tag": "docker-v29.10.0"
+    "tag": "docker-v29.10.2"
   },
   "runc": {
     "notices": {

@@ -1,6 +1,6 @@
 crate	version	registry_sha256	repository
-accesskit_consumer	0.39.2	f3da8f27636015191b2264ee1df681503170a632cafd832fdc1edfdd4e3a2fd3	https://github.com/AccessKit/accesskit
-accesskit_macos	0.27.2	123828ceeec755b05255e3976cb0852993202de98a0626c97dd8d34246991f84	https://github.com/AccessKit/accesskit
+accesskit_consumer	0.39.3	d3c24cf7f7bebc256ccf27aa3a1e41a3bac8c3ceb8f6a6a61ec987f9f0fca43d	https://github.com/AccessKit/accesskit
+accesskit_macos	0.27.3	1b39619ee890fc2143aea1eb3463c27a7bbf345c8d26d3e95ccb7493f1fa70e8	https://github.com/AccessKit/accesskit
 exr	1.74.3	cb29d0be702adf92c645d9b2f93472906ba83d400e59f98adb3770ce5c18c2f6	https://github.com/johannesvollmer/exrs
 flume	0.12.0	5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be	https://github.com/zesterer/flume
 gpui-base	0.10.0	4f4e5aff50636223b268a687ad5788ec54fa77c8e57ca9e53d158f19e0425d95	https://github.com/longbridge/gpui-kit
@@ -17,5 +17,5 @@ png	0.18.1	60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61	http
 rav1e	0.8.1	43b6dd56e85d9483277cde964fd1bdb0428de4fec5ebba7540995639a21cb32b	https://github.com/xiph/rav1e
 rust-i18n	4.2.4	8502e73e6461c738659455c5d2cf95bc132760a6f203c717e66ee72b78906d7f	https://github.com/longbridge/rust-i18n
 rust-i18n-support	4.2.4	e806c2a9701cbd6043992cd935c30cb1fdb128fa15e7b506f3b46f97045737c0	https://github.com/longbridge/rust-i18n
-tonic	0.14.9	e2cdfc673aabd30fe8fee92e65837b644c37c5d47f0f97ae6d5e0f1237d15e1b	https://github.com/grpc/grpc-rust
+tonic	0.14.11	1dfb7aff91a5e87d127cd57d64b28c318ecce73f8c494cdfa3dede165eaa5064	https://github.com/grpc/grpc-rust
 zed-font-kit	0.14.1-zed	a3898e450f36f852edda72e3f985c34426042c4951790b23b107f93394f9bff5	https://github.com/servo/font-kit

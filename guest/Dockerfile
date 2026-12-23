@@ -1,4 +1,4 @@
-FROM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS inputs
+FROM docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS inputs
 
 COPY build-inputs.sh /usr/local/lib/marsa/build-inputs.sh
 COPY rootfs/ /usr/local/lib/marsa/rootfs/
@@ -15,6 +15,22 @@ RUN set -eu; \
     rm -rf -- "$apks"
 USER 65532:65532
 ENTRYPOINT ["/bin/sh", "/usr/local/lib/marsa/build-inputs.sh"]
+
+# Export only target headers. Host SDK headers cannot describe the Linux musl ABI.
+FROM inputs AS headers
+COPY image/builder/headers-aarch64.sha256 /tmp/headers.sha256
+RUN set -eu; \
+    branch=$(cut -d . -f 1,2 /etc/alpine-release); \
+    mkdir /tmp/apks /tmp/sysroot; \
+    /bin/sh /usr/local/lib/marsa/rootfs/fetch-packages.sh \
+        "https://dl-cdn.alpinelinux.org/alpine/v$branch/main/aarch64" \
+        /tmp/headers.sha256 /tmp/apks; \
+    for archive in /tmp/apks/*.apk; do \
+        tar -xzf "$archive" -C /tmp/sysroot usr/include; \
+    done
+
+FROM scratch AS sysroot
+COPY --from=headers /tmp/sysroot/usr/include /usr/include
 
 FROM inputs AS image
 USER 0:0

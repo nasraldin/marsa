@@ -478,7 +478,7 @@ async fn packaged_cleanup_preview_lists_disposable_storage_without_removal() {
     let fixture = offline_image(scratch.path());
     let fixture = fixture.to_str().unwrap();
     let version = docker(&socket, &["version", "--format", "{{.Server.Version}}"]).await;
-    assert_eq!(version.trim(), "29.10.0");
+    assert_eq!(version.trim(), "29.10.2");
     docker(
         &socket,
         &["import", "--platform", "linux/arm64", fixture, IMAGE],

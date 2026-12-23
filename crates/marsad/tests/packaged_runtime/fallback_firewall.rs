@@ -110,7 +110,7 @@ async fn native_tcp_firewall_triggers_verified_fallback_and_preserves_pins() {
                     recovery::docker(&socket, &["version", "--format", "{{.Server.Version}}"])
                         .await
                         .trim(),
-                    "29.10.0"
+                    "29.10.2"
                 );
             }
             Mode::Auto => {

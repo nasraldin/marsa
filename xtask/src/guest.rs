@@ -329,12 +329,24 @@ fn build_guest_programs(workspace: &Path, output: &Path) -> io::Result<PathBuf> 
         ])
         .arg(target_dir)
         .args(["-p", "marsa-init", "-p", "marsa-agent"]);
-    if cfg!(target_os = "macos") {
-        // Apple clang's musl stddef wrapper includes a system header that
-        // ring's freestanding build deliberately excludes. Select the
-        // compiler's freestanding definitions without changing the target ABI.
-        build.env("CFLAGS_aarch64_unknown_linux_musl", "-U__musl__");
+    // AWS-LC uses libc and Linux headers even when cross-compiling from macOS.
+    // Export the pinned ARM64 headers from the builder without installing a host SDK.
+    let sysroot = tempfile::tempdir_in(output)?;
+    let status = Command::new("docker")
+        .args(["build", "--quiet", "--target", "sysroot", "--output"])
+        .arg(sysroot.path())
+        .arg(workspace.join("guest"))
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other(format!(
+            "guest header export exited with {status}"
+        )));
     }
+    let headers = sysroot.path().display();
+    build.env("CC_SHELL_ESCAPED_FLAGS", "1").env(
+        "CFLAGS_aarch64_unknown_linux_musl",
+        format!("--sysroot='{headers}' -ffile-prefix-map='{headers}'=/marsa-sysroot"),
+    );
     let status = build.status()?;
     if !status.success() {
         return Err(io::Error::other(format!(

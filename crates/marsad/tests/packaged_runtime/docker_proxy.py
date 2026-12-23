@@ -158,7 +158,7 @@ def main(scratch, socket, rootfs, daemon_pid):
 
     version = run(docker, "version", "--format", "{{.Server.Version}} (API {{.Server.APIVersion}})")
     print(f"docker version: {version.strip()}")
-    assert version.startswith("29.10.0 (API 1.57)"), version
+    assert version.startswith("29.10.2 (API 1.57)"), version
 
     context = Path(scratch) / "build"
     context.mkdir()

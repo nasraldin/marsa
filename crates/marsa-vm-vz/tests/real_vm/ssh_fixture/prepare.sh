@@ -15,7 +15,7 @@ if [ -n "$(ls -A)" ]; then
     printf 'The fixture requires an empty scratch directory.\n' >&2
     exit 2
 fi
-[ "$(go env GOVERSION)" = go1.27.4 ]
+[ "$(go env GOVERSION)" = go1.27.5 ]
 alpine_sha=$(sed -n '/^\[alpine\]/,/^\[/s/^sha256 = "\([^"]*\)"$/\1/p' "$repo/guest/versions.toml")
 [ -n "$alpine_sha" ]
 printf '%s  %s\n' "$alpine_sha" "$alpine" | shasum -a 256 -c -

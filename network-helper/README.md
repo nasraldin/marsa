@@ -1,7 +1,7 @@
 # Marsa user-space network helper
 
 The macOS arm64 helper uses the Ethernet switch, DHCP server, and vendored
-gVisor TCP/IP stack from gvisor-tap-vsock v0.9.0. The helper receives Ethernet
+gVisor TCP/IP stack from gvisor-tap-vsock v0.9.1. The helper receives Ethernet
 datagrams on an inherited connected Unix socketpair endpoint in standard input.
 It takes no arguments, runs unprivileged in the foreground, and writes one
 `READY` line after the guest stack and DNS endpoints are started. Standard error
@@ -29,21 +29,21 @@ claim to preserve DNSSEC validation flags from a synthesized reply.
 
 ## Build and check
 
-The source is the signed upstream tag `v0.9.0` at commit
-`6dbb5d4fa0033356c72a201346f8350594229868`, pinned to the SHA-256 digest of the
-commit archive `03cf1d57ae8c9fccd9146b55616ed1da11f5cdd9de9d39740d3ce4b14f6abb3a`.
+The source is the signed upstream tag `v0.9.1` at commit
+`e161590892af8049457a588201bead5788f604fc`, pinned to the SHA-256 digest of the
+commit archive `de76a30c81d8026c870e638c5fa4317bb00db468fd39d5a94cfeb7807790a34b`.
 The archive contains the complete vendor tree. The script verifies the digest
 before unpacking and adds this directory's source as a new command. The Go
 compiler runs with module downloads, toolchain downloads and build host paths
 disabled.
-[Upstream release](https://github.com/containers/gvisor-tap-vsock/releases/tag/v0.9.0).
+[Upstream release](https://github.com/containers/gvisor-tap-vsock/releases/tag/v0.9.1).
 
-Use Go 1.27.4 for macOS arm64 and Xcode's macOS SDK. The reference build used
-SDK 27.2, Apple clang 21.0.0 (`clang-2100.4.1.1`) and deployment target 27.0.
+Use Go 1.27.5 for macOS arm64 and Xcode's macOS SDK. The reference build used
+SDK 27.3, Apple clang 21.0.0 (`clang-2100.5.3.3`) and deployment target 27.0.
 The Go linker produced byte-identical binaries in two independent source
 directories, with SHA-256
-`f7d099c984bc96be077b3d5827a4fb17326cf511cac5b5b8c57e10185fe9e5e4`. The SHA-256 of Go's macOS arm64 archive is
-`91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4`.
+`b98b57b9cec13448d1aa304a7c4f7077ba944b3f158ad1803b14fc61e2741da0`. The SHA-256 of Go's macOS arm64 archive is
+`fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0`.
 [Go downloads and checksums](https://go.dev/dl/).
 
 ```sh
@@ -81,7 +81,7 @@ own BSD-3-Clause licence and patent grant.
 
 | Component | Version | Licence |
 |---|---|---|
-| gvisor-tap-vsock | `v0.9.0` | Apache-2.0 |
+| gvisor-tap-vsock | `v0.9.1` | Apache-2.0 |
 | gVisor | `v0.0.0-20260413194555-9680d69bf798` | Apache-2.0 and BSD-3-Clause as marked in source |
 | `github.com/google/btree` | `v1.1.2` | Apache-2.0 |
 | `github.com/google/gopacket` | `v1.1.19` | BSD-3-Clause |
@@ -91,10 +91,10 @@ own BSD-3-Clause licence and patent grant.
 | `github.com/sirupsen/logrus` | `v1.10.2` | MIT |
 | `github.com/u-root/uio` | `v0.0.0-20240224005618-d2acac8f3701` | BSD-3-Clause |
 | `golang.org/x/exp` | `v0.0.0-20231110203233-9a3e6036ecaa` | BSD-3-Clause |
-| `golang.org/x/sys` | `v0.48.0` | BSD-3-Clause |
+| `golang.org/x/sys` | `v0.50.0` | BSD-3-Clause |
 | `golang.org/x/time` | `v0.12.0` | BSD-3-Clause |
 
-The November 22, 2026 binary scan with govulncheck v1.10.0 found no affected
+The December 23, 2026 binary scan with govulncheck v1.11.0 found no affected
 symbols or packages. The linked DHCP module has one module-level advisory
 for its raw DHCP **client**. The helper uses the server and does not link
 the affected `dhcpv4/nclient4` package. Checked with `go tool nm`.

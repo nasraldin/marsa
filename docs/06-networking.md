@@ -47,7 +47,7 @@ guest-reported and do not authorize host connections.
 ### The user-space stack
 
 The VZ backend supports an opt-in helper built from the signed and checksum-pinned
-gvisor-tap-vsock v0.9.0 source. Marsa runs its own small entry point over an inherited
+gvisor-tap-vsock v0.9.1 source. Marsa runs its own small entry point over an inherited
 connected datagram socket. The helper provides IPv4 DHCP and ordinary host-socket
 egress. Conventional guest DNS uses the macOS scoped resolver. Each activation
 has its own process, bounded readiness, guest frame validation, and egress limits.
@@ -123,8 +123,8 @@ configuration with that loopback mapping controlled and all DNS requests
 subject to scoped resolver policy. Validate policy outcomes with filters
 enabled, including LuLu's documented limits on hostname-based filtering.
 [Apple's file-handle attachment](https://developer.apple.com/documentation/virtualization/vzfilehandlenetworkdeviceattachment)
-· [gvproxy v0.9.0 configuration](https://github.com/containers/gvisor-tap-vsock/blob/v0.9.0/cmd/gvproxy/config.go)
-· [gvproxy v0.9.0 DNS](https://github.com/containers/gvisor-tap-vsock/blob/v0.9.0/pkg/services/dns/dns.go)
+· [gvproxy v0.9.1 configuration](https://github.com/containers/gvisor-tap-vsock/blob/v0.9.1/cmd/gvproxy/config.go)
+· [gvproxy v0.9.1 DNS](https://github.com/containers/gvisor-tap-vsock/blob/v0.9.1/pkg/services/dns/dns.go)
 · [LuLu documentation](https://objective-see.org/products/lulu.html)
 
 [M3-14](plan/M3-vm-and-daemon.md#m3-14-qualify-the-unprivileged-user-space-transport)

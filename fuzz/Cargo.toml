@@ -16,7 +16,7 @@ cargo-fuzz = true
 libfuzzer-sys = "=0.4.13"
 marsa-core = { path = "../crates/marsa-core" }
 marsa-proto = { path = "../crates/marsa-proto", default-features = false }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [[bin]]
 name = "guest_control"

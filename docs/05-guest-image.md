@@ -141,6 +141,9 @@ The agent subscribes to Docker container lifecycle events and inspects `NetworkS
 
 ## Build pipeline
 
+The December 2026 refresh uses Linux 7.3.10 from the [stable series](https://www.kernel.org/releases.json), Alpine 3.25.1 and the [Docker 29.10.2 arm64 distribution](https://download.docker.com/linux/static/stable/aarch64/). The guest copies the six engine executables unchanged. The archive includes containerd 2.4.3 and embeds BuildKit 0.35.2 in dockerd. The package lock updates BusyBox and APK tools beyond the minirootfs revisions. Recheck the package architecture as well as the version when rebuilding the source inventory. The offline installation records some architecture-independent packages as `noarch`.
+
+
 ```mermaid
 flowchart LR
     subgraph inputs["Pinned inputs"]

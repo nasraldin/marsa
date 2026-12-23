@@ -10,10 +10,10 @@ import subprocess
 import tempfile
 
 
-ISO = "alpine-virt-3.24.4-aarch64.iso"
-URL = f"https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/{ISO}"
-ISO_SHA256 = "cf88d8ba67389d20d9ed307366b52e487c15d7d3ee3233b62b95f709daa1d430"
-KERNEL_SHA256 = "a2cecb9b6fdbd83e87bd43c8040de67300d5b8dde1fc50c34714faa272888f17"
+ISO = "alpine-virt-3.25.1-aarch64.iso"
+URL = f"https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/{ISO}"
+ISO_SHA256 = "cf1d3e11b10a910f56c09f5c72209f895ad568cc1bf05518958c3d1675bd4ebd"
+KERNEL_SHA256 = "9704c5270982d8e4fabf85a9aa3a0457c130c582be47ec1b8396e784486a779a"
 
 
 def checked_digest(data: bytes, expected: str, filename: str) -> None:

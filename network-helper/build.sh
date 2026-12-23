@@ -2,9 +2,9 @@
 # Build the helper from the pinned upstream source and its verified vendor tree.
 set -euo pipefail
 
-commit=6dbb5d4fa0033356c72a201346f8350594229868
-checksum=03cf1d57ae8c9fccd9146b55616ed1da11f5cdd9de9d39740d3ce4b14f6abb3a
-go_version=go1.27.4
+commit=e161590892af8049457a588201bead5788f604fc
+checksum=de76a30c81d8026c870e638c5fa4317bb00db468fd39d5a94cfeb7807790a34b
+go_version=go1.27.5
 helper=$(cd "$(dirname "$0")" && pwd -P)
 if [[ $# != 1 ]]; then
     echo "usage: bash network-helper/build.sh OUTPUT" >&2

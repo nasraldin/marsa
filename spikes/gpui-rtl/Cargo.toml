@@ -17,7 +17,7 @@ objc2 = "=0.6.5"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSAccessibilityProtocols", "NSEvent", "NSFont", "NSResponder", "NSText", "NSTextInputClient", "NSTextInputContext", "NSTextView", "NSView", "NSWindow"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSGeometry", "NSRange", "NSString"] }
 raw-window-handle = { version = "=0.6.2", features = ["std"] }
-unicode-segmentation = "=1.13.3"
+unicode-segmentation = "=1.14.0"
 
 [profile.dev]
 debug = 0

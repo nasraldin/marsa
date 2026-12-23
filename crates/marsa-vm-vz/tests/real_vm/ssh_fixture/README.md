@@ -18,13 +18,13 @@ fail. The guest's original unsolicited connection to the host does not
 create an agent session.
 
 Use the existing packaged guest kernel and root disk plus the verified Alpine
-tarball from `cargo xtask guest all`. Go 1.27.4 compiles the static Linux probe
+tarball from `cargo xtask guest all`. Go 1.27.5 compiles the static Linux probe
 without fetching modules. From the repository root, run:
 
 ```sh
 fixture=$(mktemp -d)
 sh crates/marsa-vm-vz/tests/real_vm/ssh_fixture/prepare.sh \
-  "$PWD/target/guest/alpine-minirootfs-3.24.4-aarch64.tar.gz" "$fixture"
+  "$PWD/target/guest/alpine-minirootfs-3.25.1-aarch64.tar.gz" "$fixture"
 
 MARSA_ENTITLED_SSH_TRANSPORT=1 \
 MARSA_VZ_SSH_INITRAMFS="$fixture/initramfs.gz" \
@@ -38,4 +38,4 @@ mount through `--volumes-from`, so mount inspection alone cannot establish
 socket access. Guest root and trusted Docker-socket holders can control
 processes in the approved workload. An approved process can also deliberately
 relay its own signing access. These capabilities are outside this fixture's
-ordinary container isolation check. [Pinned Linux peer credential code](https://github.com/gregkh/linux/blob/v7.3.5/net/core/sock.c) · [Pinned Docker mount inheritance](https://github.com/moby/moby/blob/docker-v29.10.0/daemon/volumes.go)
+ordinary container isolation check. [Pinned Linux peer credential code](https://github.com/gregkh/linux/blob/v7.3.5/net/core/sock.c) · [Pinned Docker mount inheritance](https://github.com/moby/moby/blob/docker-v29.10.2/daemon/volumes.go)
