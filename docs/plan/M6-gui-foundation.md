@@ -356,12 +356,13 @@ context. CLI link management and four-variant acceptance remain open.
 
 ### M6-17 Audit the desktop and prototype the shell and Containers
 
-- **Status:** done
+- **Status:** in progress
 - **Depends on:** M6-16, M4-29
 - **Docs:** [Desktop](../08-gui.md), [Identity](../reference/brand.md), [Desktop qualification](../../tests/bench/README.md)
 - **Do:** Audit existing routes with isolated native fixtures. Compare three original directions. Implement the proposed shell and Containers only behind a development opt-in.
 - **Deliver:** Native review build, bilingual captures, measured comparison, audit, proposed design contract and migration sequence.
 - **Accept when:** Review the four variants, exercise keyboard, responsive, selection and destructive paths, compare bounded draws, and record gaps. Keep the existing default. Owner approval and migration are separate.
+- **Owner review:** Reopened for V2. Preserve V1 at `dd438d16bd80d8cc8f5cc9f5e3986d695aeaf05d`. Compare three product designs with identical inventories, densities and view modes on #170. Keep M6-18 gated.
 - **Evidence:** [Native design review](../design/README.md), [audit](../design/audit.md) and [matched release measurements](../design/performance.md). Owner review is pending. The opt-in remains off.
 
 ### M6-18 Qualify the desktop direction selected by the owner
