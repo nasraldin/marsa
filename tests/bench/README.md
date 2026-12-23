@@ -29,6 +29,15 @@ env -i PATH=/usr/bin:/bin HOME="$PWD/target/qualification/variants" \
   target/qualification/fixture
 ```
 
+For the separate selected-container comparison run the following command in place of the visible run. The baseline fixture was committed in `0c58855`. This case loads the selected set before step zero, then scrolls 30 times per screen. The `select` record measures construction of the synthetic selection from ordered keys. It excludes the checkbox event handler. The first draw includes the first membership check. Later draws assert that no selection scan runs.
+
+```sh
+for n in 1 2 3; do
+  python3 tests/bench/measure.py target/qualification/fixture "bulk-trial$n" --bulk
+done
+python3 tests/bench/summarize.py target/qualification/bulk-trial[123]
+```
+
 Each label creates a fresh directory. Omit `--visible` to skip foreground activation, resizing, minimizing and restoring. Leave the window unobscured. A hidden run requests 1,120 × 720 logical pixels at 2×. Step zero warms each screen and saves a capture. Selection occurs before step one. Compare the four language and appearance combinations in the 1,000-row captures and the additional selected and wrapped variants. Pointer hover and scroll indicators may change pixels. Check actual text, clipping, order and focus.
 
 - `frames.csv` uses integer microseconds. Frame records contain case, step, synchronous GPUI draw, scroll request to end of draw, synchronous texture readback and number of rows constructed. Only the first field after the step measures draw cost. Other records contain case and elapsed time, with an iteration before elapsed time for updates. Reopen latency starts before opening. Close records include the frame and a timer for the weak-entity check.

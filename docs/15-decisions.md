@@ -347,6 +347,6 @@ When container workflows are qualified, review independent VM hosting as a separ
 
 ## D-043 Scope desktop work to the current inventory
 
-**Proposed.** Keep one derived ordering per active container view. Use exact container identities for update results. Scope selection counts to the displayed image rows. Bound log delivery by both bytes and lines, and render only a viewport even for wrapped output. Keep lifecycle authority with the daemon under D-034 and D-041.
+**Proposed.** Keep one derived ordering per active container view. Use exact container identities for update results. Scope image selection counts and container checkbox states to the displayed rows. Reuse container action eligibility across draws until the inventory or selection changes. Bound log delivery by both bytes and lines, and render only a viewport even for wrapped output. Keep lifecycle authority with the daemon under D-034 and D-041.
 
 The [release measurements](spikes/M4-29-apple-silicon.md) showed that a virtual table could still sort every row or copy a full selection per draw. A global cache would retain retired inventories and complicate endpoint isolation. Revisit the single-view cache if measured first-load cost, retained memory or update frequency exceeds the desktop budget. Compare matched native runs before raising queue limits.

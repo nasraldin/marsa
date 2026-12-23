@@ -100,6 +100,19 @@ enum TableRow {
     ),
 }
 
+const BULK_ACTIONS: [(ContainerAction, IconName); 3] = [
+    (ContainerAction::Start, IconName::Play),
+    (ContainerAction::Stop, IconName::Square),
+    (ContainerAction::Restart, IconName::RefreshCw),
+];
+
+#[derive(Clone, Copy, Default)]
+struct SelectionSummary {
+    all: bool,
+    some: bool,
+    enabled: [bool; BULK_ACTIONS.len()],
+}
+
 // The view owns a single projection. Inventory and environment changes retire
 // it at publication. Rendering only looks up controls for the requested range.
 pub(super) struct Projection {
@@ -114,12 +127,40 @@ pub(super) struct Projection {
     external: Option<Weak<[Arc<super::ExternalWorkspace>]>>,
     rows: Rc<Vec<TableRow>>,
     groups: Rc<Vec<GroupKey>>,
+    has_local: bool,
+    selection: std::rc::Weak<BTreeSet<ContainerId>>,
+    summary: SelectionSummary,
     total: usize,
     local_status: Option<states::TableState>,
     status: states::TableState,
 }
 
 impl Projection {
+    fn selection_summary(&mut self, view: &ContainerView) -> SelectionSummary {
+        // A new projection invalidates eligibility after an inventory change.
+        // Rc::make_mut detaches this weak identity on in-place edits too.
+        if view.selected.is_empty() {
+            return SelectionSummary::default();
+        }
+        let selection = Rc::downgrade(&view.selected);
+        if !self.selection.ptr_eq(&selection) {
+            let mut visible = self.rows.iter().filter_map(local_id);
+            let all = self.has_local && visible.clone().all(|id| view.selected.contains(id));
+            let some = !all && visible.any(|id| view.selected.contains(id));
+            // Bulk actions include selected containers hidden by a filter.
+            let enabled = BULK_ACTIONS.map(|(action, _)| {
+                view.selected.iter().any(|id| {
+                    view.state
+                        .container(id)
+                        .is_some_and(|entry| eligible(entry, action))
+                })
+            });
+            self.summary = SelectionSummary { all, some, enabled };
+            self.selection = selection;
+        }
+        self.summary
+    }
+
     fn matches(&self, view: &ContainerView, environment: &super::Environment) -> bool {
         self.query == view.query
             && self.filter == view.filter
@@ -216,6 +257,9 @@ impl Projection {
             collapsed: view.collapsed.clone(),
             environment: filter.clone(),
             external: (!filter.includes_marsa()).then(|| Arc::downgrade(&view.external_inventory)),
+            has_local: filter.includes_marsa() && rows.iter().any(|row| local_id(row).is_some()),
+            selection: std::rc::Weak::new(),
+            summary: SelectionSummary::default(),
             rows: Rc::new(rows),
             groups: Rc::new(groups),
             total,
@@ -226,6 +270,8 @@ impl Projection {
 }
 
 fn local_id(row: &TableRow) -> Option<&ContainerId> {
+    #[cfg(feature = "qualification")]
+    super::qualification::SELECTION_VISITS.set(super::qualification::SELECTION_VISITS.get() + 1);
     match row {
         TableRow::Container(id, _) => Some(id),
         _ => None,
@@ -238,13 +284,15 @@ pub(super) fn render(
     cx: &mut Context<ContainerView>,
 ) -> AnyElement {
     let filter = view.environment.read(cx);
-    let projection = view
+    let mut projection = view
         .projection
         .take()
         .filter(|p| p.matches(view, filter))
         .unwrap_or_else(|| Projection::build(view, filter));
     let rows = projection.rows.clone();
     let groups = projection.groups.clone();
+    let has_local = projection.has_local;
+    let summary = projection.selection_summary(view);
     let (local_status, status, total) =
         (projection.local_status, projection.status, projection.total);
     view.projection = Some(projection);
@@ -414,7 +462,9 @@ pub(super) fn render(
         .gap_3()
         .child(header)
         .children(toolbar)
-        .children((loaded && !view.selected.is_empty()).then(|| bulk_toolbar(view, &screen, cx)));
+        .children(
+            (loaded && !view.selected.is_empty()).then(|| bulk_toolbar(view, summary, &screen, cx)),
+        );
 
     if !loaded {
         return body
@@ -429,12 +479,6 @@ pub(super) fn render(
     }
 
     let selected = view.selected.clone();
-    let mut visible = rows.iter().filter_map(local_id).peekable();
-    let has_local = filter.includes_marsa() && visible.peek().is_some();
-    let all_selected =
-        has_local && !selected.is_empty() && visible.clone().all(|id| selected.contains(id));
-    let some_selected =
-        !all_selected && !selected.is_empty() && visible.any(|id| selected.contains(id));
     let select_rows = rows.clone();
     let columns = cell_row(palette, cx)
         .flex_shrink_0()
@@ -448,14 +492,15 @@ pub(super) fn render(
                         screen.locale,
                         gui::GUI_DESKTOP_SELECT_VISIBLE_CONTAINERS,
                     ))
-                    .checked(all_selected)
-                    .indeterminate(some_selected)
+                    .checked(summary.all)
+                    .indeterminate(summary.some)
                     .on_click(cx.listener(move |view, checked, _, cx| {
+                        let selected = Rc::make_mut(&mut view.selected);
                         for id in select_rows.iter().filter_map(local_id) {
                             if *checked {
-                                view.selected.insert(id.clone());
+                                selected.insert(id.clone());
                             } else {
-                                view.selected.remove(id);
+                                selected.remove(id);
                             }
                         }
                         cx.notify();
@@ -881,9 +926,9 @@ fn container_row(
         .on_click(move |selected, _, cx| {
             let _ = check_view.update(cx, |view, cx| {
                 if *selected {
-                    view.selected.insert(check_id.clone());
+                    Rc::make_mut(&mut view.selected).insert(check_id.clone());
                 } else {
-                    view.selected.remove(&check_id);
+                    Rc::make_mut(&mut view.selected).remove(&check_id);
                 }
                 cx.notify();
             });
@@ -1341,6 +1386,7 @@ fn group_toggle(
 
 fn bulk_toolbar(
     view: &ContainerView,
+    selection: SelectionSummary,
     screen: &ScreenContext<'_>,
     cx: &Context<ContainerView>,
 ) -> Div {
@@ -1380,17 +1426,8 @@ fn bulk_toolbar(
                 })),
         );
     }
-    for (action, icon) in [
-        (ContainerAction::Start, IconName::Play),
-        (ContainerAction::Stop, IconName::Square),
-        (ContainerAction::Restart, IconName::RefreshCw),
-    ] {
+    for ((action, icon), enabled) in BULK_ACTIONS.into_iter().zip(selection.enabled) {
         let (en, ar) = action_label(action);
-        let enabled = view.selected.iter().any(|id| {
-            view.state
-                .container(id)
-                .is_some_and(|entry| eligible(entry, action))
-        });
         if !enabled && action != ContainerAction::Restart {
             continue;
         }
@@ -1433,7 +1470,7 @@ fn bulk_toolbar(
                 .accessibility_label(gui::GUI_DESKTOP_CLEAR_SELECTION.text(screen.locale))
                 .tooltip(gui::GUI_DESKTOP_CLEAR_SELECTION.text(screen.locale))
                 .on_click(cx.listener(|view, _, _, cx| {
-                    view.selected.clear();
+                    view.selected = Rc::default();
                     cx.notify();
                 })),
         )
@@ -1458,15 +1495,35 @@ pub(super) fn check_projection(view: &mut ContainerView) {
             "stale external ordering"
         );
     }
-    let original = Projection::build(view, &environment);
+    let mut original = Projection::build(view, &environment);
     assert!(original.matches(view, &environment));
     assert_eq!(original.total, 100);
+    view.selected = Rc::new(view.state.containers().keys().cloned().collect());
+    let all = original.selection_summary(view);
+    assert!(all.all && !all.some && all.enabled == [true; 3]);
+    let held = view.selected.clone();
+    Rc::make_mut(&mut view.selected).retain(|id| {
+        view.state
+            .container(id)
+            .is_some_and(|c| c.state == "running")
+    });
+    let running = original.selection_summary(view);
+    assert!(!running.all && running.some && running.enabled == [false, true, true]);
+    assert_eq!(held.len(), 100);
+    Rc::make_mut(&mut view.selected).clear();
+    let empty = original.selection_summary(view);
+    assert!(!empty.all && !empty.some && empty.enabled == [false; 3]);
+    view.selected = held;
     view.descending = true;
     assert!(!original.matches(view, &environment));
     view.descending = false;
     view.query = "worker-100".to_owned();
     assert!(!original.matches(view, &environment));
-    assert_eq!(Projection::build(view, &environment).total, 1);
+    let mut filtered = Projection::build(view, &environment);
+    assert_eq!(filtered.total, 1);
+    let one = filtered.selection_summary(view);
+    assert!(one.all && one.enabled == [true; 3]);
+    view.selected = Rc::default();
     view.query.clear();
     view.collapsed.extend(original.groups.iter().cloned());
     assert!(!original.matches(view, &environment));

@@ -12,7 +12,7 @@ mod stats;
 mod terminal;
 
 use marsa_ui::gui_keys as gui;
-use std::{collections::BTreeSet, sync::Arc};
+use std::{collections::BTreeSet, rc::Rc, sync::Arc};
 
 use marsa_client::docker::{
     ContainerAction, ContainerDetails, ContainerId, ContainerSummary, EnvironmentReveal,
@@ -200,7 +200,7 @@ pub(crate) struct ContainerView {
     filter: StatusFilter,
     /// Container IDs Overview marked outdated (includes registry digest checks).
     overview_outdated_containers: BTreeSet<ContainerId>,
-    selected: BTreeSet<ContainerId>,
+    selected: Rc<BTreeSet<ContainerId>>,
     focused: Option<ContainerTarget>,
     tab: Tab,
     descending: bool,
@@ -236,7 +236,7 @@ impl ContainerView {
         cx.on_release(|view, cx| view.terminal.close_detached(cx))
             .detach();
         let _context_subscription = cx.observe(&environment, |view, _, cx| {
-            view.selected.clear();
+            view.selected = Rc::default();
             view.projection = None;
             view.overview_outdated_containers.clear();
             view.close_detail(cx);
@@ -283,7 +283,7 @@ impl ContainerView {
             _context_subscription,
             filter: StatusFilter::All,
             overview_outdated_containers: BTreeSet::new(),
-            selected: BTreeSet::new(),
+            selected: Rc::default(),
             focused: None,
             tab: Tab::Overview,
             descending: false,
@@ -379,7 +379,10 @@ impl ContainerView {
         if self.environment.read(cx).includes_marsa() {
             self.projection = None;
         }
-        self.selected.retain(|id| state.container(id).is_some());
+        if !self.selected.is_empty() && !Arc::ptr_eq(&self.state.containers(), &state.containers())
+        {
+            Rc::make_mut(&mut self.selected).retain(|id| state.container(id).is_some());
+        }
         if self.focused.as_ref().is_some_and(
             |target| matches!(target, ContainerTarget::Marsa(id) if state.container(id).is_none()),
         ) {

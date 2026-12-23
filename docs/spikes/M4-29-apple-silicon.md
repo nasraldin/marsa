@@ -18,6 +18,7 @@ The measured release builds support continued container qualification. They do n
 | Finding | Cause | Change and regression coverage |
 |---|---|---|
 | A 16-row viewport repeatedly processed 50,000 containers | Each draw grouped and sorted the inventory, copied every visible ID and collected project keys | Cache a single ordering and group list. Invalidate on relevant state, environment, filters, ordering, grouping and navigation. Iterate IDs at selection time. The native fixture checks sort, search, collapse, mode, filter and context changes |
+| Scrolling with all containers selected still revisited the inventory | Each draw copied every selected ID, checked visible membership and tested bulk actions | Share the selection and cache its summary within the current ordering. The native regression counted 120 row visits for 100 containers and 20 groups before the change and requires zero on repeat draws. It checks action eligibility with filters, partial selection and clearing |
 | External action replies could leave the new cached ordering stale | Create and lifecycle replies can replace the workspace directly outside the settings observer | Bind external orderings to weak workspace identity. The native regression failed before the fix and checks both shared and sole ownership during a direct update |
 | Update badges could include fresh or pinned consumers of a moved tag, or carry results across engines | The drill-down used tag membership and retained registry output when the environment changed | Compare exact per-engine container IDs, clear results on environment or managed epoch and image changes, keep local tag checks. A red native environment-switch assertion and a shared-tag client regression cover these paths |
 | Managed update checks duplicated both inventories. Remote digest lookup could scan all images per row | Both maps were copied to vectors and matching traversed the inputs multiple times | Borrow summaries. Compute identities and references together. Index full image IDs when remote results exist and preserve prefix fallback. A 1,000-consumer test counts two image visits for one full ID. A shortened ID still matches |
@@ -40,9 +41,23 @@ English light, milliseconds. Each triple is p50 / p95 / p99.
 
 At 50,000 rows, the container input-to-draw triple went from 12.906 / 16.096 / 16.592 to 2.017 / 2.876 / 3.166 ms. Median texture readback was 4.731 and 4.429 ms respectively. The normal image table median changed from 2.668 to 2.722 ms and the list from 1.539 to 1.607 ms. These small increases and the 1,000-container p99 increase deserve repeat testing. The maximum constructed rows were 16 for containers, 15 for images and 12 for list mode. All 90 selected-image baseline draws exceeded 16.67 ms. Zero final draws in that case exceeded it.
 
-Initial work remains visible. Median indexing for 50,000 pairs went from 12.54 to 12.44 ms. Local update comparison fell from 34.69 to 20.01 ms. Opening the container fixture took 25.63 then 23.23 ms, and the image fixture 74.65 then 76.36 ms. These open calls include setup. First projection cost merits further work outside the UI thread. The 60-second image age refresh, external inventory rebuilds and large container selections still need longer profiles.
+Initial work remains visible. Median indexing for 50,000 pairs went from 12.54 to 12.44 ms. Local update comparison fell from 34.69 to 20.01 ms. Opening the container fixture took 25.63 then 23.23 ms, and the image fixture 74.65 then 76.36 ms. These open calls include setup. First projection cost merits further work outside the UI thread. The 60-second image age refresh, external inventory rebuilds and repeated selection edits still need longer profiles.
 
 The 1,000-row container median in English dark went from 2.433 to 2.069 ms, Arabic light from 2.370 to 1.893 and Arabic dark from 2.329 to 1.893. Reviewed Containers, Images table and list, selected images and mixed-script wrapped logs in all four variants. Direction, columns and technical text remained legible in the captures. Pointer hover produced different row highlights across some runs. The native keyboard and component snapshot suites also passed. No new user-facing strings or design tokens.
+
+### Scrolling with all containers selected
+
+A separate test with all containers selected exposed an additional scan. It used the same datasets and 30 scrolls, with selection set before the first draw. The order was [before](../../tests/bench/results/2026-12-23-m3-max/bulk-before.csv), [after](../../tests/bench/results/2026-12-23-m3-max/bulk-final.csv), after, before, before, after. The baseline was `0c58855`, which already cached container ordering. This isolates the selection change from the earlier optimizations. The main fixture above uses no container selection.
+
+| Selected containers | Draw before, ms | Draw after, ms |
+|---:|---:|---:|
+| 100 | 1.662 / 1.983 / 2.349 | 1.446 / 1.673 / 1.791 |
+| 1,000 | 2.332 / 2.748 / 2.961 | 2.017 / 2.259 / 2.368 |
+| 5,000 | 2.840 / 3.327 / 3.559 | 1.797 / 2.160 / 2.342 |
+| 10,000 | 3.304 / 3.753 / 3.901 | 1.909 / 2.657 / 2.964 |
+| 50,000 | 9.795 / 10.768 / 11.025 | 1.878 / 2.264 / 2.571 |
+
+At 50,000, median initial draw including the membership check fell from 9.96 to 8.41 ms. Repeated draws constructed at most 14 rows. Across these separate, short processes, median sampled CPU time went from 2.39 to 2.10 s, peak footprint from 425.7 to 416.1 MiB and process energy from 8.74 to 7.48 J. Wakeups increased from 468 to 497. The fixture builds the selection from sorted keys. It does not time the checkbox handler or a lifecycle action.
 
 ## Streaming
 

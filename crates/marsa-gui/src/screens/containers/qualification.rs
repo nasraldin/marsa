@@ -26,6 +26,7 @@ use std::{
 };
 
 thread_local! { static ROWS: Cell<usize> = const { Cell::new(0) }; }
+thread_local! { pub(super) static SELECTION_VISITS: Cell<usize> = const { Cell::new(0) }; }
 
 pub(crate) fn count_rows(count: usize) {
     ROWS.set(ROWS.get() + count);
@@ -128,6 +129,7 @@ impl Fixture {
             window.set_scale_factor(2.);
             window.refresh();
             ROWS.set(0);
+            SELECTION_VISITS.set(0);
             let start = Instant::now();
             window.draw(cx).clear(cx);
             let draw = start.elapsed().as_micros();
@@ -135,6 +137,10 @@ impl Fixture {
             let read = Instant::now();
             let pixels = window.render_snapshot().map_err(|e| e.to_string())?;
             let readback = read.elapsed().as_micros();
+            if step > 0 && case.starts_with("bulk-") {
+                assert_eq!(SELECTION_VISITS.get(), 0, "rescanned selected containers");
+                assert!((1..40).contains(&ROWS.get()));
+            }
             if step == 12 && case.starts_with("logs-100000-") {
                 assert!(
                     (1..120).contains(&ROWS.get()),
@@ -312,7 +318,7 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
                 if bulk {
                     let start = Instant::now();
                     fixture.containers.update(cx, |view, cx| {
-                        view.selected = view.state.containers().keys().cloned().collect();
+                        view.selected = Rc::new(view.state.containers().keys().cloned().collect());
                         cx.notify();
                     });
                     println!("select,{case},{}", start.elapsed().as_micros());
