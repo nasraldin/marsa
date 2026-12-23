@@ -357,3 +357,9 @@ The [release measurements](spikes/M4-29-apple-silicon.md) showed that a virtual 
 **Proposed.** The owner approved the Manta artwork and requested further visual work on M6-17. The desktop design remains undecided. Keep the default unchanged. The [audit](design/audit.md) found ambiguous search scope, hidden selections and missing health signals. Retain the project context, explicit confirmations and D-043 caching in a shared, opt-in Desktop and Containers reference.
 
 The [V1 studies](design/README.md#alternatives-and-review-history) changed resource presentation and density together. For [V2](design/v2/README.md), compare Lagoon, Studio and Tide with the same data, presentation, language, appearance, scale and spacing. Vary view and density independently. Studio makes commands and unhealthy services easy to find at the cost of a heavier sidebar and a small increase in [measured draw P95 versus V1](design/v2/performance.md). The owner may select, combine, refine or reject the proposals. Require explicit approval before M6-18 and accessibility and real-engine qualification before any rollout.
+
+## D-045 Retain multiple workspace styles in the isolated preview
+
+On 2026-12-23 the owner chose to retain Lagoon, Studio and Tide and requested Harbor as a fourth composition for evaluation on M6-17. The choice applies to the preview architecture. Visual acceptance, the shipping default and migration still require an explicit decision under D-044. Harbor names a workspace. Manta remains the mark under D-041.
+
+Keep one Desktop, command model, localization and theme, with shared endpoint state and resource projections under D-043. Separate layout preferences from data presentation. Changing the arrangement must preserve the active investigation and pending operation targets. Use native, service-free fixtures for the comparison. Leave M6-18 gated.
