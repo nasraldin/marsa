@@ -344,6 +344,9 @@ impl Desktop {
             next.theme = theme;
             themes = themes.child(choice(label, o.theme == theme, next));
         }
+        // Reserve space for the checkmark so toggling one choice never moves
+        // the next pointer target. Match the two-column preset grid.
+        let pair_width = px(148.);
         let mut presets = line();
         for (label, accent) in [
             (gui::GUI_WORKSPACE_DEFAULT, AccentColor::Coral),
@@ -362,7 +365,7 @@ impl Desktop {
                     o.accent == accent && o.custom_accent.is_none() && o.background.is_none(),
                     next,
                 )
-                .w(px(148.))
+                .w(pair_width)
                 .child(
                     div()
                         .size(px(10.))
@@ -488,12 +491,14 @@ impl Desktop {
             .when(o.style == BackgroundStyle::Gradient, |el| {
                 el.child(
                     line()
-                        .child(choice(
-                            gui::GUI_WORKSPACE_REVERSE,
-                            o.reverse_gradient,
-                            reverse,
-                        ))
-                        .child(choice(gui::GUI_WORKSPACE_SOFTEN, o.soft_gradient, softer)),
+                        .child(
+                            choice(gui::GUI_WORKSPACE_REVERSE, o.reverse_gradient, reverse)
+                                .w(pair_width),
+                        )
+                        .child(
+                            choice(gui::GUI_WORKSPACE_SOFTEN, o.soft_gradient, softer)
+                                .w(pair_width),
+                        ),
                 )
             })
             .child(title(gui::GUI_WORKSPACE_DENSITY))

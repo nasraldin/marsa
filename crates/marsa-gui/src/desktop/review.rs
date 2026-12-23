@@ -489,6 +489,19 @@ pub(crate) fn capture(
                     pixels
                         .save(folder.join(format!("{case}-{name}.png")))
                         .map_err(|e| e.to_string())?;
+                    if PREVIEW && case == "appearance" {
+                        // Both hit areas stay put as checkmarks appear and disappear.
+                        for (target, reverse, soft) in [
+                            ("soft-toggle", false, true),
+                            ("reverse-toggle", true, true),
+                            ("soft-toggle", true, false),
+                            ("reverse-toggle", false, false),
+                        ] {
+                            pointer(target, locale, window, cx);
+                            let o = root.read(cx).options;
+                            assert_eq!((o.reverse_gradient, o.soft_gradient), (reverse, soft));
+                        }
+                    }
                     if PREVIEW && matches!(case.as_str(), "menu" | "context" | "advanced") {
                         press("escape", window, cx)?;
                     }
@@ -601,6 +614,8 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
         "lagoon-running" => logical(1290., 420.),
         "studio-running" => logical(440., 108.),
         "reset" => logical(1390., 112.),
+        "reverse-toggle" => logical(1162., 570.),
+        "soft-toggle" => logical(1318., 570.),
         "advanced" => point(
             px(if locale == Locale::Arabic { 860. } else { 580. }),
             px(176.),

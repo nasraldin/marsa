@@ -48,6 +48,10 @@ Studio's pooled P95 rose 0.189 ms (6.4%). Per-run P95 ranges overlap at 2.921–
 
 Lagoon starts with icons and Tide changes horizontal labels. Treat collapse as design-specific. The resize timer stops before macOS finishes resizing. Before eliminating repeated health decoding at `ea7d7548`, Studio measured 9.605 ms search and 13.267 ms filter. Summing per-project counters recovered part of the cost. The before-optimisation trials are local. Search and filtering still merit profiling before migration.
 
+### Final inspector recheck
+
+After stabilising the two gradient button widths, we [repeated the Studio comparison](results/editor) with the same V1 control and the final editor build. Pooled draw P95 was 3.530 → 3.469 ms. The individual P95 ranges overlapped (3.160–3.781 and 2.858–3.756). The median customisation phase was 9.017 → 9.771 ms, search 8.711 → 9.112 ms and filter 12.636 → 13.111 ms. The steady draw difference changed direction between series. The editor and filtering overhead remained. Keep both samples when interpreting the results.
+
 ## CPU, memory and energy
 
 Sample process counters approximately every 100 ms during the active benchmark. For rates, use the difference between last and first counters divided by their actual time interval, then the median across runs. CPU is relative to one core. Memory figures use the last sampled values including the footprint high-water mark. These short runs include startup.

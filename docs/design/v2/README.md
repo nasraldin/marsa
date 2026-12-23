@@ -64,6 +64,8 @@ Studio cards across three builds and the final refinement, in reading order.
 | 3 · 420 renders | Independent review found project context missing on cards, narrow name and image truncation, an offset project tile with redundant elevation and stale documentation. | Reuse the running ratio and warning, stack narrow identity, align the tile, use one depth cue and synchronise documentation. |
 | Final · 428 renders and 12 live windows | A second review of 40 fresh views found the four corrections resolved. The full-resolution windows retain all ten rows and separate health in both scripts. | Keep the trade-offs above visible to the owner. Approval is pending. |
 
+A final two-process preference test caught a moving pointer target. Selecting Reverse inserted a checkmark and moved Softer. Both now use the fixed 148 px preset width. The gallery clicks both controls on and off at constant positions in all four variants. A separate qualification probe rejected a partial colour, saved two custom colours and both gradient options in Tide, reopened them in a fresh process and verified reset. Rebuilding changed only the 28 editor captures. The other 400 renders remained byte-identical. The recording predates this small adjustment.
+
 ## Evidence and open limits
 
 - [Application audit](../audit.md), [dialog ledger](../overlays.md) and [prior performance study](../performance.md) remain available. The audit distinguishes rendered fixtures, source inspection and blocked live paths. The original local package remains separate.
