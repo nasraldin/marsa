@@ -48,6 +48,10 @@ pub struct WorkspacePreferences {
     pub background: Option<[u8; 3]>,
     /// Programmatic fill.
     pub style: BackgroundStyle,
+    /// Flip the gradient axis, leaving the content direction unchanged.
+    pub reverse_gradient: bool,
+    /// Reduce distance between the two endpoints.
+    pub soft_gradient: bool,
     /// Tighter rows.
     pub compact: bool,
     /// Keep navigation accessible by icon.
@@ -71,6 +75,8 @@ impl Default for WorkspacePreferences {
             custom_accent: None,
             background: None,
             style: BackgroundStyle::default(),
+            reverse_gradient: false,
+            soft_gradient: false,
             compact: false,
             collapsed: false,
             show_id: false,
@@ -130,6 +136,8 @@ mod tests {
             custom_accent: Some([255, 0, 18]),
             compact: true,
             design: WorkspaceDesign::Studio,
+            reverse_gradient: true,
+            soft_gradient: true,
             show_age: false,
             language: Language::Arabic,
             ..migrated

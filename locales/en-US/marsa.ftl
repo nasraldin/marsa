@@ -1535,3 +1535,5 @@ gui-workspace-tide = Tide
 gui-workspace-inventory = Engine inventory
 gui-workspace-watch = Needs attention
 gui-workspace-nav-labels = Navigation labels
+gui-workspace-reverse = Reverse
+gui-workspace-soften = Softer

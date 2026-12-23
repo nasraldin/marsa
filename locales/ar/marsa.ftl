@@ -1535,3 +1535,5 @@ gui-workspace-tide = المدّ
 gui-workspace-inventory = حاويات المحرك
 gui-workspace-watch = تحتاج إلى متابعة
 gui-workspace-nav-labels = تسميات التنقل
+gui-workspace-reverse = عكس الاتجاه
+gui-workspace-soften = تدرّج أخف

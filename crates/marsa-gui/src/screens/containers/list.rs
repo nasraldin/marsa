@@ -770,6 +770,7 @@ pub(super) fn render(
                         }))
                         .w_full()
                         .gap_3()
+                        .when(studio && PREVIEW, |el| el.pt_3().px_2())
                         .pb_3();
                     let mut count = 0;
                     for row in entries {
@@ -1486,12 +1487,20 @@ fn container_row(
         let title = row(cx)
             .items_center()
             .gap_2()
-            .child(reference::project_tile(
-                palette,
-                project,
-                presentation.density,
-                true,
-            ))
+            .child(
+                div()
+                    .when(
+                        design == WorkspaceDesign::Studio
+                            && presentation.density != Density::Compact,
+                        |d| d.mt(-px(28.)).rounded(px(14.)).shadow_sm(),
+                    )
+                    .child(reference::project_tile(
+                        palette,
+                        project,
+                        presentation.density,
+                        true,
+                    )),
+            )
             .child(
                 div()
                     .min_w_0()
@@ -1520,10 +1529,17 @@ fn container_row(
             .rounded(px(20.))
             .bg(if checked {
                 color(palette, row_background)
+            } else if design == WorkspaceDesign::Studio {
+                color(palette, ColorToken::Workspace)
             } else if design == WorkspaceDesign::Tide {
                 wash
             } else {
                 color(palette, ColorToken::WorkspaceRail)
+            })
+            .when(design == WorkspaceDesign::Studio, |el| {
+                el.border_1()
+                    .border_color(color(palette, ColorToken::WorkspaceRule))
+                    .shadow_sm()
             })
             .hover(|s| s.bg(color(palette, ColorToken::BgHover)))
             .child(title)
@@ -2109,9 +2125,16 @@ pub(super) fn check_projection(view: &mut ContainerView, cx: &mut Context<Contai
 
 #[cfg(all(feature = "qualification", feature = "design-preview"))]
 impl ContainerView {
+    pub(crate) fn assert_running_filter(&self) {
+        assert!(self.filter == StatusFilter::Running);
+        assert_eq!(self.projection.as_ref().map(|p| p.total), Some(6));
+    }
+
     pub(crate) fn assert_project_health(&self) {
         let p = self.projection.as_ref().expect("visible table");
         assert_eq!(p.total, 1);
+        assert_eq!(p.totals.states, [6, 1, 2, 1, 0]);
+        assert_eq!(p.totals.unhealthy, 1);
         assert_eq!(p.projects.len(), 2);
         assert!(matches!(
             p.rows.first(),

@@ -13,8 +13,8 @@ const STATES: [StatusFilter; 5] = [
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Totals {
-    states: [usize; 5],
-    unhealthy: usize,
+    pub(super) states: [usize; 5],
+    pub(super) unhealthy: usize,
 }
 impl Totals {
     pub(super) fn add(&mut self, item: &ContainerSummary) {
@@ -71,10 +71,14 @@ impl Totals {
             .child(paint.absolute().size_full())
             .child(
                 div()
-                    .text_size(ui_size(if total < 100 { 28. } else { 16. }))
+                    .text_size(ui_size(28.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(42.))
-                    .child(format!("{}/{}", self.states[0], total)),
+                    .child(if total >= 100 {
+                        format!("{:.0}%", 100. * self.states[0] as f64 / total as f64)
+                    } else {
+                        isolate_technical_text(&format!("{}/{}", self.states[0], total)).to_string()
+                    }),
             )
             .child(
                 div()
@@ -157,6 +161,7 @@ impl Totals {
                 block = block.child(div().flex_1());
             }
             let button = Button::new(("engine-filter", index))
+                .toggled(active)
                 .ghost()
                 .h(px(if vertical { 48. } else { 40. }))
                 .px_2()

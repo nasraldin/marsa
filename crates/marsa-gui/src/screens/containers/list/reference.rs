@@ -66,6 +66,24 @@ pub(super) fn status(entry: &ContainerSummary, presentation: &RowPresentation, c
                 .bg(color(palette, tint)),
         )
         .child(label);
+    if workspace::columns(cx).0.design == WorkspaceDesign::Studio
+        && layout.state >= 200
+        && presentation.mode == ViewMode::Table
+    {
+        let surface = match state {
+            "running" => ColorToken::StatusRunningBg,
+            "paused" => ColorToken::StatusPausedBg,
+            "restarting" => ColorToken::StatusStartingBg,
+            _ => ColorToken::WorkspaceRail,
+        };
+        state_line = row(cx).items_center().gap_2().child(
+            state_line
+                .rounded(px(10.))
+                .px_2()
+                .py_1()
+                .bg(color(palette, surface)),
+        );
+    }
     if let Some((key, tint)) = health {
         let health = div()
             .min_w_0()

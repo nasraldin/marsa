@@ -86,12 +86,14 @@ On a dedicated runner arrange periodic real sleeps, wakes and network transition
 M6-17 uses the existing Apple silicon qualification entry point. The feature is off by default. From the repository root with the pinned tools installed, run any of the following.
 
 ```sh
-./tests/bench/review.sh interactive en-light
+./tests/bench/review.sh interactive en-light lagoon
+./tests/bench/review.sh interactive ar-dark studio
+./tests/bench/review.sh interactive en-light tide
 ./tests/bench/review.sh gallery ar-dark
 ./tests/bench/review.sh bench en-light
 ```
 
-Gallery writes all four variants under target/qualification and runs interaction assertions. Interactive accepts an initial language and appearance, then respects the saved review profile. It creates a temporary home with a disposable Docker socket path. Never use a live context to populate evidence.
+Gallery writes all four variants under target/qualification and runs interaction assertions. Interactive with an explicit design forces that design, its starting navigation layout and the named locale and theme. Without the third argument a saved profile takes precedence. Apply writes only to `target/qualification/appearance-v2.json`. Escape discards live edits. V1 data stays separate. The gallery includes the same table, cards, compact rows and minimum width across all three designs. A benchmark accepts `--design lagoon`, `--design studio` or `--design tide` in compare-review.py. To reproduce V2, use qualification plus design-preview in both builds, at `dd438d16` for the control and the current draft for the candidate. The V1 harness ignores the design variable. It creates a temporary home with a disposable Docker socket path. Never use a live context to populate evidence.
 
 To compare two builds, compile the native_desktop test with qualification alone for the control and add design-preview for the candidate. Copy the executable path reported by Cargo into a separate file for each build. Use the identical fixture shapes and invocation in [compare-review.py](compare-review.py).
 

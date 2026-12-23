@@ -355,20 +355,29 @@ impl Palette {
         self,
         design: marsa_core::settings::WorkspaceDesign,
         custom: Option<[u8; 3]>,
+        softer: bool,
     ) -> [Rgb; 2] {
         use marsa_core::settings::WorkspaceDesign::*;
         let (start, end) = match (design, self.is_dark()) {
             (Lagoon, false) => (0xeff0fc, 0xe5eff8),
             (Lagoon, true) => (0x202239, 0x111b2a),
-            (Studio, _) => (0x202039, 0x35305c),
+            (Studio, _) => (0x171b32, 0x3d3267),
             (Tide, false) => (0xffdccd, 0xdddeff),
             (Tide, true) => (0x442936, 0x1b2544),
         };
-        let start = match custom {
-            Some([r, g, b]) => mix_rgb(start, Rgb::from_channels(r, g, b).0, 16),
-            None => Rgb(start),
+        // A black tint on the light Tide stop sets the contrast bound.
+        let amount = 8;
+        let start = match (custom, self) {
+            (Some([r, g, b]), _) => mix_rgb(start, Rgb::from_channels(r, g, b).0, amount),
+            (None, Self::Custom(_, AccentColor::Coral)) => Rgb(start),
+            _ => mix_rgb(start, self.color(ColorToken::AccentDefault).0, amount),
         };
-        [start, Rgb(end)]
+        let first = if softer {
+            mix_rgb(start.0, end, 60)
+        } else {
+            start
+        };
+        [first, Rgb(end)]
     }
 
     /// A high-chroma control face paired with dark text, distinct from artwork.

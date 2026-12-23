@@ -347,3 +347,61 @@ fn custom_workspace_colours_preserve_state_and_contrast() {
         }
     }
 }
+
+#[test]
+fn preview_controls_and_navigation_keep_contrast_across_designs() {
+    use marsa_core::settings::WorkspaceDesign::*;
+    let ratio = |a: Rgb, b: Rgb| {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    };
+    for base in [Palette::Light, Palette::Dark] {
+        for raw in [
+            [0; 3],
+            [255; 3],
+            [125; 3],
+            [255, 0, 0],
+            [0, 255, 0],
+            [0, 0, 255],
+            [255, 240, 0],
+            [252, 10, 190],
+        ] {
+            let personal = base.with_custom_accent(raw);
+            for p in [
+                personal,
+                base.with_accent(AccentColor::Coral),
+                base.with_accent(AccentColor::Violet),
+                base.with_accent(AccentColor::Ocean),
+                base.with_accent(AccentColor::Fern),
+            ] {
+                let [face, ink] = p.workspace_action();
+                assert!(ratio(face, ink) >= 4.5);
+                for design in [Lagoon, Studio, Tide] {
+                    let nav = if design == Studio {
+                        p.with_appearance(Appearance::Dark)
+                    } else {
+                        p
+                    };
+                    for soft in [true, false] {
+                        for bg in p.workspace_wash(design, Some(raw), soft) {
+                            for role in [TextPrimary, TextMuted, StatusRunning] {
+                                let measured = ratio(bg, nav.color(role));
+                                assert!(
+                                    measured >= 4.5,
+                                    "{design:?} {base:?} {raw:?} {role:?} on {bg:?} gives {measured}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for project in [None, Some("a"), Some("b"), Some("c"), Some("d")] {
+            let [tile, ink, wash] = base.project_mark(project);
+            assert!(ratio(tile, ink) >= 3.);
+            for role in [TextPrimary, TextMuted, StatusError] {
+                assert!(ratio(wash, base.color(role)) >= 4.5, "{role:?} on {wash:?}");
+            }
+        }
+    }
+}

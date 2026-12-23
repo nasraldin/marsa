@@ -95,6 +95,14 @@ pub(crate) fn capture(
                 "studio-min",
                 "tide-min",
                 "expanded",
+                "studio-appearance",
+                "tide-appearance",
+                "custom-editor",
+                "reset",
+                "lagoon-running",
+                "studio-running",
+                "soft",
+                "reverse",
                 "appearance",
                 "ocean",
                 "fern",
@@ -336,7 +344,10 @@ pub(crate) fn capture(
                             if case == "tint" {
                                 o.style = marsa_ui::preferences::BackgroundStyle::Tint;
                             }
-                            if case == "custom" {
+                            o.reverse_gradient =
+                                matches!(case.as_str(), "reverse" | "custom-editor" | "custom");
+                            o.soft_gradient = case == "soft";
+                            if matches!(case.as_str(), "custom" | "custom-editor" | "reset") {
                                 o.custom_accent = Some([30, 98, 240]);
                                 o.background = Some([146, 104, 255]);
                             }
@@ -348,7 +359,16 @@ pub(crate) fn capture(
                                     cx,
                                 );
                             }
-                            if matches!(case.as_str(), "appearance" | "narrow-editor" | "invalid") {
+                            if matches!(
+                                case.as_str(),
+                                "appearance"
+                                    | "studio-appearance"
+                                    | "tide-appearance"
+                                    | "reset"
+                                    | "custom-editor"
+                                    | "narrow-editor"
+                                    | "invalid"
+                            ) {
                                 shell.edit_appearance(window, cx);
                                 if case == "invalid"
                                     && let Some(editor) = &shell.editor
@@ -424,7 +444,17 @@ pub(crate) fn capture(
                     }
                     window.refresh();
                     window.draw(cx).clear(cx);
-                    if PREVIEW && matches!(case.as_str(), "menu" | "hover" | "context" | "advanced")
+                    if PREVIEW
+                        && matches!(
+                            case.as_str(),
+                            "menu"
+                                | "hover"
+                                | "context"
+                                | "advanced"
+                                | "lagoon-running"
+                                | "studio-running"
+                                | "reset"
+                        )
                     {
                         pointer(&case, locale, window, cx);
                     }
@@ -440,6 +470,20 @@ pub(crate) fn capture(
                 cx.update_window(handle.into(), |_, window, cx| -> Result<(), String> {
                     window.draw(cx).clear(cx);
                     window.draw(cx).clear(cx);
+                    #[cfg(feature = "design-preview")]
+                    if case.ends_with("-running") {
+                        root.read(cx).containers.read(cx).assert_running_filter();
+                    }
+                    if case == "reset" {
+                        let shell = root.read(cx);
+                        assert!(shell.editor.is_some());
+                        assert!(
+                            shell.options.custom_accent.is_none()
+                                && shell.options.background.is_none()
+                        );
+                        assert_eq!(shell.options.theme, Theme::System);
+                        assert_eq!(shell.locale, locale);
+                    }
                     let pixels = window.render_snapshot().map_err(|e| e.to_string())?;
                     println!("{case},{name},{},{}", pixels.width(), pixels.height());
                     pixels
@@ -480,6 +524,7 @@ pub(crate) fn capture(
                     let original = root.read(cx).palette;
                     root.update(cx, |shell, cx| {
                         let mut next = shell.options;
+                        next.design = WorkspaceDesign::Studio;
                         next.custom_accent = Some([0; 3]);
                         next.language = Language::English;
                         next.theme = Theme::Light;
@@ -490,6 +535,7 @@ pub(crate) fn capture(
                     press("escape", window, cx)?;
                     assert!(root.read(cx).editor.is_none());
                     assert_eq!(root.read(cx).palette, original);
+                    assert_eq!(root.read(cx).options.design, WorkspaceDesign::Lagoon);
                     assert_eq!(root.read(cx).locale, Locale::Arabic);
                     let was_collapsed = root.read(cx).collapsed;
                     press("cmd-b", window, cx)?;
@@ -541,7 +587,20 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
     } else {
         1124.
     };
+    let logical = |x: f32, y: f32| {
+        point(
+            px(if locale == Locale::Arabic {
+                1440. - x
+            } else {
+                x
+            }),
+            px(y),
+        )
+    };
     let position = match case {
+        "lagoon-running" => logical(1290., 420.),
+        "studio-running" => logical(440., 108.),
+        "reset" => logical(1390., 112.),
         "advanced" => point(
             px(if locale == Locale::Arabic { 860. } else { 580. }),
             px(176.),

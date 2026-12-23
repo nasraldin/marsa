@@ -740,6 +740,10 @@ impl Render for Desktop {
             .when(PREVIEW, |main| {
                 main.px(px(workspace::density(cx).inset()))
                     .pt(px(if studio { 28. } else { 18. }))
+                    .when(
+                        self.options.design == marsa_ui::preferences::WorkspaceDesign::Tide,
+                        |el| el.pt_2().pb_1(),
+                    )
                     .rounded(px(if studio { 0. } else { 26. }))
                     .overflow_hidden()
                     .bg(color(palette, ColorToken::Workspace))

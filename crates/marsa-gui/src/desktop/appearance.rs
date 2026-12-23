@@ -36,7 +36,11 @@ fn hex(value: Option<[u8; 3]>) -> String {
 }
 
 pub(super) fn background(palette: Palette, options: Options) -> gpui::Background {
-    let [tint, neutral] = palette.workspace_wash(options.design, options.background);
+    let [tint, neutral] = palette.workspace_wash(
+        options.design,
+        options.background,
+        options.soft_gradient && options.style == BackgroundStyle::Gradient,
+    );
     match options.style {
         BackgroundStyle::Solid => gpui::solid_background(neutral),
         BackgroundStyle::Tint => gpui::solid_background(tint),
@@ -46,8 +50,22 @@ pub(super) fn background(palette: Palette, options: Options) -> gpui::Background
             } else {
                 164.
             },
-            linear_color_stop(tint, 0.),
-            linear_color_stop(neutral, 1.),
+            linear_color_stop(
+                if options.reverse_gradient {
+                    neutral
+                } else {
+                    tint
+                },
+                0.,
+            ),
+            linear_color_stop(
+                if options.reverse_gradient {
+                    tint
+                } else {
+                    neutral
+                },
+                1.,
+            ),
         ),
     }
 }
@@ -81,7 +99,10 @@ pub(super) fn wave(p: Palette, o: Options) -> Option<impl IntoElement> {
                     path.line_to(pt(0., 160.));
                     path.close();
                     if let Ok(path) = path.build() {
-                        window.paint_path(path, color(p, role).opacity(0.48));
+                        window.paint_path(
+                            path,
+                            color(p, role).opacity(if o.soft_gradient { 0.20 } else { 0.48 }),
+                        );
                     }
                 }
             },
@@ -374,6 +395,10 @@ impl Desktop {
             next.style = style;
             styles = styles.child(choice(key, o.style == style, next));
         }
+        let mut reverse = o;
+        reverse.reverse_gradient = !o.reverse_gradient;
+        let mut softer = o;
+        softer.soft_gradient = !o.soft_gradient;
         let mut alt = o;
         alt.language = if l == Locale::Arabic {
             Language::English
@@ -382,6 +407,7 @@ impl Desktop {
         };
         let mut reset = Options::default();
         reset.language = o.language;
+        reset.collapsed = true;
         let mut density = o;
         density.compact = !o.compact;
         let mut rail = o;
@@ -419,6 +445,9 @@ impl Desktop {
                     .child(title(key))
                     .child(
                         resource_input(&edit.inputs[i])
+                            .rounded(px(10.))
+                            .bg(color(p, ColorToken::WorkspaceRail))
+                            .border_color(color(p, ColorToken::BorderSubtle))
                             .disabled(edit.saving)
                             .aria_label(key.text(l))
                             .cleanable(true),
@@ -427,7 +456,7 @@ impl Desktop {
         let content = div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap_2()
             .w_full()
             .padding_end(px(12.), cx)
             .child(
@@ -456,6 +485,17 @@ impl Desktop {
                 note(gui::GUI_WORKSPACE_ADJUSTED)
             })
             .child(styles)
+            .when(o.style == BackgroundStyle::Gradient, |el| {
+                el.child(
+                    line()
+                        .child(choice(
+                            gui::GUI_WORKSPACE_REVERSE,
+                            o.reverse_gradient,
+                            reverse,
+                        ))
+                        .child(choice(gui::GUI_WORKSPACE_SOFTEN, o.soft_gradient, softer)),
+                )
+            })
             .child(title(gui::GUI_WORKSPACE_DENSITY))
             .child(
                 line()
@@ -594,6 +634,9 @@ mod tests {
         assert_eq!(read_profile(&file), None);
         let mut options = Options::default();
         options.language = Language::Arabic;
+        options.design = WorkspaceDesign::Tide;
+        options.soft_gradient = true;
+        options.reverse_gradient = true;
         options.background = Some([19, 68, 111]);
         options.collapsed = true;
         options.show_ports = false;
