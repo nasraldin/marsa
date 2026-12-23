@@ -4,6 +4,7 @@ use crate::screens::workspace::{self, PREVIEW};
 use marsa_ui::{
     ColorToken, brand_mark_for_source,
     direction::{LogicalStyle as _, POPOVER_BOTTOM_START},
+    gpui::StatefulInteractiveElement as _,
     gpui::{
         AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
         Styled, div, img, prelude::FluentBuilder, px, svg,
@@ -26,7 +27,7 @@ use crate::screens::{
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 
 use super::{Desktop, Environment, navigation::Route, status};
-use marsa_ui::{preferences::WorkspaceDesign, tokens::Appearance};
+use workspace::layouts::{Navigation, layout};
 
 pub(super) fn render(
     desktop: &Desktop,
@@ -34,19 +35,18 @@ pub(super) fn render(
     cx: &mut Context<Desktop>,
 ) -> (Option<Div>, Option<Div>) {
     let locale = desktop.locale;
-    let studio = PREVIEW && desktop.options.design == WorkspaceDesign::Studio;
-    let tide = PREVIEW && desktop.options.design == WorkspaceDesign::Tide;
-    let palette = if studio {
-        desktop.palette.with_appearance(Appearance::Dark)
-    } else {
-        desktop.palette
-    };
-    let constrained = PREVIEW && !tide && window.viewport_size().width < px(1090.);
-    let minimal = constrained
-        || desktop.collapsed
-        || (tide
-            && (window.viewport_size().width < px(1340.)
-                || desktop.display.ui_font_size != marsa_ui::preferences::UiFontSize::Default));
+    let style = layout(desktop.options.design);
+    let in_rail = PREVIEW && style.navigation == Navigation::Sidebar;
+    let integrated = PREVIEW && style.navigation == Navigation::Integrated;
+    let horizontal_nav = PREVIEW && style.horizontal;
+    let palette = desktop.palette;
+    let constrained = PREVIEW
+        && style.icons_only(
+            f32::from(window.viewport_size().width),
+            desktop.display.ui_font_size != marsa_ui::preferences::UiFontSize::Default,
+            Route::WORKSPACE.len() + Route::SYSTEM.len(),
+        );
+    let minimal = constrained || desktop.collapsed;
     let foreground_ink = color(palette, ColorToken::TextPrimary);
     let soft_hover = color(palette, ColorToken::WorkspaceRail);
     let quiet = marsa_ui::gpui_component::button::ButtonCustomVariant::new(cx)
@@ -80,8 +80,7 @@ pub(super) fn render(
         .tooltip(collapse_label)
         .child(marsa_ui::direction::sidebar_toggle(desktop.collapsed))
         .on_click(cx.listener(|desktop, _, _, cx| {
-            desktop.collapsed = !desktop.collapsed;
-            cx.notify();
+            desktop.toggle_navigation(cx);
         }));
     let brand = row(locale)
         .gap_2()
@@ -119,7 +118,7 @@ pub(super) fn render(
             Route::SYSTEM.as_slice(),
         ),
     ] {
-        let group = if tide {
+        let group = if horizontal_nav {
             row(locale).items_center().gap_1()
         } else {
             div()
@@ -129,7 +128,7 @@ pub(super) fn render(
                 .when(!collapsed, |group| group.gap_1())
         };
         let group = group
-            .children((!collapsed && !tide).then(|| {
+            .children((!collapsed && !horizontal_nav).then(|| {
                 align(
                     div()
                         .text_size(ui_size(if PREVIEW { 12. } else { 11. }))
@@ -163,7 +162,7 @@ pub(super) fn render(
                     .p_0();
                 let item = if collapsed {
                     item.size(nav_icon)
-                } else if tide {
+                } else if horizontal_nav {
                     item.h(nav_icon).px_3()
                 } else {
                     item.w_full().h(nav_icon).px_2()
@@ -171,7 +170,7 @@ pub(super) fn render(
                 let item = if selected {
                     item.bg(color(
                         palette,
-                        if PREVIEW && !studio {
+                        if PREVIEW && !in_rail {
                             ColorToken::Workspace
                         } else {
                             ColorToken::AccentSubtle
@@ -183,8 +182,8 @@ pub(super) fn render(
                 item.child(
                     row(locale)
                         .when(collapsed, |row| row.size(nav_icon).justify_center())
-                        .when(!collapsed && !tide, |row| row.w_full().gap_3())
-                        .when(tide, |r| r.gap_2())
+                        .when(!collapsed && !horizontal_nav, |row| row.w_full().gap_3())
+                        .when(horizontal_nav, |r| r.gap_2())
                         .items_center()
                         .text_size(ui_size(if PREVIEW { 14. } else { 13. }))
                         .when(PREVIEW && selected, |r| r.font_weight(FontWeight::SEMIBOLD))
@@ -199,24 +198,24 @@ pub(super) fn render(
                 )
                 .on_click(cx.listener(move |desktop, _, _, cx| desktop.navigate(route, cx)))
             }));
-        if tide {
+        if horizontal_nav {
             horizontal = horizontal.child(group);
         } else {
             navigation = navigation.child(group);
         }
     }
     let footer =
-        context_card(desktop, palette, (studio || !PREVIEW) && collapsed, cx).into_any_element();
+        context_card(desktop, palette, (in_rail || !PREVIEW) && collapsed, cx).into_any_element();
     if PREVIEW {
-        let short = studio && collapsed;
+        let short = in_rail && collapsed;
         let command = gui::GUI_DESKTOP_SEARCH_COMMANDS.text(locale);
         let search = Button::new("workspace-commands")
             .custom(quiet)
             .h(px(40.))
             .px_3()
             .rounded(px(20.))
-            .when(studio, |b| b.w_full().bg(soft_hover))
-            .when(!studio, |b| {
+            .when(in_rail, |b| b.w_full().bg(soft_hover))
+            .when(!in_rail, |b| {
                 b.w(px(320.)).bg(color(palette, ColorToken::Workspace))
             })
             .accessibility_label(command)
@@ -231,7 +230,7 @@ pub(super) fn render(
                     .child(Icon::new(IconName::Search).size(px(18.)))
                     .when(!short, |r| {
                         r.child(align(div().flex_1().text_size(ui_size(14.)), locale).child(
-                            if studio {
+                            if in_rail {
                                 gui::GUI_WORKSPACE_COMMANDS.text(locale)
                             } else {
                                 command
@@ -268,7 +267,7 @@ pub(super) fn render(
             .pt_3()
             .pb_4()
             .gap_4();
-        if studio {
+        if in_rail {
             let chrome = row(locale)
                 .w_full()
                 .justify_row_end()
@@ -285,32 +284,108 @@ pub(super) fn render(
                 ),
             );
         }
+        if integrated {
+            // Keep environment identity in the fixed header, even in icon mode.
+            let style_name = style.name.text(locale);
+            let choose = Button::new("workspace-style")
+                .custom(quiet)
+                .h(px(40.))
+                .px_3()
+                .rounded(px(14.))
+                .accessibility_label(gui::GUI_STYLE_TITLE.text(locale))
+                .tooltip(gui::GUI_STYLE_TITLE.text(locale))
+                .child(
+                    row(locale)
+                        .items_center()
+                        .gap_2()
+                        .child(Icon::default().path("icons/layers.svg").size(px(18.)))
+                        .children((!constrained).then_some(style_name)),
+                )
+                .on_click(
+                    cx.listener(|desktop, _, window, cx| desktop.select_style(false, window, cx)),
+                );
+            let header = row(locale)
+                .w_full()
+                .flex_shrink_0()
+                .items_center()
+                .h(px(58.))
+                .gap_3()
+                .padding_start(
+                    px(if locale == marsa_ui::Locale::Arabic {
+                        16.
+                    } else {
+                        86.
+                    }),
+                    cx,
+                )
+                .padding_end(
+                    px(if locale == marsa_ui::Locale::Arabic {
+                        86.
+                    } else {
+                        16.
+                    }),
+                    cx,
+                )
+                .child(div().w(px(204.)).child(footer))
+                .child(search)
+                .child(div().flex_1())
+                .child(choose)
+                .child(edit);
+            let nav =
+                rail.child(navigation.overflow_y_scrollbar()).children(
+                    (!constrained).then_some(
+                        row(locale).items_center().gap_2().child(collapse).children(
+                            (!collapsed).then(|| {
+                                div()
+                                    .text_size(ui_size(13.))
+                                    .text_color(foreground)
+                                    .child(collapse_label)
+                            }),
+                        ),
+                    ),
+                );
+            return (Some(header), Some(nav));
+        }
         let top = row(locale)
             .w_full()
-            .h(px(if tide { 58. } else { 72. }))
-            .padding_start(px(86.), cx)
-            .padding_end(px(18.), cx)
+            .h(px(if horizontal_nav { 58. } else { 72. }))
+            .padding_start(
+                px(if locale == marsa_ui::Locale::Arabic {
+                    18.
+                } else {
+                    86.
+                }),
+                cx,
+            )
+            .padding_end(
+                px(if locale == marsa_ui::Locale::Arabic {
+                    86.
+                } else {
+                    18.
+                }),
+                cx,
+            )
             .gap_4()
             .child(div().w(px(214.)).child(footer))
             .child(search)
             .child(div().flex_1())
             .child(edit)
-            .children(
-                (!constrained && !tide
-                    || window.viewport_size().width >= px(1340.)
-                        && desktop.display.ui_font_size
-                            == marsa_ui::preferences::UiFontSize::Default)
-                    .then_some(collapse),
-            );
+            .children((!constrained).then_some(collapse));
         let top = div()
             .flex()
             .flex_col()
             .flex_shrink_0()
             .child(top)
-            .children(tide.then_some(horizontal));
+            .children(horizontal_nav.then(|| {
+                div()
+                    .id("all-destinations")
+                    .w_full()
+                    .overflow_x_scroll()
+                    .child(horizontal)
+            }));
         return (
             Some(top),
-            (!tide).then(|| rail.child(navigation.overflow_y_scrollbar())),
+            (!horizontal_nav).then(|| rail.child(navigation.overflow_y_scrollbar())),
         );
     }
     (

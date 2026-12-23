@@ -5,6 +5,7 @@ mod create;
 mod detail;
 mod files;
 mod list;
+pub(crate) use list::{lifecycle_ring, project_meter};
 mod logs;
 mod removal;
 mod states;
@@ -207,7 +208,9 @@ pub(crate) struct ContainerView {
     tab: Tab,
     descending: bool,
     mode: list::ViewMode,
-    collapsed: BTreeSet<list::GroupKey>,
+    flat: bool,
+    viewport: list::Viewport,
+    collapsed: Rc<BTreeSet<list::GroupKey>>,
     projection: Option<list::Projection>,
     list_scroll: marsa_ui::gpui::UniformListScrollHandle,
     command_pending: bool,
@@ -242,7 +245,7 @@ impl ContainerView {
             view.selection_anchor = None;
             view.project = None;
             if crate::screens::workspace::PREVIEW {
-                view.collapsed.clear();
+                Rc::make_mut(&mut view.collapsed).clear();
             }
             view.projection = None;
             view.overview_outdated_containers.clear();
@@ -270,8 +273,15 @@ impl ContainerView {
         let connection_timer = cx.spawn(async move |view, cx| {
             clock.await;
             let _ = view.update(cx, |view, cx| {
+                let pending = states::TableState::awaiting_snapshot(
+                    view.state.engine().map(|engine| engine.state()),
+                    view.services.is_some(),
+                    view.connection_waited,
+                );
                 view.connection_waited = true;
-                cx.notify();
+                if pending || !super::workspace::PREVIEW {
+                    cx.notify();
+                }
             });
         });
         Self {
@@ -297,7 +307,9 @@ impl ContainerView {
             tab: Tab::Overview,
             descending: false,
             mode: list::ViewMode::default(),
-            collapsed: BTreeSet::new(),
+            flat: false,
+            viewport: list::Viewport::default(),
+            collapsed: Rc::default(),
             projection: None,
             list_scroll: marsa_ui::gpui::UniformListScrollHandle::new(),
             command_pending: false,
@@ -372,7 +384,11 @@ impl ContainerView {
         if filter != StatusFilter::Updates {
             self.overview_outdated_containers.clear();
         }
-        self.projection = None;
+        // A different predicate already invalidates the ordering. Keep its
+        // snapshot-local project counts available to the next projection.
+        if !super::workspace::PREVIEW || filter == StatusFilter::Updates {
+            self.projection = None;
+        }
         self.filter = filter;
         self.list_scroll
             .scroll_to_item_strict(0, marsa_ui::gpui::ScrollStrategy::Top);
@@ -469,7 +485,12 @@ impl ContainerView {
         {
             return;
         }
-        self.projection = None;
+        // Inspecting an item doesn't change the inventory. Keep the one
+        // projection available for Back. Snapshot publication, endpoint
+        // changes and leaving the page still invalidate this cache.
+        if !super::workspace::PREVIEW {
+            self.projection = None;
+        }
         self.focused = Some(target);
         self.combined_logs = false;
         self.set_tab(Tab::Overview, cx);

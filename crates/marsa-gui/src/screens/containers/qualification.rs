@@ -209,7 +209,7 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
                 .timer(Duration::from_millis(5))
                 .await;
         }
-        return crate::desktop::review::capture(cx, generate);
+        return crate::desktop::review::capture(cx, generate).await;
     }
     let timer = cx.background_executor().clone();
     if std::env::var_os("MARSA_BENCH_VISIBLE").is_some() {
@@ -573,7 +573,12 @@ fn scroll_frame(
 pub fn qualify(generate: impl Fn(usize) -> DockerInventory + 'static) {
     if std::env::var("MARSA_REVIEW").as_deref() == Ok("interactive") {
         let _ = marsa_ui::run(move |window, cx, _| {
-            crate::desktop::review::workspace(window, cx, ready(generate(10)))
+            let state = if std::env::var_os("MARSA_REVIEW_STOPPED").is_some() {
+                snapshot(generate(0), EngineState::Stopped)
+            } else {
+                ready(generate(10))
+            };
+            crate::desktop::review::workspace(window, cx, state)
         });
         return;
     }
@@ -638,17 +643,27 @@ impl ContainerView {
                 self.set_tab(tab, cx);
             }
         }
-        self.mode = match case {
-            "cards" | "lagoon-cards" | "studio-cards" | "tide-cards" => list::ViewMode::Cards,
-            "tree" => list::ViewMode::Tree,
-            "list" | "calm" => list::ViewMode::List,
-            _ => list::ViewMode::Table,
-        };
+        if !super::super::workspace::PREVIEW {
+            self.mode = match case {
+                "cards" => list::ViewMode::Cards,
+                "tree" => list::ViewMode::Tree,
+                "list" | "calm" => list::ViewMode::List,
+                _ => list::ViewMode::Table,
+            };
+        } else if case.split('-').any(|part| part == "cards") {
+            self.mode = list::ViewMode::Cards;
+        } else if matches!(case, "list" | "calm") {
+            self.mode = list::ViewMode::Table;
+            self.flat = true;
+        } else if case == "tree" {
+            self.mode = list::ViewMode::Table;
+            self.flat = false;
+        }
         if case == "project" {
             self.project = Some("observatory".into());
         }
         if case == "mixed" {
-            self.collapsed.insert((None, Some("observatory".into())));
+            Rc::make_mut(&mut self.collapsed).insert((None, Some("observatory".into())));
         }
         if case == "hidden" {
             self.set_status_filter(StatusFilter::Unhealthy, cx);
@@ -675,6 +690,20 @@ impl ContainerView {
 
     pub(crate) fn review_edit(&mut self, case: &str, window: &mut Window, cx: &mut Context<Self>) {
         match case {
+            "diagnose" => {
+                self.prepare_search(window, cx);
+                self.query = "observatory".into();
+                if let Some(input) = &self.input {
+                    input.update(cx, |v, cx| v.set_value("observatory", window, cx));
+                }
+            }
+            "inspector" => {
+                if let Some(id) = self.state.containers().keys().next().cloned() {
+                    self.open_detail(ContainerTarget::Marsa(id), cx);
+                    self.set_tab(Tab::Inspect, cx);
+                }
+            }
+            "close-inspector" => self.close_detail(cx),
             "search" => self.query = "worker-20".into(),
             "filter" => {
                 self.query.clear();
@@ -701,6 +730,44 @@ impl ContainerView {
     pub(crate) fn assert_context(&self) {
         assert_eq!(self.selected.len(), 3);
         assert!(self.filter == StatusFilter::Unhealthy);
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn assert_diagnosis(&self) {
+        assert_eq!(self.query, "observatory");
+        assert!(
+            self.state
+                .containers()
+                .keys()
+                .take(3)
+                .all(|id| self.selected.contains(id))
+        );
+        self.assert_context();
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn assert_idle_tasks(&self) -> bool {
+        assert!(self.services.is_none() && self._store_task.is_none());
+        assert!(self.file_operation.is_none() && self.reveal_task.is_none());
+        assert!(self.stream_tasks.is_empty() && !self.command_pending);
+        assert!(self.input_subscription.is_some());
+        !self._connection_timer.is_ready()
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn assert_inspector(&self, open: bool) {
+        assert_eq!(self.focused.is_some(), open);
+        assert_eq!(self.tab == Tab::Inspect, open);
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn assert_cards(&self, cards: bool) {
+        assert_eq!(self.mode == list::ViewMode::Cards, cards);
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn review_visual_rows(&self) -> usize {
+        self.viewport.rows
     }
 
     pub(crate) fn review_scroll(&self, index: usize) {

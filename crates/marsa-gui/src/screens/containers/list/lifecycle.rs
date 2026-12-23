@@ -39,7 +39,8 @@ impl Totals {
         self.states[0]
     }
 
-    fn ring(self, total: usize, locale: Locale) -> Div {
+    fn ring(self, total: usize, locale: Locale, diameter: f32) -> Div {
+        let scale = diameter / 150.;
         let paint = canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
@@ -56,12 +57,12 @@ impl Totals {
                         0.052_f32.min(span * 0.25)
                     };
                     let steps = (span * 24.).ceil() as usize;
-                    let mut path = PathBuilder::stroke(px(13.));
+                    let mut path = PathBuilder::stroke(px(13. * scale));
                     for step in 0..=steps {
                         let theta = angle + gap / 2. + (span - gap) * step as f32 / steps as f32;
                         let pt = point(
-                            center.x + px(64. * theta.cos()),
-                            center.y + px(64. * theta.sin()),
+                            center.x + px(64. * scale * theta.cos()),
+                            center.y + px(64. * scale * theta.sin()),
                         );
                         if step == 0 {
                             path.move_to(pt);
@@ -78,7 +79,7 @@ impl Totals {
         );
         div()
             .relative()
-            .size(px(150.))
+            .size(px(diameter))
             .flex()
             .flex_col()
             .items_center()
@@ -86,9 +87,9 @@ impl Totals {
             .child(paint.absolute().size_full())
             .child(
                 div()
-                    .text_size(ui_size(28.))
+                    .text_size(ui_size(28. * scale))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .line_height(px(42.))
+                    .line_height(px(42. * scale))
                     .child(if total >= 100 {
                         format!("{:.0}%", 100. * self.states[0] as f64 / total as f64)
                     } else {
@@ -97,7 +98,7 @@ impl Totals {
             )
             .child(
                 div()
-                    .text_size(ui_size(13.))
+                    .text_size(ui_size((13. * scale).max(11.)))
                     .child(gui::GUI_DESKTOP_RUNNING.text(locale)),
             )
     }
@@ -115,7 +116,6 @@ impl Totals {
         let mut block = if vertical {
             div()
                 .w(px(230.))
-                .h_full()
                 .flex_shrink_0()
                 .flex()
                 .flex_col()
@@ -140,11 +140,11 @@ impl Totals {
                                 .text_size(ui_size(15.))
                                 .child(gui::GUI_WORKSPACE_INVENTORY.text(locale)),
                         )
-                        .child(self.ring(total, locale)),
+                        .child(self.ring(total, locale, 150.)),
                 )
         } else {
             row(cx)
-                .gap_3()
+                .gap_2()
                 .border_b_1()
                 .border_color(color(p, ColorToken::WorkspaceRule))
         };
@@ -172,13 +172,10 @@ impl Totals {
                     ColorToken::TextPrimary
                 },
             );
-            if warning && vertical {
-                block = block.child(div().flex_1());
-            }
             let button = Button::new(("engine-filter", index))
                 .toggled(active)
                 .ghost()
-                .h(px(if vertical { 48. } else { 40. }))
+                .h(px(if vertical { 48. } else { 36. }))
                 .px_2()
                 .when(vertical, |b| {
                     b.w_full()
@@ -230,4 +227,13 @@ impl Totals {
         }
         block
     }
+}
+
+/// Render the summary in a style sample with the same state order as the inventory.
+pub(crate) fn lifecycle_ring(states: [usize; 5], locale: Locale, diameter: f32) -> Div {
+    let totals = Totals {
+        states,
+        unhealthy: 0,
+    };
+    totals.ring(totals.total(), locale, diameter)
 }

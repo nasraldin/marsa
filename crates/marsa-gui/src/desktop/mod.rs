@@ -52,11 +52,18 @@ use crate::{
 };
 pub(crate) use navigation::Route;
 
+/// View controls send only presentation values. The shell merges these into
+/// the active draft so stale menu state cannot change the environment or theme.
+#[derive(Clone, Debug, PartialEq, gpui::Action)]
+#[action(no_json)]
+pub(crate) struct ChangeResourceView(pub marsa_ui::preferences::WorkspacePreferences);
+
 actions!(
     marsa,
     [
         OpenCommandPalette,
         EditAppearance,
+        ChooseWorkspace,
         FindContainers,
         ToggleSidebar,
         CloseCommandPalette,
@@ -70,6 +77,7 @@ actions!(
 pub(crate) fn bind_keys(cx: &mut App) {
     if PREVIEW {
         cx.bind_keys([
+            KeyBinding::new("cmd-alt-s", ChooseWorkspace, Some("MarsaDesktop")),
             KeyBinding::new("cmd-alt-a", EditAppearance, Some("MarsaDesktop")),
             KeyBinding::new("cmd-f", FindContainers, Some("MarsaDesktop")),
             KeyBinding::new("cmd-b", ToggleSidebar, Some("MarsaDesktop")),
@@ -92,6 +100,7 @@ pub(crate) struct Desktop {
     collapsed: bool,
     options: marsa_ui::preferences::WorkspacePreferences,
     editor: Option<appearance::Editor>,
+    profile_notice: Option<marsa_ui::TextKey>,
     locale: Locale,
     system_locale: Locale,
     palette: Palette,
@@ -296,6 +305,7 @@ impl Desktop {
             collapsed: false,
             options: Default::default(),
             editor: None,
+            profile_notice: None,
             locale,
             system_locale: locale,
             palette,
@@ -335,6 +345,19 @@ impl Desktop {
             setup_complete: false,
             auto_start_pending: true,
         }
+    }
+
+    fn toggle_navigation(&mut self, cx: &mut Context<Self>) {
+        if PREVIEW && self.editor_saving() {
+            return;
+        }
+        self.collapsed = !self.collapsed;
+        if PREVIEW {
+            self.options.set_collapsed(self.collapsed);
+            workspace::set_columns(self.options, cx);
+            self.save_display(cx);
+        }
+        cx.notify();
     }
 
     fn engine(&self) -> Option<EngineState> {
@@ -528,13 +551,26 @@ impl Desktop {
 impl Render for Desktop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let controls_layout = (self.locale, window.viewport_size().width, self.collapsed);
-        if self.controls_layout != Some(controls_layout) {
+        if !PREVIEW && self.controls_layout != Some(controls_layout) {
             self.controls_layout = Some(controls_layout);
             marsa_ui::direction::position_window_controls(window, self.locale, self.collapsed);
         }
         window.set_rem_size(px(rem_size(self.display.ui_font_size)));
         self.sync_appearance(window, cx);
         let palette = self.palette;
+        if PREVIEW && let Some(selector) = self.style_selector(window, cx) {
+            return div()
+                .id("style-preview")
+                .size_full()
+                .text_color(color(palette, ColorToken::TextPrimary))
+                .bg(appearance::background(palette, self.options))
+                .key_context("MarsaDesktop")
+                .on_action(cx.listener(|this, _: &CloseCommandPalette, window, cx| {
+                    this.dismiss_editor(false, window, cx);
+                }))
+                .child(selector)
+                .into_any_element();
+        }
         self.prepare_auto_start(cx);
         self.prepare_overview(cx);
         self.monitor_environment_health(cx);
@@ -565,12 +601,12 @@ impl Render for Desktop {
             });
         }
         if PREVIEW && self.collapsed != self.options.collapsed {
-            self.options.collapsed = self.collapsed;
+            self.options.set_collapsed(self.collapsed);
             workspace::set_columns(self.options, cx);
         }
         let (top, sidebar) = sidebar::render(self, window, cx);
-        let studio =
-            PREVIEW && self.options.design == marsa_ui::preferences::WorkspaceDesign::Studio;
+        let layout = workspace::layouts::layout(self.options.design);
+        let edge = PREVIEW && layout.full_bleed;
         let panel = self.appearance_panel(cx);
         let docked = panel.is_some() && window.viewport_size().width >= px(1350.);
         if PREVIEW {
@@ -739,12 +775,15 @@ impl Render for Desktop {
             .pb_4()
             .when(PREVIEW, |main| {
                 main.px(px(workspace::density(cx).inset()))
-                    .pt(px(if studio { 28. } else { 18. }))
-                    .when(
-                        self.options.design == marsa_ui::preferences::WorkspaceDesign::Tide,
-                        |el| el.pt_2().pb_1(),
-                    )
-                    .rounded(px(if studio { 0. } else { 26. }))
+                    .pt(px(if edge && self.locale == Locale::Arabic {
+                        48.
+                    } else if edge {
+                        28.
+                    } else {
+                        18.
+                    }))
+                    .when(layout.page.dense_header, |el| el.pt_2().pb_1())
+                    .rounded(px(if edge { 0. } else { 26. }))
                     .overflow_hidden()
                     .bg(color(palette, ColorToken::Workspace))
             })
@@ -757,7 +796,31 @@ impl Render for Desktop {
             .key_context("MarsaDesktop")
             .tab_group()
             .when(PREVIEW, |page| {
-                page.on_action(cx.listener(|this, _: &EditAppearance, window, cx| {
+                page.on_action(cx.listener(|this, _: &ChooseWorkspace, window, cx| {
+                    this.select_style(false, window, cx)
+                }))
+                .on_action(
+                    cx.listener(|this, change: &ChangeResourceView, window, cx| {
+                        use marsa_ui::gpui_component::WindowExt as _;
+                        if this.route != Route::Containers
+                            || this.palette_open
+                            || this.editor_saving()
+                            || this.onboarding.is_some()
+                            || window.has_active_dialog(cx)
+                        {
+                            return;
+                        }
+                        let mut next = this.current_options(cx);
+                        next.containers = change.0.containers;
+                        next.compact = change.0.compact;
+                        next.show_id = change.0.show_id;
+                        next.show_age = change.0.show_age;
+                        next.show_ports = change.0.show_ports;
+                        this.apply_options(next, window, cx);
+                        this.save_display(cx);
+                    }),
+                )
+                .on_action(cx.listener(|this, _: &EditAppearance, window, cx| {
                     this.edit_appearance(window, cx)
                 }))
                 .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
@@ -766,8 +829,7 @@ impl Render for Desktop {
                         && this.onboarding.is_none()
                         && !window.has_active_dialog(cx)
                     {
-                        this.collapsed = !this.collapsed;
-                        cx.notify();
+                        this.toggle_navigation(cx);
                     }
                 }))
             })
@@ -842,7 +904,7 @@ impl Render for Desktop {
                     .size_full()
                     .flex()
                     .flex_col()
-                    .when(!studio, |frame| frame.p_2())
+                    .when(!edge, |frame| frame.p_2())
                     .children(top)
                     .child(
                         row(self.locale)
@@ -860,6 +922,8 @@ impl Render for Desktop {
                                         .top_0()
                                         .bottom_0()
                                         .shadow_lg()
+                                        .border_1()
+                                        .border_color(color(palette, ColorToken::BorderSubtle))
                                         .occlude()
                                 })
                             })),
@@ -868,6 +932,24 @@ impl Render for Desktop {
             })
             .children(self.onboarding.is_none().then_some(toast).flatten())
             .children(self.palette_open.then(|| self.command_palette(cx)))
+            .children(self.profile_notice.map(|key| {
+                toast::render(
+                    "preview-profile",
+                    self.locale,
+                    self.palette,
+                    toast::Tone::Warning,
+                    key.text(self.locale),
+                    Some(
+                        toast::dismiss_button("dismiss-profile", self.locale, self.palette)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.profile_notice = None;
+                                cx.notify();
+                            })),
+                    ),
+                    cx,
+                )
+            }))
+            .into_any_element()
     }
 }
 

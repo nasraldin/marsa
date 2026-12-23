@@ -31,8 +31,22 @@ pub(super) enum TableState {
 }
 
 impl TableState {
+    // Only the initial wait for a real service expires. A known engine
+    // state (including Starting) is always driven by store publication.
+    pub(super) fn awaiting_snapshot(
+        engine: Option<EngineState>,
+        service: bool,
+        waited: bool,
+    ) -> bool {
+        engine.is_none() && service && !waited
+    }
+
     pub(super) fn from(view: &ContainerView, has_rows: bool) -> Self {
-        match view.state.engine().map(|engine| engine.state()) {
+        let engine = view.state.engine().map(|engine| engine.state());
+        if Self::awaiting_snapshot(engine, view.services.is_some(), view.connection_waited) {
+            return Self::Loading;
+        }
+        match engine {
             Some(EngineState::Ready | EngineState::Idle) => {
                 if has_rows {
                     Self::Rows
@@ -51,7 +65,6 @@ impl TableState {
             Some(EngineState::Stopped) => Self::Stopped,
             Some(EngineState::Paused) => Self::Paused,
             Some(EngineState::Failed) => Self::Failed,
-            None if view.services.is_some() && !view.connection_waited => Self::Loading,
             _ => Self::Offline,
         }
     }
@@ -250,7 +263,22 @@ pub(super) fn render(
 
 #[cfg(test)]
 mod tests {
-    use super::TableState;
+    use super::{EngineState, TableState};
+
+    #[test]
+    fn timeout_only_changes_a_pending_first_snapshot() {
+        assert!(TableState::awaiting_snapshot(None, true, false));
+        assert!(!TableState::awaiting_snapshot(None, true, true));
+        assert!(!TableState::awaiting_snapshot(None, false, false));
+        for state in [
+            EngineState::Starting,
+            EngineState::Ready,
+            EngineState::Stopped,
+            EngineState::Failed,
+        ] {
+            assert!(!TableState::awaiting_snapshot(Some(state), true, false));
+        }
+    }
 
     #[test]
     fn no_matches_keeps_the_view_mode_controls_available() {

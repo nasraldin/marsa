@@ -8,9 +8,14 @@ use marsa_ui::{
     gpui::{FontWeight, prelude::FluentBuilder as _},
     tokens::workspace::{Columns, Density},
 };
+mod grid;
 mod lifecycle;
+mod usage;
+pub(super) use grid::Viewport;
 mod reference;
-use marsa_ui::{gpui::Hsla, preferences::WorkspaceDesign};
+pub(crate) use lifecycle::lifecycle_ring;
+use marsa_ui::{gpui::Hsla, preferences::ContainerPreferences};
+pub(crate) use reference::project_meter;
 
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 use marsa_ui::{gui_keys as gui, tokens::typography::ui_size};
@@ -88,6 +93,31 @@ const CONTAINER_VIEW_OPTIONS: [(ViewMode, &str, marsa_ui::TextKey, &str); 4] = [
     ),
 ];
 
+impl ContainerView {
+    pub(crate) fn set_resource_view(
+        &mut self,
+        options: ContainerPreferences,
+        cx: &mut Context<Self>,
+    ) {
+        self.mode = if options.cards {
+            ViewMode::Cards
+        } else {
+            ViewMode::Table
+        };
+        self.descending = options.descending;
+        self.flat = options.flat;
+        cx.notify();
+    }
+
+    fn grouped(&self) -> bool {
+        if PREVIEW {
+            !self.flat && self.mode != ViewMode::List
+        } else {
+            matches!(self.mode, ViewMode::Table | ViewMode::Tree)
+        }
+    }
+}
+
 pub(super) type GroupKey = (Option<String>, Option<String>);
 
 #[derive(Clone)]
@@ -125,10 +155,10 @@ enum TableRow {
     External(ContainerId, Rc<ProjectSnapshot>, Arc<RowSource>),
 }
 
-const BULK_ACTIONS: [(ContainerAction, IconName); 3] = [
-    (ContainerAction::Start, IconName::Play),
-    (ContainerAction::Stop, IconName::Square),
-    (ContainerAction::Restart, IconName::RefreshCw),
+const BULK_ACTIONS: [ContainerAction; 3] = [
+    ContainerAction::Start,
+    ContainerAction::Stop,
+    ContainerAction::Restart,
 ];
 
 #[derive(Clone, Copy, Default)]
@@ -146,9 +176,12 @@ pub(super) struct Projection {
     query: String,
     project: Option<String>,
     filter: StatusFilter,
-    mode: ViewMode,
+    grouped: bool,
+    local_health: Option<Rc<ProjectHealth>>,
+    cards: Rc<grid::CardIndex>,
+    expand: bool,
     descending: bool,
-    collapsed: BTreeSet<GroupKey>,
+    collapsed: Rc<BTreeSet<GroupKey>>,
     environment: super::Environment,
     // Action replies also publish rows via Arc::make_mut, bypassing the
     // environment observer. A weak identity detaches on either copy or edit.
@@ -156,7 +189,7 @@ pub(super) struct Projection {
     rows: Rc<Vec<TableRow>>,
     projects: Rc<BTreeSet<String>>,
     groups: Rc<Vec<GroupKey>>,
-    has_local: bool,
+    visible_local: usize,
     selection: std::rc::Weak<BTreeSet<ContainerId>>,
     summary: SelectionSummary,
     total: usize,
@@ -185,31 +218,41 @@ impl Projection {
                     || !self.collapsed.is_empty());
             // A single pass supplies both tri-state and hidden counts. Stop
             // testing membership once all selected IDs have been found.
-            let (all, some, hidden) = if filtered {
-                let mut hits = 0;
-                let mut all = self.has_local;
-                for id in visible {
-                    if hits == view.selected.len() {
-                        all = false;
-                        break;
+            // Selection contains only local IDs and is intersected with every
+            // replacement snapshot. A full selection needs no membership scan.
+            let (all, some, hidden) =
+                if PREVIEW && view.selected.len() == view.state.containers().len() {
+                    (
+                        self.visible_local > 0,
+                        false,
+                        view.selected.len().saturating_sub(self.visible_local),
+                    )
+                } else if filtered {
+                    let mut hits = 0;
+                    let mut all = self.visible_local > 0;
+                    for id in visible {
+                        if hits == view.selected.len() {
+                            all = false;
+                            break;
+                        }
+                        if view.selected.contains(id) {
+                            hits += 1;
+                        } else {
+                            all = false;
+                        }
                     }
-                    if view.selected.contains(id) {
-                        hits += 1;
-                    } else {
-                        all = false;
-                    }
-                }
-                (
-                    all,
-                    !all && hits != 0,
-                    view.selected.len().saturating_sub(hits),
-                )
-            } else {
-                let all = self.has_local && visible.clone().all(|id| view.selected.contains(id));
-                (all, !all && visible.any(|id| view.selected.contains(id)), 0)
-            };
+                    (
+                        all,
+                        !all && hits != 0,
+                        view.selected.len().saturating_sub(hits),
+                    )
+                } else {
+                    let all = self.visible_local > 0
+                        && visible.clone().all(|id| view.selected.contains(id));
+                    (all, !all && visible.any(|id| view.selected.contains(id)), 0)
+                };
             // Bulk actions include selected containers hidden by a filter.
-            let enabled = BULK_ACTIONS.map(|(action, _)| {
+            let enabled = BULK_ACTIONS.map(|action| {
                 view.selected.iter().any(|id| {
                     view.state
                         .container(id)
@@ -231,9 +274,9 @@ impl Projection {
         self.query == view.query
             && self.project == view.project
             && self.filter == view.filter
-            && self.mode == view.mode
+            && self.grouped == view.grouped()
             && self.descending == view.descending
-            && self.collapsed == view.collapsed
+            && Rc::ptr_eq(&self.collapsed, &view.collapsed)
             && &self.environment == environment
             && self
                 .external
@@ -243,17 +286,16 @@ impl Projection {
     }
 
     fn build(view: &ContainerView, filter: &super::Environment) -> Self {
-        let mode = view.mode;
-        let mut totals = lifecycle::Totals::default();
-        let mut projects = BTreeSet::new();
+        #[cfg(feature = "qualification")]
+        let start = std::time::Instant::now();
+        let mut census = Census::default();
         let mut rows = if filter.includes_marsa() {
             collect_rows(
                 view,
                 &view.state.containers(),
                 None,
                 view.state.images().as_ref(),
-                &mut projects,
-                &mut totals,
+                &mut census,
             )
         } else {
             Vec::new()
@@ -278,11 +320,10 @@ impl Projection {
                 &inventory.state.containers(),
                 Some(source),
                 inventory.state.images().as_ref(),
-                &mut projects,
-                &mut totals,
+                &mut census,
             ));
         }
-        let grouped = matches!(mode, ViewMode::Table | ViewMode::Tree);
+        let grouped = view.grouped();
         let status = if !rows.is_empty() {
             states::TableState::Rows
         } else if !filter.includes_marsa()
@@ -306,41 +347,50 @@ impl Projection {
         } else {
             local_status.unwrap_or(states::TableState::Empty)
         };
-        let total = if grouped {
-            rows.iter()
-                .filter_map(|entry| match entry {
-                    TableRow::Group { matched, .. } => Some(matched),
-                    TableRow::Container(..) | TableRow::External(..) => None,
-                })
-                .sum::<usize>()
-        } else {
-            rows.len()
-        };
-
-        let groups = rows
-            .iter()
-            .filter_map(|entry| match entry {
-                TableRow::Group { key, .. } => Some(key.clone()),
-                _ => None,
-            })
-            .collect();
+        let mut groups = Vec::new();
+        let mut cards = grid::CardIndex::default();
+        let mut total = 0;
+        let mut visible_local = 0;
+        let mut expand = false;
+        for (index, row) in rows.iter().enumerate() {
+            match row {
+                TableRow::Group { key, matched, .. } => {
+                    groups.push(key.clone());
+                    total += matched;
+                    if view.collapsed.contains(key) {
+                        expand = true;
+                    } else if PREVIEW {
+                        cards.skip_heading(index);
+                    }
+                }
+                TableRow::Container(..) => visible_local += 1,
+                TableRow::External(..) => {}
+            }
+        }
+        #[cfg(feature = "qualification")]
+        if std::env::var_os("MARSA_REVIEW_PROJECTIONS").is_some() {
+            println!("projection,{}", start.elapsed().as_micros());
+        }
         Self {
-            totals,
+            totals: census.totals,
+            local_health: census.local_health,
+            cards: Rc::new(cards),
+            expand,
             query: view.query.clone(),
             project: view.project.clone(),
             filter: view.filter,
-            mode,
+            grouped,
             descending: view.descending,
             collapsed: view.collapsed.clone(),
             environment: filter.clone(),
             external: (!filter.includes_marsa()).then(|| Arc::downgrade(&view.external_inventory)),
-            has_local: filter.includes_marsa() && rows.iter().any(|row| local_id(row).is_some()),
+            visible_local,
             selection: std::rc::Weak::new(),
             summary: SelectionSummary::default(),
+            total: if grouped { total } else { rows.len() },
             rows: Rc::new(rows),
             groups: Rc::new(groups),
-            projects: Rc::new(projects),
-            total,
+            projects: Rc::new(census.projects),
             local_status,
             status,
         }
@@ -362,75 +412,120 @@ pub(super) fn render(
     cx: &mut Context<ContainerView>,
 ) -> AnyElement {
     let filter = view.environment.read(cx);
-    let mut projection = view
+    let mut projection = if view
         .projection
-        .take()
-        .filter(|p| p.matches(view, filter))
-        .unwrap_or_else(|| Projection::build(view, filter));
+        .as_ref()
+        .is_some_and(|p| p.matches(view, filter))
+    {
+        view.projection.take()
+    } else {
+        None
+    }
+    .unwrap_or_else(|| Projection::build(view, filter));
     let totals = projection.totals;
     let rows = projection.rows.clone();
     let groups = projection.groups.clone();
     let projects = projection.projects.clone();
-    let has_local = projection.has_local;
+    let has_local = projection.visible_local > 0;
+    let cards = projection.cards.clone();
+    let expand = projection.expand;
     let summary = projection.selection_summary(view);
     let (local_status, status, total) =
         (projection.local_status, projection.status, projection.total);
     view.projection = Some(projection);
-    let screen = view.screen();
-    let locale = screen.locale;
-    let palette = screen.palette;
     let mode = view.mode;
     let density = workspace::density(cx);
     let (options, docked) = workspace::columns(cx);
+    let policy = workspace::policy(cx);
     let available = f32::from(window.viewport_size().width) - if docked { 368. } else { 0. };
+    let large = matches!(
+        view.display.ui_font_size,
+        marsa_ui::preferences::UiFontSize::Large | marsa_ui::preferences::UiFontSize::ExtraLarge
+    );
     let overview = PREVIEW
-        && options.design == WorkspaceDesign::Lagoon
+        && policy.summary
         && available >= if options.collapsed { 1320. } else { 1580. }
-        && !matches!(
-            screen.display.ui_font_size,
-            marsa_ui::preferences::UiFontSize::Large
-                | marsa_ui::preferences::UiFontSize::ExtraLarge
-        )
+        && !large
         && window.viewport_size().height >= px(720.)
         && status == states::TableState::Rows
         && !options.show_id
         && !docked;
-    let studio = PREVIEW && options.design == WorkspaceDesign::Studio;
-    let tabs = studio
-        && available >= 1160.
-        && !matches!(
-            screen.display.ui_font_size,
-            marsa_ui::preferences::UiFontSize::Large
-                | marsa_ui::preferences::UiFontSize::ExtraLarge
-        );
+    let tabs = PREVIEW && policy.tabs && !overview && available >= 1160. && !large;
     let mut layout = Columns::for_width(available, density);
-    if overview && available < 1420. {
-        layout.state = 164;
-    }
     if PREVIEW {
+        // Donate unused state width to long image references. Badges and
+        // larger glyphs retain the full allowance.
+        if !large && !policy.status_chip {
+            layout.state = layout.state.min(180);
+        }
         layout.age &= options.show_age;
         layout.ports = options.show_ports;
-        layout.id &= options.show_id;
+        layout.id &= options.show_id && !large;
     }
-    if PREVIEW
-        && matches!(
-            screen.display.ui_font_size,
-            marsa_ui::preferences::UiFontSize::Large
-                | marsa_ui::preferences::UiFontSize::ExtraLarge
-        )
-    {
-        layout.id = false;
-    }
+    let prefs = options.containers;
     let compact = !layout.age;
-    let stacked =
-        PREVIEW && available < 1110. && mode == ViewMode::Table && density != Density::Compact;
-    let card_columns = if compact { 2 } else { 3 };
-    let entity = cx.entity();
-    let item_count = if mode == ViewMode::Cards {
-        rows.len().div_ceil(card_columns)
-    } else {
-        rows.len()
+    let fixture = PREVIEW && cfg!(feature = "qualification") && view.services.is_none();
+    let card_metrics = fixture && prefs.metrics;
+    let table_metrics = fixture && prefs.table_metrics && available >= 1190. && !large;
+    let stacked = PREVIEW
+        && mode == ViewMode::Table
+        && (prefs.stacked
+            || available < 1210.
+            || (large && available < 1510.)
+            || (table_metrics && (available < 1440. || overview || layout.id)));
+    let image_growth = match (overview || table_metrics, prefs.wide_image) {
+        (true, true) => 1.54,
+        (true, false) | (false, true) => 1.32,
+        (false, false) => 1.,
     };
+    let ports_first = PREVIEW && prefs.ports_first && layout.ports;
+    let card_columns = if !PREVIEW {
+        if compact { 2 } else { 3 }
+    } else if large || available < 1250. || (overview && available < 1410.) {
+        2
+    } else if available >= 1700. && !overview {
+        4
+    } else {
+        3
+    };
+    let card_height = if !PREVIEW {
+        150.
+    } else {
+        let base = if density == Density::Compact {
+            160.
+        } else if window.viewport_size().height < px(640.) {
+            168.
+        } else {
+            184.
+        };
+        base + if card_metrics { 40. } else { 0. } + if large { 32. } else { 0. }
+    };
+    let row_height = if !PREVIEW {
+        ROW_HEIGHT
+    } else if stacked {
+        density.row().max(48.)
+    } else {
+        density.row()
+    };
+    let item_count = view.viewport.update(
+        &view.list_scroll,
+        &cards,
+        rows.len(),
+        if mode == ViewMode::Cards {
+            card_columns
+        } else {
+            0
+        },
+        if mode == ViewMode::Cards {
+            card_height
+        } else {
+            row_height
+        },
+    );
+    let screen = view.screen();
+    let locale = screen.locale;
+    let palette = screen.palette;
+    let entity = cx.entity();
 
     let loaded = status == states::TableState::Rows;
     let create = || {
@@ -450,6 +545,29 @@ pub(super) fn render(
             )
             .on_click(cx.listener(|view, _, window, cx| super::create::open(view, window, cx)))
     };
+    let select_visible = || {
+        let select_rows = rows.clone();
+        Checkbox::new("select-visible")
+            .disabled(!has_local)
+            .accessibility_label(message(
+                screen.locale,
+                gui::GUI_DESKTOP_SELECT_VISIBLE_CONTAINERS,
+            ))
+            .checked(summary.all)
+            .indeterminate(summary.some)
+            .on_click(cx.listener(move |view, checked, _, cx| {
+                view.selection_anchor = None;
+                let selected = Rc::make_mut(&mut view.selected);
+                for id in select_rows.iter().filter_map(local_id) {
+                    if *checked {
+                        selected.insert(id.clone());
+                    } else {
+                        selected.remove(id);
+                    }
+                }
+                cx.notify();
+            }))
+    };
     let toolbar = status.can_create().then(|| {
         let filter_view = entity.downgrade();
         let current = view.filter;
@@ -464,7 +582,7 @@ pub(super) fn render(
             .gap_2()
             .children(view.input.as_ref().map(|input| {
                 div()
-                    .w(px(if PREVIEW && !compact {
+                    .w(px(if PREVIEW && available >= 1120. {
                         304.
                     } else if PREVIEW {
                         190.
@@ -485,7 +603,7 @@ pub(super) fn render(
             }))
             .child(
                 Button::new(if PREVIEW {
-                    ElementId::from(("state-filter", locale as usize))
+                    ElementId::from(("state-filter", reference::popup_scope(locale, palette)))
                 } else {
                     ElementId::from("state-filter")
                 })
@@ -524,7 +642,7 @@ pub(super) fn render(
                         view.project.as_deref(),
                         projects.clone(),
                         view.query.clone(),
-                        locale,
+                        (locale, palette),
                         available < 1190.,
                         cx,
                     ))
@@ -545,7 +663,19 @@ pub(super) fn render(
                 let mode_view = entity.downgrade();
                 row(cx)
                     .gap_2()
-                    .when(PREVIEW, |r| r.child(reference::mode_menu(mode, locale, cx)))
+                    .items_center()
+                    .when(PREVIEW && loaded && mode == ViewMode::Cards, |r| {
+                        r.child(select_visible()).when(available >= 1200., |r| {
+                            r.child(
+                                div()
+                                    .text_size(ui_size(12.))
+                                    .child(gui::GUI_RESOURCE_SELECT_ALL.text(locale)),
+                            )
+                        })
+                    })
+                    .when(PREVIEW, |r| {
+                        r.child(reference::mode_menu(mode, (locale, palette), fixture, cx))
+                    })
                     .children((!PREVIEW).then(|| {
                         view_mode_rail(mode, &CONTAINER_VIEW_OPTIONS, &screen, move |target, cx| {
                             let _ = mode_view.update(cx, |view, cx| {
@@ -555,13 +685,9 @@ pub(super) fn render(
                         })
                     }))
                     .children(
-                        (!groups.is_empty())
-                            .then(|| group_toggle(groups, &view.collapsed, locale, cx)),
+                        (!groups.is_empty()).then(|| group_toggle(groups, expand, locale, cx)),
                     )
             }))
-            .when(PREVIEW && loaded, |a| {
-                a.child(reference::density_control(locale, density))
-            })
             .children((!PREVIEW).then(create));
         row(cx)
             .w_full()
@@ -634,9 +760,7 @@ pub(super) fn render(
         .size_full()
         .min_h_0()
         .gap_3()
-        .when(PREVIEW && options.design == WorkspaceDesign::Tide, |b| {
-            b.gap_2()
-        })
+        .when(PREVIEW && policy.dense_header, |b| b.gap_2())
         .child(header)
         .children((tabs && status.can_create()).then(|| totals.controls(view, false, cx)))
         .children(toolbar)
@@ -655,7 +779,6 @@ pub(super) fn render(
     }
 
     let selected = view.selected.clone();
-    let select_rows = rows.clone();
     let columns = cell_row(palette, cx)
         .flex_shrink_0()
         .bg(color(
@@ -670,30 +793,7 @@ pub(super) fn render(
             row.h(px(38.)).font_weight(FontWeight::MEDIUM)
         })
         .text_color(color(palette, ColorToken::TextMuted))
-        .child(
-            div().w(px(28.)).child(
-                Checkbox::new("select-visible")
-                    .disabled(!has_local)
-                    .accessibility_label(message(
-                        screen.locale,
-                        gui::GUI_DESKTOP_SELECT_VISIBLE_CONTAINERS,
-                    ))
-                    .checked(summary.all)
-                    .indeterminate(summary.some)
-                    .on_click(cx.listener(move |view, checked, _, cx| {
-                        view.selection_anchor = None;
-                        let selected = Rc::make_mut(&mut view.selected);
-                        for id in select_rows.iter().filter_map(local_id) {
-                            if *checked {
-                                selected.insert(id.clone());
-                            } else {
-                                selected.remove(id);
-                            }
-                        }
-                        cx.notify();
-                    })),
-            ),
-        )
+        .child(div().w(px(28.)).child(select_visible()))
         .child(
             div()
                 .flex_1()
@@ -715,28 +815,39 @@ pub(super) fn render(
                         } else {
                             IconName::ArrowUp
                         })
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.descending = !view.descending;
-                            cx.notify();
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            if PREVIEW {
+                                reference::update_options(window, cx, |o| {
+                                    o.containers.descending = !view.descending
+                                });
+                            } else {
+                                view.descending = !view.descending;
+                                cx.notify();
+                            }
                         })),
                 ),
         )
         .when(!stacked, |r| {
-            r.child(column(message(screen.locale, gui::GUI_DESKTOP_IMAGE)))
+            r.child(
+                column(message(screen.locale, gui::GUI_DESKTOP_IMAGE))
+                    .when(PREVIEW, |c| c.flex_grow(image_growth)),
+            )
         })
         .children(
             (PREVIEW && layout.id)
                 .then(|| fixed_column(108., message(locale, gui::GUI_WORKSPACE_ID))),
         )
-        .child(fixed_column(
-            if PREVIEW { layout.state.into() } else { 120. },
-            message(screen.locale, gui::GUI_DESKTOP_STATE),
-        ))
-        .children(
+        .children(technical_columns(
+            fixed_column(
+                if PREVIEW { layout.state.into() } else { 120. },
+                message(screen.locale, gui::GUI_DESKTOP_STATE),
+            ),
             layout
                 .ports
-                .then(|| fixed_column(112., message(screen.locale, gui::GUI_DESKTOP_PORTS))),
-        )
+                .then(|| fixed_column(112., message(locale, gui::GUI_DESKTOP_PORTS))),
+            table_metrics.then(|| fixed_column(128., message(locale, gui::GUI_RESOURCE_METRICS))),
+            ports_first,
+        ))
         .children(
             (!compact).then(|| fixed_column(78., message(screen.locale, gui::GUI_DESKTOP_AGE))),
         )
@@ -763,6 +874,12 @@ pub(super) fn render(
         layout,
         density,
         stacked,
+        image_growth,
+        ports_first,
+        table_metrics,
+        card_metrics,
+        row_height,
+        policy,
         view: entity,
     };
     let busy = view.command_pending;
@@ -774,23 +891,35 @@ pub(super) fn render(
             return range
                 .map(|index| {
                     let start = card_columns * index;
-                    let entries = rows.iter().skip(start).take(card_columns);
+                    let entries = (start..start + card_columns)
+                        .filter_map(|slot| rows.get(cards.table_index(slot)));
                     let mut cards = row(cx)
-                        .h(px(if !PREVIEW {
-                            150.
-                        } else if density == Density::Compact {
-                            158.
-                        } else {
-                            192.
-                        }))
+                        .h(px(card_height))
                         .w_full()
                         .gap_3()
-                        .when(studio && PREVIEW, |el| el.pt_3().px_2())
+                        .when(policy.raised_cards && PREVIEW, |el| el.pt_1().px_2())
                         .pb_3();
                     let mut count = 0;
-                    for row in entries {
-                        if let Some(card) = render_entry(
-                            row,
+                    for entry in entries {
+                        if let TableRow::Group {
+                            key,
+                            count: total,
+                            running,
+                            unhealthy,
+                            ..
+                        } = entry
+                        {
+                            cards = cards.child(reference::collapsed_card(
+                                key,
+                                *total,
+                                *running,
+                                *unhealthy,
+                                &presentation,
+                                cx,
+                            ));
+                            count += 1;
+                        } else if let Some(card) = render_entry(
+                            entry,
                             &selected,
                             busy,
                             local_source.as_ref(),
@@ -890,49 +1019,132 @@ struct ProjectRows<'a> {
     totals: lifecycle::Totals,
 }
 
+// One immutable count per Compose project, scoped to the exact local
+// container snapshot. External summaries are always rebuilt per endpoint.
+struct ProjectHealth {
+    owner: Weak<BTreeMap<ContainerId, ContainerSummary>>,
+    by_project: BTreeMap<String, lifecycle::Totals>,
+}
+
+#[derive(Default)]
+struct Census {
+    projects: BTreeSet<String>,
+    totals: lifecycle::Totals,
+    local_health: Option<Rc<ProjectHealth>>,
+}
+
 fn collect_rows(
     view: &ContainerView,
     source: &Arc<BTreeMap<ContainerId, ContainerSummary>>,
     engine: Option<Arc<RowSource>>,
     images: &BTreeMap<String, marsa_client::docker::ImageSummary>,
-    choices: &mut BTreeSet<String>,
-    totals: &mut lifecycle::Totals,
+    census: &mut Census,
 ) -> Vec<TableRow> {
     let mut projects: BTreeMap<Option<&str>, ProjectRows> = BTreeMap::new();
+    let cached = view
+        .projection
+        .as_ref()
+        .filter(|_| PREVIEW && engine.is_none())
+        .and_then(|projection| {
+            projection
+                .local_health
+                .as_ref()
+                .filter(|cache| cache.owner.ptr_eq(&Arc::downgrade(source)))
+        });
     let tags = (view.filter == StatusFilter::Updates)
         .then(|| marsa_client::docker::image_tag_index(images.values()));
     let mut scratch = String::new();
     for item in source.values() {
         let matched = matches_filter(view, item, tags.as_ref(), &mut scratch);
-        if !PREVIEW && !matched {
+        if (!PREVIEW || cached.is_some()) && !matched {
             continue;
         }
         // Aggregate health before searching. A healthy result can belong to a
         // degraded project. Keep the numerator and denominator endpoint-local.
         let rows = projects.entry(item.compose_project()).or_default();
-        if PREVIEW {
+        if PREVIEW && cached.is_none() {
             rows.totals.add(item);
         }
         if matched {
             rows.matches.push(item);
         }
     }
-    if PREVIEW {
-        // Sum the small project counters before dropping filtered groups.
-        // Parsing a Docker status suffix twice adds up on a large inventory.
-        for group in projects.values() {
-            totals.merge(group.totals);
+    if let Some(cache) = cached {
+        for (name, project) in &mut projects {
+            // compose_project() returns None for missing and empty labels.
+            project.totals = cache.by_project[name.unwrap_or_default()];
         }
-        choices.extend(projects.keys().flatten().map(|s| s.to_string()));
+        for (name, total) in &cache.by_project {
+            census.totals.merge(*total);
+            if !name.is_empty() {
+                census.projects.insert(name.clone());
+            }
+        }
+        census.local_health = Some(cache.clone());
+    } else if PREVIEW {
+        for group in projects.values() {
+            census.totals.merge(group.totals);
+        }
+        census
+            .projects
+            .extend(projects.keys().flatten().map(|s| s.to_string()));
+        if engine.is_none() {
+            census.local_health = Some(Rc::new(ProjectHealth {
+                owner: Arc::downgrade(source),
+                by_project: projects
+                    .iter()
+                    .map(|(name, rows)| (name.unwrap_or_default().to_string(), rows.totals))
+                    .collect(),
+            }));
+        }
     }
     projects.retain(|_, group| !group.matches.is_empty());
     // Named Compose projects precede the standalone group.
     let standalone = projects.remove(&None);
-    let grouped = matches!(view.mode, ViewMode::Table | ViewMode::Tree);
-    projects
+    let grouped = view.grouped();
+    let order = |a: &ContainerSummary, b: &ContainerSummary| {
+        let order = name(a).cmp(name(b)).then_with(|| a.id.cmp(&b.id));
+        if view.descending {
+            order.reverse()
+        } else {
+            order
+        }
+    };
+    let as_row = |item: &ContainerSummary, snapshot| match &engine {
+        Some(engine) => TableRow::External(item.id.clone(), snapshot, engine.clone()),
+        None => TableRow::Container(item.id.clone(), snapshot),
+    };
+    let groups = projects
         .into_iter()
         .chain(standalone.map(|entries| (None, entries)))
-        .flat_map(|(project, group)| {
+        .map(|(project, group)| {
+            let snapshot = Rc::new(ProjectSnapshot {
+                source: Arc::clone(source),
+                count: group.totals.total(),
+                running: group.totals.running(),
+                unhealthy: group.totals.unhealthy,
+            });
+            (project, group, snapshot)
+        });
+    if PREVIEW && !grouped {
+        // Sort borrowed references directly. A lookup by ID inside the
+        // comparison would add two tree searches per pair.
+        let mut flat: Vec<_> = groups
+            .flat_map(|(_, group, snapshot)| {
+                group
+                    .matches
+                    .into_iter()
+                    .map(move |item| (item, snapshot.clone()))
+            })
+            .collect();
+        flat.sort_unstable_by(|a, b| order(a.0, b.0));
+        return flat
+            .into_iter()
+            .map(|(item, snapshot)| as_row(item, snapshot))
+            .collect();
+    }
+    groups
+        .flat_map(|(project, group, snapshot)| {
             let mut items = group.matches;
             let heading = grouped.then(|| TableRow::Group {
                 key: (
@@ -953,28 +1165,11 @@ fn collect_rows(
             {
                 items.clear();
             } else {
-                items.sort_unstable_by(|a, b| {
-                    let order = name(a).cmp(name(b)).then_with(|| a.id.cmp(&b.id));
-                    if view.descending {
-                        order.reverse()
-                    } else {
-                        order
-                    }
-                });
+                items.sort_unstable_by(|a, b| order(a, b));
             }
-            let engine = engine.clone();
-            let snapshot = Rc::new(ProjectSnapshot {
-                source: Arc::clone(source),
-                count: group.totals.total(),
-                running: group.totals.running(),
-                unhealthy: group.totals.unhealthy,
-            });
-            let entries = items.into_iter().map(move |item| match &engine {
-                Some(engine) => {
-                    TableRow::External(item.id.clone(), Rc::clone(&snapshot), engine.clone())
-                }
-                None => TableRow::Container(item.id.clone(), Rc::clone(&snapshot)),
-            });
+            let entries = items
+                .into_iter()
+                .map(move |item| as_row(item, snapshot.clone()));
             heading.into_iter().chain(entries)
         })
         .collect()
@@ -1029,6 +1224,12 @@ struct RowPresentation {
     layout: Columns,
     density: Density,
     stacked: bool,
+    image_growth: f32,
+    ports_first: bool,
+    table_metrics: bool,
+    card_metrics: bool,
+    row_height: f32,
+    policy: workspace::layouts::PagePolicy,
     view: marsa_ui::gpui::Entity<ContainerView>,
 }
 
@@ -1131,7 +1332,6 @@ fn group_row(
     let (external, project) = key;
     let project = project.as_deref();
     let group_size = count;
-    let design = workspace::columns(cx).0.design;
     let wash = Hsla::from(palette.project_mark(project)[2]);
     let count = if PREVIEW && project.is_some() {
         reference::running_ratio(running, count, locale)
@@ -1149,6 +1349,7 @@ fn group_row(
     );
     let weak = view.downgrade();
     cell_row(palette, cx)
+        .h(px(presentation.row_height))
         .bg(color(
             palette,
             if PREVIEW {
@@ -1160,7 +1361,7 @@ fn group_row(
         .when(PREVIEW, |r| {
             r.font_weight(FontWeight::SEMIBOLD)
                 .text_size(ui_size(16.))
-                .bg(if design == WorkspaceDesign::Tide {
+                .bg(if presentation.policy.tint_projects {
                     wash
                 } else {
                     color(palette, ColorToken::Workspace)
@@ -1189,8 +1390,8 @@ fn group_row(
                 })
                 .on_click(move |_, _, cx| {
                     let _ = weak.update(cx, |view, cx| {
-                        if !view.collapsed.remove(&group) {
-                            view.collapsed.insert(group.clone());
+                        if !Rc::make_mut(&mut view.collapsed).remove(&group) {
+                            Rc::make_mut(&mut view.collapsed).insert(group.clone());
                         }
                         cx.notify();
                     });
@@ -1201,7 +1402,7 @@ fn group_row(
                 palette,
                 project,
                 presentation.density,
-                false,
+                None,
             ))
         })
         .when(!PREVIEW, |line| {
@@ -1224,7 +1425,7 @@ fn group_row(
         )
         .when(
             PREVIEW
-                && design == WorkspaceDesign::Tide
+                && presentation.policy.project_meter
                 && project.is_some()
                 && presentation.density == Density::Comfortable,
             |line| line.child(reference::project_meter(group_size, running, palette, cx)),
@@ -1316,6 +1517,7 @@ fn container_row(
             });
         })
     });
+    let image = isolate_technical_text(&entry.image);
     let name_button = Button::new((
         ElementId::from(if local.is_some() {
             "container-details"
@@ -1332,7 +1534,7 @@ fn container_row(
         b.w_full()
             .p_0()
             .accessibility_label(name(entry).to_owned())
-            .tooltip(isolate_technical_text(name(entry)))
+            .tooltip(format!("{} · {image}", isolate_technical_text(name(entry))))
             .child(
                 div()
                     .w_full()
@@ -1366,14 +1568,11 @@ fn container_row(
         "external-container-menu"
     };
     let scope = if PREVIEW {
-        ElementId::from((
-            menu_scope,
-            2 * usize::from(locale == Locale::Arabic) + usize::from(palette.is_dark()),
-        ))
+        ElementId::from((menu_scope, reference::popup_scope(locale, palette)))
     } else {
         ElementId::from(menu_scope)
     };
-    let menu_for = move |menu: marsa_ui::gpui_component::menu::PopupMenu| {
+    let menu_for = move |menu: marsa_ui::gpui_component::menu::PopupMenu, cx: &App| {
         let remove_view = menu_view.clone();
         let remove_target = menu_target.clone();
         let detail_view = menu_view.clone();
@@ -1391,7 +1590,7 @@ fn container_row(
                 }),
         );
         let first = if PREVIEW {
-            reference::inspect_menu(first, &menu_view, &menu_target, locale)
+            reference::inspect_menu(first, &menu_view, &menu_target, cx, locale)
         } else {
             first
         };
@@ -1416,11 +1615,10 @@ fn container_row(
             if !enabled {
                 return menu;
             }
-            let icon = action_icon(action);
             let (en, ar) = action_label(action);
             menu.item(
                 PopupMenuItem::new(copy(locale, en, ar))
-                    .icon(icon)
+                    .icon(operation_icon(action))
                     .disabled(busy)
                     .on_click(move |_, _, cx| {
                         let _ = weak.update(cx, |view, cx| {
@@ -1436,6 +1634,7 @@ fn container_row(
                     .text_color(color(palette, ColorToken::StatusError))
                     .child(gui::GUI_DESKTOP_CONTAINERS_REMOVE_MENU.text(locale))
             })
+            .accessibility_label(gui::GUI_DESKTOP_CONTAINERS_REMOVE_MENU.text(locale))
             .icon(Icon::empty().path(REMOVE_ICON))
             .disabled(busy)
             .on_click(move |_, window, cx| {
@@ -1469,7 +1668,7 @@ fn container_row(
             .tooltip(gui::GUI_DESKTOP_CONTAINER_ACTIONS.text(locale))
             .dropdown_menu({
                 let menu_for = menu_for.clone();
-                move |menu, _, _| menu_for(menu)
+                move |menu, _, cx| menu_for(menu, cx)
             })
     };
     let public_ip = target.endpoint().and_then(|endpoint| endpoint.public_ip());
@@ -1477,7 +1676,6 @@ fn container_row(
     let lifecycle = action_button(entry, target, action, busy, (locale, palette), view)
         .ghost()
         .when(!PREVIEW, |b| b.bg(color(palette, ColorToken::GlassControl)));
-    let image = isolate_technical_text(&entry.image);
     let tiny_image = || {
         div()
             .min_w_0()
@@ -1487,7 +1685,7 @@ fn container_row(
             .text_color(color(palette, ColorToken::TextMuted))
             .child(image.clone())
     };
-    let pill = if PREVIEW && mode == ViewMode::Table {
+    let pill = if PREVIEW {
         reference::status(entry, presentation, cx)
     } else {
         state_pill(&entry.state, palette, locale, cx)
@@ -1498,9 +1696,9 @@ fn container_row(
         id.as_str()
     );
     if mode == ViewMode::Cards && PREVIEW {
+        use marsa_ui::gpui_component::menu::ContextMenuExt as _;
         let project = entry.compose_project();
         let wash = Hsla::from(palette.project_mark(project)[2]);
-        let design = workspace::columns(cx).0.design;
         let title = row(cx)
             .items_center()
             .gap_2()
@@ -1508,7 +1706,7 @@ fn container_row(
                 palette,
                 project,
                 presentation.density,
-                true,
+                Some(entry),
             ))
             .child(
                 div()
@@ -1516,14 +1714,8 @@ fn container_row(
                     .flex_1()
                     .flex()
                     .flex_col()
-                    .gap_1()
                     .child(name_cell())
-                    .child(
-                        tiny_image()
-                            .text_size(ui_size(12.))
-                            .line_height(px(19.))
-                            .h(px(19.)),
-                    ),
+                    .child(pill),
             )
             .children(check);
         return div()
@@ -1535,17 +1727,18 @@ fn container_row(
             .flex_col()
             .justify_between()
             .p_4()
-            .rounded(px(20.))
+            .when(presentation.density == Density::Compact, |card| card.p_3())
+            .rounded(px(16.))
             .bg(if checked {
                 color(palette, row_background)
-            } else if design == WorkspaceDesign::Studio {
+            } else if presentation.policy.raised_cards {
                 color(palette, ColorToken::Workspace)
-            } else if design == WorkspaceDesign::Tide {
+            } else if presentation.policy.tint_projects {
                 wash
             } else {
                 color(palette, ColorToken::WorkspaceRail)
             })
-            .when(design == WorkspaceDesign::Studio, |el| {
+            .when(presentation.policy.raised_cards, |el| {
                 if palette.is_dark() {
                     el.border_1()
                         .border_color(color(palette, ColorToken::WorkspaceRule))
@@ -1556,23 +1749,26 @@ fn container_row(
             .hover(|s| s.bg(color(palette, ColorToken::BgHover)))
             .child(title)
             .child(
-                row(cx)
-                    .gap_2()
-                    .items_center()
-                    .child(reference::status(entry, presentation, cx))
-                    .child(div().flex_1())
-                    .child(ports),
+                tiny_image()
+                    .text_size(ui_size(12.))
+                    .h(px(19.))
+                    .line_height(px(19.)),
             )
+            .when(presentation.card_metrics, |el| {
+                el.child(usage::meters(entry, palette, locale, cx))
+            })
             .child(
                 row(cx)
-                    .items_center()
                     .gap_2()
+                    .items_center()
                     .child(reference::project_footer(
                         project, summary, palette, locale, cx,
                     ))
-                    .child(lifecycle)
+                    .child(ports.max_w(px(94.)))
+                    .child(lifecycle.size(px(32.)))
                     .child(more),
             )
+            .context_menu(move |menu, _, cx| menu_for(menu, cx))
             .into_any_element();
     }
     if mode == ViewMode::Cards {
@@ -1624,6 +1820,7 @@ fn container_row(
             .into_any_element();
     }
     let mut result = cell_row(palette, cx)
+        .h(px(presentation.row_height))
         .id(SharedString::from(row_id))
         .hover(|style| style.bg(color(palette, ColorToken::BgHover)));
     if mode == ViewMode::Table || checked {
@@ -1671,6 +1868,7 @@ fn container_row(
             .when(!presentation.stacked, |r| {
                 r.child(
                     column(image)
+                        .when(PREVIEW, |c| c.flex_grow(presentation.image_growth))
                         .font_family("IBM Plex Mono")
                         .when(PREVIEW, |cell| {
                             cell.text_size(ui_size(13.))
@@ -1690,26 +1888,29 @@ fn container_row(
             );
         }
     }
-    result = result
-        .child(
-            div()
-                .w(px(if PREVIEW && mode == ViewMode::Table {
-                    presentation.layout.state.into()
-                } else {
-                    120.
-                }))
-                .flex_shrink_0()
-                .child(pill),
-        )
-        .children(
-            (presentation.layout.ports || mode != ViewMode::Table).then(|| {
-                div()
-                    .w(px(112.))
-                    .flex_shrink_0()
-                    .overflow_hidden()
-                    .child(ports)
-            }),
-        );
+    let ports = (presentation.layout.ports || mode != ViewMode::Table).then(|| {
+        div()
+            .w(px(112.))
+            .flex_shrink_0()
+            .overflow_hidden()
+            .child(ports)
+    });
+    let state = div()
+        .w(px(if PREVIEW && mode == ViewMode::Table {
+            presentation.layout.state.into()
+        } else {
+            120.
+        }))
+        .flex_shrink_0()
+        .child(pill);
+    result = result.children(technical_columns(
+        state,
+        ports,
+        presentation
+            .table_metrics
+            .then(|| usage::column(entry, palette, cx)),
+        presentation.ports_first,
+    ));
     if mode != ViewMode::Tree && !presentation.compact {
         result = result.child(fixed_column(78., age_text(entry.created, locale)));
     }
@@ -1726,19 +1927,24 @@ fn container_row(
                     .child(lifecycle.size(px(32.)))
                     .child(more),
             )
-            .context_menu(move |menu, _, _| menu_for(menu))
+            .context_menu(move |menu, _, cx| menu_for(menu, cx))
             .into_any_element();
     }
     result.child(lifecycle).child(more).into_any_element()
 }
 
-fn action_icon(action: ContainerAction) -> IconName {
-    match action {
+// A filled transport glyph in a round, non-destructive action surface.
+// Keep this separate from the hollow checkbox and the red trash affordance.
+const STOP: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>"#;
+
+fn operation_icon(action: ContainerAction) -> Icon {
+    Icon::new(match action {
         ContainerAction::Start | ContainerAction::Unpause => IconName::Play,
+        ContainerAction::Stop if PREVIEW => return Icon::empty().data(STOP),
         ContainerAction::Stop => IconName::Square,
         ContainerAction::Restart => IconName::RefreshCw,
         ContainerAction::Pause => IconName::Pause,
-    }
+    })
 }
 
 pub(super) fn action_button(
@@ -1753,7 +1959,6 @@ pub(super) fn action_button(
     let id = entry.id.as_str().to_owned();
     let external = target.endpoint().is_some();
     let weak = entity.downgrade();
-    let icon = action_icon(action);
     let tint = match action {
         ContainerAction::Start | ContainerAction::Unpause => ColorToken::StatusRunning,
         ContainerAction::Stop | ContainerAction::Pause => ColorToken::StatusWarning,
@@ -1771,7 +1976,22 @@ pub(super) fn action_button(
     .outline()
     .size(px(36.))
     .p_0()
-    .icon(Icon::new(icon).text_color(color(
+    .when(PREVIEW, |button| {
+        let surface = match action {
+            ContainerAction::Stop | ContainerAction::Pause => ColorToken::StatusWarningBg,
+            ContainerAction::Start | ContainerAction::Unpause => ColorToken::StatusRunningBg,
+            ContainerAction::Restart => ColorToken::AccentSubtle,
+        };
+        button.rounded(px(18.)).bg(color(
+            palette,
+            if busy || !eligible(entry, action) {
+                ColorToken::WorkspaceRail
+            } else {
+                surface
+            },
+        ))
+    })
+    .icon(operation_icon(action).text_color(color(
         palette,
         if busy || !eligible(entry, action) {
             ColorToken::TextMuted
@@ -1779,7 +1999,11 @@ pub(super) fn action_button(
             tint
         },
     )))
-    .tooltip(copy(locale, en, ar))
+    .tooltip(if PREVIEW && busy {
+        gui::GUI_DESKTOP_WORKING.text(locale)
+    } else {
+        copy(locale, en, ar)
+    })
     .accessibility_label(format!(
         "{} {}",
         copy(locale, en, ar),
@@ -1880,19 +2104,24 @@ fn published_ports(
     )
 }
 
-pub(super) fn port_text(entry: &ContainerSummary) -> SharedString {
-    let ports = entry
+fn port_mappings(entry: &ContainerSummary) -> String {
+    entry
         .ports
         .iter()
         .filter_map(|port| {
             port.public_port
                 .map(|published| format!("{published}:{}", port.private_port))
         })
-        .collect::<Vec<_>>();
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub(super) fn port_text(entry: &ContainerSummary) -> SharedString {
+    let ports = port_mappings(entry);
     if ports.is_empty() {
         "—".into()
     } else {
-        isolate_technical_text(&ports.join(", "))
+        isolate_technical_text(&ports)
     }
 }
 
@@ -1916,6 +2145,22 @@ pub(super) fn age_text(created: i64, locale: Locale) -> SharedString {
     format!("{amount} {}", copy(locale, en, ar)).into()
 }
 
+// The fixed header and every virtualized row must use exactly the same
+// physical order. The logical row mirrors the sequence once in Arabic.
+fn technical_columns<T>(
+    state: T,
+    ports: Option<T>,
+    usage: Option<T>,
+    ports_first: bool,
+) -> impl Iterator<Item = T> {
+    let order = if ports_first {
+        [ports, Some(state), usage]
+    } else {
+        [Some(state), usage, ports]
+    };
+    order.into_iter().flatten()
+}
+
 fn column(value: SharedString) -> Div {
     div().flex_1().min_w_0().truncate().child(value)
 }
@@ -1927,11 +2172,10 @@ fn fixed_column(width: f32, value: SharedString) -> Div {
 /// One icon that expands or collapses every project group (matches Images/Volumes tooling).
 fn group_toggle(
     groups: Rc<Vec<GroupKey>>,
-    collapsed: &BTreeSet<GroupKey>,
+    expand: bool,
     locale: Locale,
     cx: &Context<ContainerView>,
 ) -> Button {
-    let expand = !collapsed.is_empty() && groups.iter().any(|group| collapsed.contains(group));
     let (label, icon) = if expand {
         (
             gui::GUI_DESKTOP_EXPAND_ALL_GROUPS,
@@ -1955,10 +2199,10 @@ fn group_toggle(
         .on_click(cx.listener(move |view, _, _, cx| {
             if expand {
                 for group in groups.iter() {
-                    view.collapsed.remove(group);
+                    Rc::make_mut(&mut view.collapsed).remove(group);
                 }
             } else {
-                view.collapsed.extend(groups.iter().cloned());
+                Rc::make_mut(&mut view.collapsed).extend(groups.iter().cloned());
             }
             cx.notify();
         }))
@@ -2018,7 +2262,7 @@ fn bulk_toolbar(
                 })),
         );
     }
-    for ((action, icon), enabled) in BULK_ACTIONS.into_iter().zip(selection.enabled) {
+    for (action, enabled) in BULK_ACTIONS.into_iter().zip(selection.enabled) {
         let (en, ar) = action_label(action);
         if !enabled && action != ContainerAction::Restart {
             continue;
@@ -2028,7 +2272,13 @@ fn bulk_toolbar(
                 .outline()
                 .size(px(36.))
                 .p_0()
-                .icon(icon)
+                .icon(operation_icon(action))
+                .when(PREVIEW && action == ContainerAction::Stop, |button| {
+                    button
+                        .rounded(px(18.))
+                        .text_color(color(screen.palette, ColorToken::StatusWarning))
+                        .bg(color(screen.palette, ColorToken::StatusWarningBg))
+                })
                 .accessibility_label(label(screen, en, ar))
                 .tooltip(label(screen, en, ar))
                 .disabled(view.command_pending || !enabled)
@@ -2099,7 +2349,30 @@ pub(super) fn check_projection(view: &mut ContainerView, cx: &mut Context<Contai
     assert_eq!(original.total, 100);
     view.selected = Rc::new(view.state.containers().keys().cloned().collect());
     let all = original.selection_summary(view);
-    assert!(all.all && !all.some && all.enabled == [true; 3]);
+    assert!(all.all && !all.some && all.enabled == [true; 3] && all.hidden == 0);
+    if PREVIEW {
+        for cards in [true, false] {
+            view.set_resource_view(
+                ContainerPreferences {
+                    cards,
+                    ports_first: true,
+                    table_metrics: true,
+                    wide_image: true,
+                    ..Default::default()
+                },
+                cx,
+            );
+            assert_eq!(view.mode == ViewMode::Cards, cards);
+            assert!(original.matches(view, &environment));
+            assert_eq!(view.selected.len(), 100);
+        }
+        view.flat = true;
+        assert!(!original.matches(view, &environment));
+        let flat = Projection::build(view, &environment);
+        assert_eq!(flat.rows.len(), 100);
+        assert!(flat.groups.is_empty());
+        view.flat = false;
+    }
     let held = view.selected.clone();
     Rc::make_mut(&mut view.selected).retain(|id| {
         view.state
@@ -2122,14 +2395,21 @@ pub(super) fn check_projection(view: &mut ContainerView, cx: &mut Context<Contai
     assert_eq!(filtered.total, 1);
     let one = filtered.selection_summary(view);
     assert!(one.all && one.enabled == [true; 3]);
+    if PREVIEW {
+        assert_eq!(one.hidden, 99);
+        view.mode = ViewMode::Cards;
+        assert!(filtered.matches(view, &environment));
+        assert_eq!(filtered.selection_summary(view).hidden, 99);
+        view.mode = ViewMode::Table;
+    }
     view.selected = Rc::default();
     view.query.clear();
-    view.collapsed.extend(original.groups.iter().cloned());
+    Rc::make_mut(&mut view.collapsed).extend(original.groups.iter().cloned());
     assert!(!original.matches(view, &environment));
     let collapsed = Projection::build(view, &environment);
     assert!(collapsed.rows.iter().all(|row| local_id(row).is_none()));
     assert_eq!(collapsed.total, 100);
-    view.collapsed.clear();
+    Rc::make_mut(&mut view.collapsed).clear();
     view.mode = ViewMode::List;
     assert!(!original.matches(view, &environment));
     view.mode = ViewMode::Table;
@@ -2162,5 +2442,28 @@ impl ContainerView {
                 ..
             })
         ));
+    }
+}
+
+#[cfg(test)]
+mod column_tests {
+    use super::technical_columns;
+
+    #[test]
+    fn hidden_ports_never_move_metrics_ahead_of_the_lifecycle_state() {
+        for first in [true, false] {
+            assert!(
+                technical_columns("state", None, Some("metrics"), first).eq(["state", "metrics"])
+            );
+            assert!(technical_columns("state", None, None, first).eq(["state"]));
+        }
+        assert!(
+            technical_columns("state", Some("ports"), Some("metrics"), true)
+                .eq(["ports", "state", "metrics"])
+        );
+        assert!(
+            technical_columns("state", Some("ports"), Some("metrics"), false)
+                .eq(["state", "metrics", "ports"])
+        );
     }
 }

@@ -1,5 +1,6 @@
 //! Page contributions to the single Desktop shell. The route supplies only
 //! identity and actions. List state and its subscription stay with the page.
+pub(crate) mod layouts;
 use super::common::{ScreenContext, color, row};
 use marsa_ui::{
     ColorToken,
@@ -12,11 +13,15 @@ use marsa_ui::{
 
 use marsa_ui::preferences::WorkspacePreferences;
 #[derive(Default)]
-struct ViewColumns(WorkspacePreferences, bool);
+struct ViewColumns(WorkspacePreferences, bool, layouts::PagePolicy);
 impl Global for ViewColumns {}
 pub(crate) fn set_columns(options: WorkspacePreferences, cx: &mut App) {
     let docked = cx.try_global::<ViewColumns>().is_some_and(|c| c.1);
-    cx.set_global(ViewColumns(options, docked));
+    cx.set_global(ViewColumns(
+        options,
+        docked,
+        layouts::layout(options.design).resolve(&options),
+    ));
 }
 pub(crate) fn set_docked(docked: bool, cx: &mut App) {
     if cx.try_global::<ViewColumns>().is_some_and(|c| c.1) != docked {
@@ -26,6 +31,12 @@ pub(crate) fn set_docked(docked: bool, cx: &mut App) {
 pub(crate) fn columns(cx: &App) -> (WorkspacePreferences, bool) {
     cx.try_global::<ViewColumns>()
         .map(|c| (c.0, c.1))
+        .unwrap_or_default()
+}
+
+pub(crate) fn policy(cx: &App) -> layouts::PagePolicy {
+    cx.try_global::<ViewColumns>()
+        .map(|c| c.2)
         .unwrap_or_default()
 }
 

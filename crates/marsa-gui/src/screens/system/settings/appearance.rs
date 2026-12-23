@@ -2,7 +2,9 @@
 
 use marsa_ui::{
     ColorToken, Locale,
-    gpui::{Context, Div, ParentElement as _, Styled as _, div, px, svg},
+    gpui::{
+        Context, Div, ParentElement as _, Styled as _, div, prelude::FluentBuilder as _, px, svg,
+    },
     gpui_component::{
         Disableable as _,
         button::Button,
@@ -72,8 +74,35 @@ impl SystemView {
             .flex_col()
             .gap_3()
             .py_2()
-            .border_t_1()
-            .border_color(color(screen.palette, ColorToken::BorderSubtle))
+            .when(!crate::screens::workspace::PREVIEW, |el| {
+                el.border_t_1()
+                    .border_color(color(screen.palette, ColorToken::BorderSubtle))
+            })
+            .children(crate::screens::workspace::PREVIEW.then(|| {
+                let label = gui::GUI_STYLE_CHANGE.text(screen.locale);
+                let current = crate::screens::workspace::layouts::layout(
+                    crate::screens::workspace::columns(cx).0.design,
+                )
+                .name
+                .text(screen.locale);
+                setting_row(
+                    screen,
+                    gui::GUI_STYLE_TITLE.text(screen.locale),
+                    gui::GUI_STYLE_LIVE.text(screen.locale),
+                    div().child(
+                        Button::new("settings-workspace-style")
+                            .label(format!("{label} · {current}"))
+                            .accessibility_label(format!(
+                                "{} · {current} · {label}",
+                                gui::GUI_STYLE_TITLE.text(screen.locale)
+                            ))
+                            .on_click(|_, window, cx| {
+                                window
+                                    .dispatch_action(Box::new(crate::desktop::ChooseWorkspace), cx)
+                            }),
+                    ),
+                )
+            }))
             .child(settings_text(
                 screen,
                 Role::Small,
