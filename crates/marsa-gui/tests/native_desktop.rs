@@ -10,6 +10,11 @@ fn main() {
         if (1..=10).contains(&count) && std::env::var_os("MARSA_REVIEW").is_some() {
             return sample(count);
         }
+        let projects = if std::env::var_os("MARSA_REVIEW_RESOURCES").is_some() {
+            count
+        } else {
+            20
+        };
         for i in 0..count {
             let id = format!("sha256:{i:064x}");
             let tag = format!("example/service-{i}:stable");
@@ -17,7 +22,7 @@ fn main() {
             data.containers.push(serde_json::from_value(serde_json::json!({
                 "Id":format!("{i:064x}"), "Names":[format!("/worker-{}", count - i)],
                 "Image":tag, "ImageID":id, "State":state, "Status":state,
-                "Created":1_700_000_000, "Labels":{"com.docker.compose.project":format!("stack-{}",i%20)}
+                "Created":1_700_000_000, "Labels":{"com.docker.compose.project":format!("stack-{}",i%projects)}
             })).expect("valid synthetic container"));
             data.images.push(ImageSummary {
                 id,

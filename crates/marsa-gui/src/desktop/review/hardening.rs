@@ -8,13 +8,18 @@ pub(super) async fn probe(
 ) -> Result<(), String> {
     let now = Instant::now();
     let reports = large && std::env::var_os("MARSA_REVIEW_REPORTS").is_some();
-    let data = generate(if reports {
-        1_000
-    } else if large {
-        50_000
+    let resources = large && std::env::var_os("MARSA_REVIEW_RESOURCES").is_some();
+    let data = if resources {
+        resource_inventory(&generate)
     } else {
-        10
-    });
+        generate(if reports {
+            1_000
+        } else if large {
+            50_000
+        } else {
+            10
+        })
+    };
     let state = snapshot(data, EngineState::Ready);
     let (handle, root) = app.update(|cx| {
         let mut desktop = None;
@@ -57,12 +62,14 @@ pub(super) async fn probe(
         press("escape", window, cx)?;
         assert!(!root.read(cx).palette_open);
         let t = Instant::now();
-        pointer("open-inspector", Locale::EnglishUs, window, cx);
+        pointer("open-inspector", root.read(cx).locale, window, cx);
         assert!(root.read(cx).editor.is_some());
         println!("pointer,{}", t.elapsed().as_micros());
         press("escape", window, cx)?;
         assert!(root.read(cx).editor.is_none());
-        if reports {
+        if resources {
+            resource_draws(&root, window, cx)?;
+        } else if reports {
             root.update(cx, |shell, cx| {
                 shell.navigate(Route::Reports, cx);
                 assert!(shell.route == Route::Reports);
@@ -143,7 +150,7 @@ pub(super) async fn probe(
     })
     .map_err(|e| e.to_string())??;
     if large {
-        if !reports {
+        if !reports && !resources {
             for width in [1024., 1440.] {
                 app.update_window(handle.into(), |_, window, _| {
                     window.resize(size(px(width), px(800.)))
@@ -177,5 +184,96 @@ pub(super) async fn probe(
         .await;
     assert!(weak.upgrade().is_none());
     println!("released");
+    Ok(())
+}
+
+fn resource_inventory(generate: impl Fn(usize) -> DockerInventory) -> DockerInventory {
+    use marsa_client::docker::{NetworkSummary, VolumeSummary};
+    let count = match std::env::var("MARSA_REVIEW_RESOURCES").as_deref() {
+        Ok("50000") => 50_000,
+        _ => 1_000,
+    };
+    let mut data = generate(count);
+    for i in 0..count {
+        data.volumes.push(VolumeSummary {
+            name: format!("volume-{i}"),
+            driver: "local".into(),
+            scope: "local".into(),
+            created_at: None,
+        });
+        data.networks.push(NetworkSummary {
+            id: format!("{i:064x}"),
+            name: format!("network-{i}"),
+            driver: "bridge".into(),
+            scope: "local".into(),
+            internal: false,
+        });
+    }
+    data
+}
+
+fn resource_draws(root: &Entity<Desktop>, window: &mut Window, cx: &mut App) -> Result<(), String> {
+    use crate::screens::containers::qualification::take_row_count;
+    let folder = std::env::var_os("MARSA_RESOURCE_CAPTURES").map(PathBuf::from);
+    let state = &root.read(cx).state;
+    let count = state.containers().len();
+    assert_eq!(state.volumes().len(), count);
+    assert_eq!(state.networks().len(), count);
+    assert_eq!(state.compose_projects().len(), count);
+    let mut largest = 0;
+    for route in [
+        Route::Images,
+        Route::Volumes,
+        Route::Networks,
+        Route::Compose,
+    ] {
+        root.update(cx, |d, cx| d.navigate(route, cx));
+        for step in 0..=10 {
+            take_row_count();
+            let start = Instant::now();
+            window.refresh();
+            window.draw(cx).clear(cx);
+            let elapsed = start.elapsed().as_micros();
+            let rows = take_row_count();
+            println!("resource,{route:?},{count},{step},{elapsed},{rows}");
+            assert!(rows > 0);
+            largest = largest.max(rows);
+        }
+        let scroll = root
+            .read(cx)
+            .resources
+            .read(cx)
+            .review_scroll_handle(route == Route::Images);
+        for step in 1..=30 {
+            take_row_count();
+            let start = Instant::now();
+            scroll.scroll_to_item_strict(step * (count - 1) / 30, gpui::ScrollStrategy::Top);
+            window.refresh();
+            let draw = Instant::now();
+            window.draw(cx).clear(cx);
+            let elapsed = draw.elapsed().as_micros();
+            let input = start.elapsed().as_micros();
+            let rows = take_row_count();
+            println!("resource-scroll,{route:?},{count},{step},{elapsed},{rows},{input}");
+            assert!(rows > 0);
+            largest = largest.max(rows);
+        }
+        assert!(scroll.0.borrow().base_handle.offset().y < px(-20. * count as f32));
+        if let Some(folder) = &folder {
+            window
+                .render_snapshot()
+                .map_err(|e| e.to_string())?
+                .save(folder.join(format!("{route:?}.png")))
+                .map_err(|e| e.to_string())?;
+        }
+        if route != Route::Images {
+            pointer("resource-row", root.read(cx).locale, window, cx);
+            assert!(
+                root.read(cx).resources.read(cx).review_has_detail(),
+                "{route:?} row did not open"
+            );
+        }
+    }
+    assert!(largest < 50, "rendered {largest} rows in one draw");
     Ok(())
 }

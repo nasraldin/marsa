@@ -51,7 +51,7 @@ pub(super) struct ImagesTableState {
     pub view: TableViewMode,
     pub selected: Rc<BTreeSet<String>>,
     visible_selection: RefCell<VisibleSelection>,
-    scroll: UniformListScrollHandle,
+    pub(super) scroll: UniformListScrollHandle,
 }
 
 // Weak handles keep retired selections and resource rows out of the cache.

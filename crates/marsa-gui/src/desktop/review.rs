@@ -1505,6 +1505,7 @@ fn pointer(case: &str, locale: Locale, window: &mut Window, cx: &mut App) {
             px(if locale == Locale::Arabic { 860. } else { 580. }),
             px(176.),
         ),
+        "resource-row" => logical(720., 430.),
         "context" => point(px(728.), px(316.)),
         _ => point(px(x), px(316.)),
     };
