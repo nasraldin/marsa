@@ -43,7 +43,7 @@ pub(super) fn warning(action: &str) -> bool {
     matches!(action, "unhealthy" | "oom" | "fail" | "failed" | "error")
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Entry {
     kind: String,
     action: String,
@@ -237,8 +237,13 @@ pub(super) struct Notifications {
 }
 
 impl Notifications {
-    pub(super) fn publish(&mut self, events: Vec<DockerActivity>) {
-        self.replace(events.into_iter().map(Entry::from).collect());
+    pub(super) fn publish(&mut self, events: Vec<DockerActivity>) -> bool {
+        let next: Rc<[Entry]> = events.into_iter().map(Entry::from).collect();
+        if self.events.as_deref() == Some(next.as_ref()) {
+            return false;
+        }
+        self.replace(next);
+        true
     }
     fn replace(&mut self, events: Rc<[Entry]>) {
         self.issues = events

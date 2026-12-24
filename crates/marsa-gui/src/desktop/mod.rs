@@ -215,6 +215,8 @@ impl Desktop {
                 environment.read(cx).save();
             }
             this.notifications = Default::default();
+            // Cancel old requests at selection time, even before the next draw.
+            this.overview = overview::Overview::default();
             let selection = environment.read(cx).clone();
             this.resources
                 .update(cx, |view, _| view.switch_environment());

@@ -71,8 +71,8 @@ pub use images::{
 };
 pub use overview::{
     ContainerCounts, ContainerUtilization, DiskBreakdown, EngineVersion, ImageUpdates,
-    OverviewClient, OverviewSample, OverviewUtilization, container_needs_update, image_tag_index,
-    local_image_updates, normalize_image_ref,
+    OverviewClient, OverviewSample, OverviewUtilization, OverviewWorkloads, container_needs_update,
+    image_tag_index, local_image_updates, normalize_image_ref,
 };
 use resources::ComposeLabels;
 pub use resources::{

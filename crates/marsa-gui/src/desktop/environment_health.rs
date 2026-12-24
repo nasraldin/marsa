@@ -153,10 +153,13 @@ impl Desktop {
                         let alerts = &mut this.health_alerts;
                         let notices = &mut this.notifications;
                         let had_marker = notices.unseen;
+                        let mut changed =
+                            notices.open && (notices.pending || notices.failed != events.is_none());
                         notices.pending = false;
                         notices.failed = events.is_none();
                         if watch.dashboard {
-                            this.overview
+                            changed |= this
+                                .overview
                                 .update_events(events.as_deref(), now / 1_000_000_000);
                         }
                         if let Some(events) = events {
@@ -181,7 +184,7 @@ impl Desktop {
                                 alerts.posted = true;
                             }
                             if watch.panel && notices.open {
-                                notices.publish(events);
+                                changed |= notices.publish(events);
                             } else if PREVIEW {
                                 notices.unseen |= unhealthy
                                     || events.iter().any(|e| {
@@ -191,7 +194,7 @@ impl Desktop {
                                     });
                             }
                         }
-                        if notices.open || watch.dashboard || notices.unseen != had_marker {
+                        if changed || notices.unseen != had_marker {
                             cx.notify();
                         }
                         true

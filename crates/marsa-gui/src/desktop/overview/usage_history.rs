@@ -419,6 +419,7 @@ mod tests {
         let start = std::time::Instant::now();
         let push = |h: &mut UsageHistory, offset, id: &str, n| {
             let sample = OverviewUtilization {
+                attempted: 0,
                 running: 1,
                 usage: vec![ContainerUtilization {
                     id: ContainerId::parse(id.repeat(64)).unwrap(),
@@ -450,6 +451,7 @@ mod tests {
     fn history_keeps_recent_samples_and_preserves_missing_measurements() {
         let id = ContainerId::parse("a".repeat(64)).unwrap();
         let sample = |value| OverviewUtilization {
+            attempted: 0,
             running: 1,
             usage: vec![ContainerUtilization {
                 id: id.clone(),

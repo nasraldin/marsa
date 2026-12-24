@@ -10,13 +10,178 @@ fn pin_key(scope: &str, project: bool, name: &str) -> u64 {
     hash.finish().max(1)
 }
 
-// Keep both workload panels in the same state while the first request is in flight.
+// Each projection belongs to one immutable Index. Only the shortlist changes
+// when a user pins a service. Never rescan the inventory to paint it.
+#[derive(Default)]
+pub(super) struct Highlights {
+    scope: String,
+    pins: [u64; 12],
+    projects: Vec<(u64, String)>,
+    containers: Vec<(u64, ContainerId)>,
+}
+
+impl Index {
+    fn highlights(&self, scope: &str, pins: &[u64; 12]) -> std::cell::Ref<'_, Highlights> {
+        let mut visible = self.highlights.borrow_mut();
+        if visible.scope != scope || &visible.pins != pins {
+            let mut projects = self
+                .projects
+                .iter()
+                .map(|(name, p)| {
+                    let key = pin_key(scope, true, name);
+                    (
+                        (!pins.contains(&key), p.issues == 0, p.running == 0, name),
+                        key,
+                    )
+                })
+                .collect::<Vec<_>>();
+            projects.sort_unstable_by_key(|&(rank, _)| rank);
+            visible.projects = projects
+                .into_iter()
+                .enumerate()
+                .take_while(|(i, (_, key))| *i < 3 || pins.contains(key))
+                .map(|(_, ((_, _, _, name), key))| (key, name.clone()))
+                .collect();
+            visible.containers.clear();
+            if pins[0] != 0 {
+                for id in self.containers.keys() {
+                    let key = pin_key(scope, false, id.as_str());
+                    if pins.contains(&key) {
+                        visible.containers.push((key, id.clone()));
+                    }
+                }
+            }
+            visible.scope = scope.to_owned();
+            visible.pins = *pins;
+        }
+        drop(visible);
+        self.highlights.borrow()
+    }
+}
+
+// The inspector is also reachable outside Overview. Retain 32 names at
+// most, and never hold an obsolete container map alive for this menu.
+#[derive(Default)]
+pub(in crate::desktop::overview) struct PinChoices {
+    source: std::sync::Weak<BTreeMap<ContainerId, ContainerSummary>>,
+    scope: String,
+    pins: [u64; 12],
+    items: Vec<(u64, String)>,
+}
+
+impl PinChoices {
+    fn sync(&mut self, state: &AppState, scope: &str, pins: [u64; 12]) {
+        let rows = state.containers();
+        let source = Arc::downgrade(&rows);
+        if self.source.ptr_eq(&source) && self.scope == scope && self.pins == pins {
+            return;
+        }
+        let projects = state.compose_projects();
+        let candidates = projects
+            .keys()
+            .map(|name| (pin_key(scope, true, name), name.as_str()))
+            .chain(rows.values().map(|r| {
+                (
+                    pin_key(scope, false, r.id.as_str()),
+                    r.names
+                        .first()
+                        .map(|n| n.trim_start_matches('/'))
+                        .unwrap_or(r.id.as_str()),
+                )
+            }));
+        let mut pinned = Vec::new();
+        let mut rest = Vec::new();
+        for (key, name) in candidates {
+            if pins.contains(&key) {
+                pinned.push((key, name.to_owned()));
+            } else if rest.len() < 32 {
+                rest.push((key, name.to_owned()));
+            }
+            if pinned.len() >= 32 || (pins[0] == 0 && rest.len() == 32) {
+                break;
+            }
+        }
+        pinned.extend(rest.into_iter().take(32 - pinned.len()));
+        *self = Self {
+            source,
+            scope: scope.to_owned(),
+            pins,
+            items: pinned,
+        };
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::desktop::overview) struct Coverage {
+    running: usize,
+    measured: usize,
+    failed: usize,
+    skipped: usize,
+    cpu: usize,
+    memory: usize,
+}
+
+impl Coverage {
+    pub(in crate::desktop::overview) fn partial(data: &OverviewUtilization) -> Option<Self> {
+        let cpu = data
+            .usage
+            .iter()
+            .filter(|r| r.cpu_percent.is_some())
+            .count();
+        let memory = data
+            .usage
+            .iter()
+            .filter(|r| r.memory_bytes.is_some())
+            .count();
+        (cpu < data.running || memory < data.running).then_some(Self {
+            running: data.running,
+            measured: data.usage.len(),
+            failed: data.attempted.saturating_sub(data.usage.len()),
+            skipped: data.running.saturating_sub(data.attempted),
+            cpu,
+            memory,
+        })
+    }
+
+    pub(in crate::desktop::overview) fn line(self, s: &ScreenContext<'_>) -> Div {
+        let l = s.locale;
+        let mut line = row(l).flex_wrap().gap_x_3().gap_y_1().child(
+            strong(s)
+                .text_sm()
+                .child(gui::GUI_DASHBOARD_PARTIAL.text(l)),
+        );
+        for (key, n) in [
+            (gui::GUI_DASHBOARD_RUNNING, self.running),
+            (gui::GUI_DASHBOARD_MEASURED, self.measured),
+            (gui::GUI_OVERVIEW_CPU, self.cpu),
+            (gui::GUI_SYSTEM_MACHINE_MEMORY, self.memory),
+            (gui::GUI_DASHBOARD_MISSED, self.failed),
+            (gui::GUI_DASHBOARD_UNSAMPLED, self.skipped),
+        ] {
+            if matches!(
+                key,
+                gui::GUI_DASHBOARD_MISSED | gui::GUI_DASHBOARD_UNSAMPLED
+            ) && n == 0
+            {
+                continue;
+            }
+            line = line.child(
+                row(l)
+                    .gap_1()
+                    .child(quiet(s).text_sm().child(key.text(l)))
+                    .child(strong(s).text_sm().child(number(Some(n)))),
+            );
+        }
+        line
+    }
+}
+
 fn empty_usage(data: Option<&OverviewUtilization>, monitoring: bool) -> TextKey {
     match data {
-        _ if !monitoring => gui::GUI_DASHBOARD_OFF,
+        _ if !monitoring => gui::GUI_DASHBOARD_MONITOR_OFF,
         None => gui::GUI_OVERVIEW_MEASURING,
         Some(sample) if sample.running == 0 => gui::GUI_OVERVIEW_NO_RUNNING,
-        Some(_) => gui::GUI_DESKTOP_UNAVAILABLE,
+        Some(_) => gui::GUI_DASHBOARD_NO_STATS,
     }
 }
 
@@ -26,6 +191,27 @@ fn metric_width(memory: bool) -> f32 {
 }
 
 impl Desktop {
+    fn usage_message(&self) -> TextKey {
+        let overview = &self.overview;
+        if self.options.overview.monitoring {
+            if overview.disconnected() || overview.stale && overview.usage_failed {
+                return gui::GUI_DASHBOARD_STALE;
+            }
+            if overview.usage_failed {
+                return gui::GUI_DASHBOARD_NO_STATS;
+            }
+            if overview
+                .sample
+                .as_ref()
+                .and_then(|v| v.containers.as_ref())
+                .is_some_and(|v| v.running == 0)
+            {
+                return gui::GUI_OVERVIEW_NO_RUNNING;
+            }
+        }
+        empty_usage(self.dash_sample(), self.options.overview.monitoring)
+    }
+
     fn dash_sample(&self) -> Option<&OverviewUtilization> {
         self.overview.sample.as_ref()?.utilization.as_ref()
     }
@@ -63,7 +249,7 @@ impl Desktop {
                 ),
         );
         if !o.monitoring || usage.is_empty() {
-            return panel.child(quiet(s).child(empty_usage(data, o.monitoring).text(l)));
+            return panel.child(quiet(s).child(self.usage_message().text(l)));
         }
         panel = panel.flex_grow(1.).justify_between();
         let h = &self.overview.usage_history;
@@ -133,10 +319,7 @@ impl Desktop {
                     .child(h.engine_line(s, metric, None, height)),
             );
         }
-        let partial = data.is_some_and(|v| v.running > usage.len())
-            || usage
-                .iter()
-                .any(|r| r.memory_bytes.is_none() || r.cpu_percent.is_none());
+
         panel = panel.child(charts).child(
             row(l)
                 .gap_2()
@@ -160,24 +343,13 @@ impl Desktop {
                     v.child(quiet(s).text_sm().child(label.text(l)))
                 }),
         );
-        if let Some(v) = data.filter(|_| partial) {
-            panel = panel.child(
-                row(l)
-                    .justify_between()
-                    .flex_wrap()
-                    .child(quiet(s).child(format!(
-                        "{}  {} / {}",
-                        gui::GUI_OVERVIEW_SAMPLED.text(l),
-                        usage.len(),
-                        v.running
-                    )))
-                    .child(quiet(s).child(gui::GUI_DASHBOARD_PARTIAL.text(l))),
-            );
+        if let Some(coverage) = data.and_then(Coverage::partial) {
+            panel = panel.child(coverage.line(s));
         }
         panel
     }
 
-    fn pin_button(&self, token: u64, slot: usize, cx: &Context<Self>) -> Button {
+    fn pin_button(&self, token: u64, name: &str, slot: usize, cx: &Context<Self>) -> Button {
         let pins = self.options.overview.pins;
         let on = pins.contains(&token);
         let full = !on && !pins.contains(&0);
@@ -201,6 +373,7 @@ impl Desktop {
                 if on { C::AccentDefault } else { C::TextMuted },
             ),
         )
+        .accessibility_label(format!("{} · {}", label.text(self.locale), technical(name)))
         .disabled(full || self.editor_saving())
         .on_click(cx.listener(move |d, _, window, cx| {
             let mut next = d.current_options(cx);
@@ -257,10 +430,13 @@ impl Desktop {
                 C::TextMuted
             };
             let command = tool(tip.text(l), tip.text(l), icon, color(s.palette, ink))
+                .aria_selected(active)
                 .when(active, |v| v.bg(color(s.palette, C::AccentSubtle)))
                 .on_click(cx.listener(move |d, _, _, cx| {
-                    d.overview.rank_memory = mem;
-                    cx.notify();
+                    if d.overview.rank_memory != mem {
+                        d.overview.rank_memory = mem;
+                        cx.notify();
+                    }
                 }));
             actions = if both {
                 actions.child(
@@ -306,8 +482,11 @@ impl Desktop {
                     .child(title(s, gui::GUI_DASHBOARD_CONSUMERS, "icons/boxes.svg"))
                     .child(actions),
             );
+        if let Some(coverage) = self.dash_sample().and_then(Coverage::partial) {
+            list = list.child(coverage.line(s));
+        }
         if entries.is_empty() {
-            let key = empty_usage(self.dash_sample(), self.options.overview.monitoring);
+            let key = self.usage_message();
             return list.child(quiet(s).child(key.text(l)));
         }
         for (i, (_, v)) in entries
@@ -344,6 +523,11 @@ impl Desktop {
                 "icons/terminal.svg",
                 color(s.palette, C::TextMuted),
             )
+            .accessibility_label(format!(
+                "{} · {}",
+                gui::GUI_DESKTOP_CONTAINERS_TERMINAL_TAB.text(l),
+                technical(&v.name)
+            ))
             .on_click(cx.listener(move |d, _, _, cx| {
                 let endpoint = d.active_workspace(cx).map(|w| w.endpoint.clone());
                 if endpoint.is_none() && !d.environment.read(cx).includes_marsa() {
@@ -359,7 +543,7 @@ impl Desktop {
                     .w_full()
                     .h(px(controls::ACTION))
                     .gap_1()
-                    .child(self.pin_button(pin_key(&scope, false, v.id.as_str()), i, cx))
+                    .child(self.pin_button(pin_key(&scope, false, v.id.as_str()), &v.name, i, cx))
                     .child(self.open_item(v.id.clone(), &v.name, i, cx))
                     .when(expanded, |row| {
                         row.child(self.overview.usage_history.bars(s, &v.id, metric))
@@ -375,25 +559,12 @@ impl Desktop {
     pub(in crate::desktop) fn dashboard_pins(&self, cx: &Context<Self>) -> Div {
         let scope = self.environment.read(cx).settings_key();
         let state = self.active_workspace(cx).map_or(&self.state, |w| &w.state);
-        let rows = state.containers();
-        let projects = state.compose_projects();
         if !self.environment.read(cx).includes_marsa() && self.active_workspace(cx).is_none() {
             return column();
         }
-        let mut candidates = projects
-            .keys()
-            .map(|n| (pin_key(&scope, true, n), n.as_str()))
-            .chain(rows.values().map(|r| {
-                (
-                    pin_key(&scope, false, r.id.as_str()),
-                    r.names
-                        .first()
-                        .map(|n| n.trim_start_matches('/'))
-                        .unwrap_or(r.id.as_str()),
-                )
-            }))
-            .collect::<Vec<_>>();
-        candidates.sort_by_key(|(k, _)| !self.options.overview.pins.contains(k));
+        let mut choices = self.overview.pin_choices.borrow_mut();
+        choices.sync(state, &scope, self.options.overview.pins);
+        let candidates = &choices.items;
         let mut reset = self.current_options(cx);
         reset.overview.pins = [0; 12];
         column()
@@ -416,7 +587,7 @@ impl Desktop {
                     .map(|(i, (key, name))| {
                         row(self.locale)
                             .gap_2()
-                            .child(self.pin_button(*key, 100 + i, cx))
+                            .child(self.pin_button(*key, name, 100 + i, cx))
                             .child(
                                 div()
                                     .flex_1()
@@ -451,22 +622,16 @@ impl Desktop {
                     cx,
                 )),
         );
-        let mut projects = index
-            .projects
-            .iter()
-            .map(|(name, p)| (pin_key(&scope, true, name), name, p))
-            .collect::<Vec<_>>();
-        projects.sort_by_key(|(key, _, p)| (!pins.contains(key), p.issues == 0, p.running == 0));
+        let highlights = index.highlights(&scope, pins);
         let mut project_rows = if shelf {
             row(l).w_full().flex_wrap().gap_4()
         } else {
             column().gap(px(if policy.tint_projects { 10. } else { 4. }))
         };
-        for (i, (key, name, p)) in projects
-            .into_iter()
-            .enumerate()
-            .take_while(|(i, (key, _, _))| *i < 3 || pins.contains(key))
-        {
+        for (i, &(key, ref name)) in highlights.projects.iter().enumerate() {
+            let Some(p) = index.projects.get(name) else {
+                continue;
+            };
             let name = name.clone();
             let token = if p.issues > 0 {
                 C::StatusWarning
@@ -550,7 +715,7 @@ impl Desktop {
                 body = body.child(count);
                 None
             };
-            let pin = self.pin_button(key, i + 10, cx);
+            let pin = self.pin_button(key, &name, i + 10, cx);
             let open = Button::new(("dash-project", i))
                 .ghost()
                 .h(px(controls::ACTION))
@@ -586,13 +751,12 @@ impl Desktop {
         let endpoint = self.active_workspace(cx).map(|w| &w.endpoint);
         let recent = self.containers.read(cx).recent_for(endpoint);
         let mut shown = 0;
-        for (id, (name, state)) in index.containers.iter().filter(|_| pins[0] != 0) {
-            let key = pin_key(&scope, false, id.as_str());
-            if pins.contains(&key) {
+        for &(key, ref id) in &highlights.containers {
+            if let Some((name, state)) = index.containers.get(id) {
                 list = list.child(
                     row(l)
                         .gap_2()
-                        .child(self.pin_button(key, 30 + shown, cx))
+                        .child(self.pin_button(key, name, 30 + shown, cx))
                         .child(self.open_item(id.clone(), name, 30 + shown, cx))
                         .child(quiet(s).child(state.label(l))),
                 );
@@ -611,7 +775,12 @@ impl Desktop {
                 list = list.child(
                     row(l)
                         .gap_1()
-                        .child(self.pin_button(pin_key(&scope, false, id.as_str()), 50 + i, cx))
+                        .child(self.pin_button(
+                            pin_key(&scope, false, id.as_str()),
+                            name,
+                            50 + i,
+                            cx,
+                        ))
                         .child(self.open_item(id.clone(), name, 50 + i, cx)),
                 );
             }
@@ -808,6 +977,49 @@ impl Desktop {
 mod tests {
     use super::*;
     #[test]
+    fn cpu_and_memory_have_independent_coverage_including_real_zeroes() {
+        let entry = |id: &str, cpu_percent, memory_bytes| ContainerUtilization {
+            id: ContainerId::parse(id.repeat(64)).unwrap(),
+            name: id.to_owned(),
+            cpu_percent,
+            memory_bytes,
+            online_cpus: None,
+            memory_limit: None,
+            network_bytes: None,
+        };
+        for running in [0, 1, 10, 48, 49, 1000, 50_000] {
+            let attempted = running.min(48);
+            let mut sample = OverviewUtilization {
+                running,
+                attempted,
+                usage: Vec::new(),
+            };
+            assert_eq!(Coverage::partial(&sample).is_none(), running == 0);
+            if running >= 10 {
+                sample.usage = vec![
+                    entry("a", Some(0.), None),
+                    entry("b", None, Some(0)),
+                    entry("c", None, Some(64)),
+                ];
+                assert_eq!(
+                    Coverage::partial(&sample),
+                    Some(Coverage {
+                        running,
+                        measured: 3,
+                        failed: attempted - 3,
+                        skipped: running - attempted,
+                        cpu: 1,
+                        memory: 2
+                    })
+                );
+            } else if running == 1 {
+                sample.usage.push(entry("a", Some(0.), Some(0)));
+                assert_eq!(Coverage::partial(&sample), None);
+            }
+        }
+    }
+
+    #[test]
     fn exits_require_an_explicit_failure() {
         assert!(bad_exit("exited", "Exited (137) 2 hours ago"));
         assert!(!bad_exit("exited", "Exited (0) 2 hours ago"));
@@ -823,11 +1035,12 @@ mod tests {
     #[test]
     fn no_readings_distinguishes_startup_paused_empty_and_unavailable() {
         let mut sample = OverviewUtilization {
+            attempted: 0,
             running: 0,
             usage: Vec::new(),
         };
         assert_eq!(empty_usage(None, true), gui::GUI_OVERVIEW_MEASURING);
-        assert_eq!(empty_usage(None, false), gui::GUI_DASHBOARD_OFF);
+        assert_eq!(empty_usage(None, false), gui::GUI_DASHBOARD_MONITOR_OFF);
         assert_eq!(
             empty_usage(Some(&sample), true),
             gui::GUI_OVERVIEW_NO_RUNNING
@@ -835,7 +1048,7 @@ mod tests {
         sample.running = 2;
         assert_eq!(
             empty_usage(Some(&sample), true),
-            gui::GUI_DESKTOP_UNAVAILABLE
+            gui::GUI_DASHBOARD_NO_STATS
         );
     }
 }

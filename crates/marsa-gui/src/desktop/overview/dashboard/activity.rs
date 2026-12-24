@@ -4,12 +4,13 @@ use super::*;
 use marsa_client::docker::DockerActivity;
 use marsa_ui::Locale;
 
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 pub(in crate::desktop::overview) struct Activity {
     pub(super) rows: Vec<Event>,
     pub(super) repeated: bool,
     pub(super) failed: bool,
 }
+#[derive(PartialEq)]
 pub(super) struct Event {
     pub(super) route: Route,
     pub(super) warning: bool,
@@ -44,6 +45,14 @@ impl Event {
     }
 }
 
+fn restart_loop(times: &mut Vec<i64>) -> bool {
+    times.sort_unstable();
+    times.dedup();
+    times
+        .windows(3)
+        .any(|t| t[0].abs_diff(t[2]) <= 120_000_000_000)
+}
+
 impl Activity {
     pub(in crate::desktop::overview) fn project<'a>(
         events: impl Iterator<Item = &'a DockerActivity>,
@@ -68,7 +77,7 @@ impl Activity {
                     restarts
                         .entry((e.subject.clone(), e.action.clone()))
                         .or_default()
-                        .push(e.timestamp);
+                        .push(e.timestamp_nanos());
                 }
             }
             if result.rows.len() < 5 {
@@ -90,9 +99,7 @@ impl Activity {
                 });
             }
         }
-        result.repeated = restarts
-            .values()
-            .any(|times| times.windows(3).any(|t| t[0].abs_diff(t[2]) <= 120));
+        result.repeated = restarts.values_mut().any(restart_loop);
         if probes > 0 && result.rows.len() < 5 {
             result.rows.push(Event {
                 route: Route::Containers,
@@ -129,5 +136,16 @@ impl Activity {
             .into(),
             ..Default::default()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn restart_loops_require_distinct_timestamps_within_two_minutes() {
+        assert!(!restart_loop(&mut vec![5, 5, 5]));
+        assert!(restart_loop(&mut vec![120_000_000_001, 1, 20]));
+        assert!(!restart_loop(&mut vec![1, 20, 120_000_000_002]));
     }
 }

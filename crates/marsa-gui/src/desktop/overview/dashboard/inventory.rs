@@ -3,9 +3,8 @@
 use super::*;
 
 // The disclosure owns only the resource shortcuts. Empty filters have no
-// destinations, and alerts already provide actions for unhealthy and restarting
-// containers. The ring needs restarting in its legend as well.
-fn filters(c: &ContainerCounts, ring: bool) -> impl Iterator<Item = (StatusFilter, usize)> {
+// destinations. Count every lifecycle state, even when Attention links to it.
+fn filters(c: &ContainerCounts) -> impl Iterator<Item = (StatusFilter, usize)> {
     [
         (StatusFilter::Running, c.running),
         (StatusFilter::Stopped, c.stopped),
@@ -17,7 +16,7 @@ fn filters(c: &ContainerCounts, ring: bool) -> impl Iterator<Item = (StatusFilte
         (StatusFilter::HealthStarting, c.health_starting),
     ]
     .into_iter()
-    .filter(move |&(f, n)| n > 0 && (ring || f != StatusFilter::Restarting))
+    .filter(|&(_, n)| n > 0)
 }
 
 fn shortcut(id: impl Into<marsa_ui::gpui::ElementId>, label: &str, count: Option<usize>) -> Button {
@@ -90,8 +89,11 @@ impl Desktop {
         let mut has_health = false;
         let mut has_states = false;
         if let Some(c) = &data.containers {
-            for (f, n) in filters(c, show_ring) {
-                let check = matches!(f, StatusFilter::Healthy | StatusFilter::HealthStarting);
+            for (f, n) in filters(c) {
+                let check = matches!(
+                    f,
+                    StatusFilter::Healthy | StatusFilter::HealthStarting | StatusFilter::Updates
+                );
                 let (path, token) = f.icon();
                 let bg = match token {
                     C::StatusRunning => C::StatusRunningBg,
@@ -247,8 +249,8 @@ mod tests {
             healthy: 11,
             ..Default::default()
         };
-        for ring in [true, false] {
-            let entries = filters(&counts, ring).collect::<Vec<_>>();
+        {
+            let entries = filters(&counts).collect::<Vec<_>>();
             assert_eq!(entries.len(), 3);
             assert!(entries.contains(&(StatusFilter::Running, 13)));
             assert!(entries.contains(&(StatusFilter::Stopped, 5)));
@@ -266,10 +268,10 @@ mod tests {
             health_starting: 1,
             ..Default::default()
         };
-        assert_eq!(filters(&counts, false).count(), 2);
-        assert!(filters(&counts, true).any(|(f, n)| f == StatusFilter::Restarting && n == 2));
-        assert!(filters(&counts, false).any(|(f, _)| f == StatusFilter::HealthStarting));
-        assert!(filters(&counts, true).all(|(f, _)| f != StatusFilter::Unhealthy));
-        assert_eq!(filters(&ContainerCounts::default(), false).count(), 0);
+        assert_eq!(filters(&counts).count(), 3);
+        assert!(filters(&counts).any(|(f, n)| f == StatusFilter::Restarting && n == 2));
+        assert!(filters(&counts).any(|(f, _)| f == StatusFilter::HealthStarting));
+        assert!(filters(&counts).all(|(f, _)| f != StatusFilter::Unhealthy));
+        assert_eq!(filters(&ContainerCounts::default()).count(), 0);
     }
 }

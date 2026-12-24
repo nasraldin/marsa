@@ -129,6 +129,7 @@ impl OverviewClient {
                 .len();
             let utilization = if !metrics {
                 OverviewUtilization {
+                    attempted: 0,
                     running: rows.iter().filter(|row| row.state == "running").count(),
                     usage: Vec::new(),
                 }
@@ -322,13 +323,17 @@ impl OverviewClient {
         &self,
         rows: impl IntoIterator<Item = &'a ContainerSummary, IntoIter: Clone + Send> + Send,
     ) -> OverviewUtilization {
-        let mut rows = rows.into_iter().filter(|row| row.state == "running");
-        let running = rows.clone().count();
+        self.measure(&OverviewWorkloads::from_rows(rows)).await
+    }
+
+    /// Repeat a bounded reading without iterating over the full inventory again.
+    pub async fn measure(&self, workloads: &OverviewWorkloads) -> OverviewUtilization {
+        let mut attempted = 0;
         let mut samples = JoinSet::new();
         let mut usage = Vec::new();
         let deadline = sleep(SAMPLE_BUDGET);
         tokio::pin!(deadline);
-        for _ in 0..SAMPLE_LIMIT.min(running) {
+        for (id, name) in &workloads.targets {
             if samples.len() >= SAMPLE_CONCURRENCY {
                 tokio::select! {
                     biased;
@@ -336,17 +341,9 @@ impl OverviewClient {
                     result = samples.join_next() => push_usage(&mut usage, result),
                 }
             }
-            let Some(row) = rows.next() else {
-                break;
-            };
-            let id = row.id.clone();
-            let name = row
-                .names
-                .first()
-                .map(|name| name.trim_start_matches('/'))
-                .filter(|name| !name.is_empty())
-                .unwrap_or(&id.as_str()[..12]);
-            let name = display_value(name, 255);
+            attempted += 1;
+            let id = id.clone();
+            let name = name.clone();
             let client = self.clone();
             samples.spawn(async move {
                 let stats: StatsSample = client
@@ -382,7 +379,11 @@ impl OverviewClient {
                 result = samples.join_next() => push_usage(&mut usage, result),
             }
         }
-        OverviewUtilization { running, usage }
+        OverviewUtilization {
+            running: workloads.running,
+            attempted,
+            usage,
+        }
     }
 
     async fn read<T: DeserializeOwned>(
@@ -855,11 +856,43 @@ fn image_ids_match(left: &str, right: &str) -> bool {
     left == right || left.starts_with(right) || right.starts_with(left)
 }
 
+/// The first running identities in provider order, scoped to one listing.
+/// Never retain the complete listing solely for periodic statistics.
+#[derive(Default)]
+pub struct OverviewWorkloads {
+    running: usize,
+    targets: Vec<(ContainerId, String)>,
+}
+
+impl OverviewWorkloads {
+    /// Project a fresh listing once. All running containers are eligible.
+    pub fn from_rows<'a>(rows: impl IntoIterator<Item = &'a ContainerSummary>) -> Self {
+        let mut plan = Self::default();
+        for row in rows.into_iter().filter(|row| row.state == "running") {
+            plan.running += 1;
+            if plan.targets.len() < SAMPLE_LIMIT {
+                let id = row.id.as_str();
+                let name = row
+                    .names
+                    .first()
+                    .map(|name| name.trim_start_matches('/'))
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or_else(|| id.get(..12).unwrap_or(id));
+                plan.targets
+                    .push((row.id.clone(), display_value(name, 255)));
+            }
+        }
+        plan
+    }
+}
+
 /// Sample coverage for the currently running containers.
 #[derive(Clone, Debug)]
 pub struct OverviewUtilization {
     /// Number of containers eligible for sampling.
     pub running: usize,
+    /// Requests issued before the shared deadline, including failed and timed-out reads.
+    pub attempted: usize,
     /// Containers with at least one measurement, in no particular order.
     pub usage: Vec<ContainerUtilization>,
 }
@@ -896,7 +929,7 @@ impl OverviewUtilization {
 }
 
 /// Docker Engine version and platform.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase")]
 pub struct EngineVersion {
     /// Docker Engine version.
@@ -917,7 +950,7 @@ impl EngineVersion {
 }
 
 /// Engine-reported category sizes, which may share underlying storage.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct DiskBreakdown {
     /// Per-category estimates in images, containers, volumes, build cache order.
     /// Never sum them. The categories may share layers.
@@ -1240,10 +1273,16 @@ mod tests {
             distribution_requests.load(std::sync::atomic::Ordering::Relaxed),
             1
         );
+        for n in [0, 1, 10, 48, 49, 1000, 50_000] {
+            let plan = OverviewWorkloads::from_rows(std::iter::repeat_n(&reported, n));
+            assert_eq!(plan.running, n);
+            assert_eq!(plan.targets.len(), n.min(48));
+        }
         received.try_iter().for_each(drop);
         for _ in 0..2 {
             let repeated = client.container_utilization([&reported]).await;
             assert_eq!(repeated.running, 1);
+            assert_eq!(repeated.attempted, 1);
             assert_eq!(repeated.usage[0].memory_bytes, Some(3072));
         }
         assert_eq!(

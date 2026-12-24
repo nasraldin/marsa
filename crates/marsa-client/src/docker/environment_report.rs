@@ -174,13 +174,24 @@ impl MarsaClient {
 }
 
 fn activity_records(bytes: &[u8]) -> Result<Vec<DockerActivity>, DockerError> {
-    let mut events = serde_json::Deserializer::from_slice(bytes)
+    // Limit transient retention too. A byte-limited reply can contain far
+    // more than 256 small records. Break equal timestamps newest input first.
+    let mut events = std::collections::BTreeMap::new();
+    for (position, event) in serde_json::Deserializer::from_slice(bytes)
         .into_iter::<EngineEvent>()
-        .collect::<Result<Vec<_>, _>>()?;
-    events.reverse();
-    events.sort_by_key(|event| std::cmp::Reverse((event.time, event.time_nano)));
-    events.truncate(ACTIVITY_LIMIT);
-    Ok(events.into_iter().map(EngineEvent::project).collect())
+        .enumerate()
+    {
+        let event = event?;
+        events.insert((event.time, event.time_nano, position), event);
+        if events.len() > ACTIVITY_LIMIT {
+            events.pop_first();
+        }
+    }
+    Ok(events
+        .into_values()
+        .rev()
+        .map(EngineEvent::project)
+        .collect())
 }
 
 pub(super) fn finite_activity_route(path: &str) -> bool {
@@ -283,6 +294,27 @@ mod tests {
         },
         platform,
     };
+
+    #[test]
+    fn large_event_bursts_retain_the_latest_records_in_stable_order() {
+        let mut data = String::new();
+        for n in (1..=10_000).rev() {
+            use std::fmt::Write as _;
+            writeln!(
+                data,
+                r#"{{"Type":"container","Action":"start","Actor":{{"ID":"{n}"}},"time":{n}}}"#
+            )
+            .unwrap();
+        }
+        let events = super::activity_records(data.as_bytes()).unwrap();
+        assert_eq!(events.len(), 256);
+        assert_eq!(
+            (events[0].timestamp, events[255].timestamp),
+            (10_000, 9_745)
+        );
+        data.push('{');
+        assert!(super::activity_records(data.as_bytes()).is_err());
+    }
 
     #[test]
     fn external_policy_allows_a_finite_read_only_events_query() {

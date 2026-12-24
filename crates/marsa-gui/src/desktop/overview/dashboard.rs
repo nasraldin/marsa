@@ -21,6 +21,7 @@ mod activity;
 mod inventory;
 mod resources;
 pub(super) use activity::Activity;
+pub(super) use resources::{Coverage, PinChoices};
 
 pub(super) struct Identity<'a> {
     pub name: SharedString,
@@ -36,7 +37,9 @@ pub(super) struct Identity<'a> {
 
 #[derive(Default)]
 pub(super) struct Index {
-    source: Option<Arc<BTreeMap<ContainerId, ContainerSummary>>>,
+    source: std::sync::Weak<BTreeMap<ContainerId, ContainerSummary>>,
+    counts: ContainerCounts,
+    highlights: std::cell::RefCell<resources::Highlights>,
     projects: BTreeMap<String, Project>,
     containers: BTreeMap<ContainerId, (String, StatusFilter)>,
     exits: usize,
@@ -51,56 +54,81 @@ struct Project {
 use crate::screens::containers::bad_exit;
 
 impl Index {
-    pub(super) fn sync(&mut self, rows: Arc<BTreeMap<ContainerId, ContainerSummary>>) {
-        if self.source.as_ref().is_some_and(|s| Arc::ptr_eq(s, &rows)) {
-            return;
-        }
-        *self = Self::from_rows(rows.values());
-        self.source = Some(rows);
+    // AppState publishes immutable maps. A weak reference detects replacement
+    // (including Arc::make_mut) without extending the inventory lifetime.
+    pub(super) fn matches(&self, rows: &Arc<BTreeMap<ContainerId, ContainerSummary>>) -> bool {
+        self.source.ptr_eq(&Arc::downgrade(rows))
     }
+
+    pub(super) fn sync(
+        &mut self,
+        rows: &Arc<BTreeMap<ContainerId, ContainerSummary>>,
+    ) -> ContainerCounts {
+        if !self.matches(rows) {
+            #[cfg(feature = "qualification")]
+            if rows.len() >= 50_000 {
+                println!("scan,counts,{}", rows.len());
+            }
+            let mut next = Self {
+                source: Arc::downgrade(rows),
+                ..Default::default()
+            };
+            next.counts = ContainerCounts::from_rows(rows.values().inspect(|row| {
+                if PREVIEW {
+                    next.add(row);
+                }
+            }));
+            *self = next;
+        }
+        self.counts.clone()
+    }
+
     pub(super) fn from_rows<'a>(rows: impl Iterator<Item = &'a ContainerSummary>) -> Self {
         let mut index = Self::default();
-        for r in rows {
-            let running = r.state == "running";
-            let failed = bad_exit(&r.state, &r.status);
-            let name = r
-                .names
-                .first()
-                .map(|s| s.trim_start_matches('/'))
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| r.id.as_str().get(..12).unwrap_or(r.id.as_str()));
-            if index
-                .containers
-                .insert(
-                    r.id.clone(),
-                    (
-                        name.to_owned(),
-                        match r.state.as_str() {
-                            "running" => StatusFilter::Running,
-                            "paused" => StatusFilter::Paused,
-                            "restarting" => StatusFilter::Restarting,
-                            "created" | "exited" | "dead" => StatusFilter::Stopped,
-                            _ => StatusFilter::Other,
-                        },
-                    ),
-                )
-                .is_some()
-            {
-                continue;
-            }
-            if failed {
-                index.exits += 1;
-            }
-            if let Some(project) = r.compose_project() {
-                let p = index.projects.entry(project.to_owned()).or_default();
-                p.total += 1;
-                p.running += usize::from(running);
-                p.issues += usize::from(
-                    failed || r.state == "restarting" || r.health() == Some("unhealthy"),
-                );
-            }
+        for row in rows {
+            index.add(row);
         }
         index
+    }
+
+    fn add(&mut self, r: &ContainerSummary) {
+        let running = r.state == "running";
+        let failed = bad_exit(&r.state, &r.status);
+        let name = r
+            .names
+            .first()
+            .map(|s| s.trim_start_matches('/'))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| r.id.as_str().get(..12).unwrap_or(r.id.as_str()));
+        if self
+            .containers
+            .insert(
+                r.id.clone(),
+                (
+                    name.to_owned(),
+                    match r.state.as_str() {
+                        "running" => StatusFilter::Running,
+                        "paused" => StatusFilter::Paused,
+                        "restarting" => StatusFilter::Restarting,
+                        "created" | "exited" | "dead" => StatusFilter::Stopped,
+                        _ => StatusFilter::Other,
+                    },
+                ),
+            )
+            .is_some()
+        {
+            return;
+        }
+        if failed {
+            self.exits += 1;
+        }
+        if let Some(project) = r.compose_project() {
+            let p = self.projects.entry(project.to_owned()).or_default();
+            p.total += 1;
+            p.running += usize::from(running);
+            p.issues +=
+                usize::from(failed || r.state == "restarting" || r.health() == Some("unhealthy"));
+        }
     }
 }
 
@@ -531,27 +559,29 @@ impl Desktop {
         let line = row(l)
             .w_full()
             .gap_3()
-            .child(
-                div()
-                    .size(px(if policy.dense_header { 40. } else { 46. }))
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(14.))
-                    .when(!marsa_ui::is_brand_mark(mark), |v| {
-                        v.bg(color(s.palette, C::AccentSubtle))
-                    })
-                    .child(crate::screens::external_inventory::engine_mark(
-                        mark,
-                        if marsa_ui::is_brand_mark(mark) {
-                            38.
-                        } else {
-                            24.
-                        },
-                        Some(color(s.palette, C::AccentDefault)),
-                    )),
-            )
+            .when(!managed || !marsa_ui::is_brand_mark(mark), |line| {
+                line.child(
+                    div()
+                        .size(px(if policy.dense_header { 40. } else { 46. }))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(14.))
+                        .when(!marsa_ui::is_brand_mark(mark), |v| {
+                            v.bg(color(s.palette, C::AccentSubtle))
+                        })
+                        .child(crate::screens::external_inventory::engine_mark(
+                            mark,
+                            if marsa_ui::is_brand_mark(mark) {
+                                38.
+                            } else {
+                                24.
+                            },
+                            Some(color(s.palette, C::AccentDefault)),
+                        )),
+                )
+            })
             .child(info)
             .children(inline)
             .child(toggle);
@@ -620,7 +650,10 @@ impl Desktop {
                     })),
             );
         }
-        let vm = self.system.read(cx).runtime_sample();
+        let vm =
+            self.system.read(cx).runtime_sample().filter(|_| {
+                matches!(overview.target, Some(Target::Marsa(_))) && overview.plan.stats
+            });
         let near_full = |used: u64, total: u64| total > 0 && used as f64 / total as f64 >= 0.90;
         let memory = overview.capacity.as_ref().and_then(|v| v.memory);
         let cpu_pressure = overview

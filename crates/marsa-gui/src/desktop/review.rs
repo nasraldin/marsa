@@ -158,6 +158,7 @@ pub(crate) async fn capture(
         cases.extend(
             [
                 "harbor-overview",
+                "harbor-overview-sampled",
                 "studio-overview",
                 "tide-overview",
                 "lagoon-overview",
@@ -599,12 +600,15 @@ pub(crate) async fn capture(
                                 if case.contains("-expanded") {
                                     o.overview.hidden = 0;
                                 }
+                                if case.ends_with("-sampled") {
+                                    o.overview.hidden = 63 ^ 4;
+                                }
                                 o.overview.monitoring = !case.ends_with("-paused");
                                 o.overview.compact = case.ends_with("-compact");
                             }
                             shell.apply_options(o, window, cx);
                             if case.contains("-overview") || case.contains("-notifications") {
-                                shell.review_overview(cx);
+                                shell.review_overview(case.ends_with("-sampled"), cx);
                                 shell.overview.resources_collapsed = case.ends_with("-folded");
                                 if case.contains("-expanded") {
                                     shell.overview.details_open = true;

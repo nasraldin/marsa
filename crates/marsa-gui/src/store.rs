@@ -79,6 +79,12 @@ impl AppState {
         self.compose_projects = project_index(&self.containers);
     }
 
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn with_test_volumes(mut self, inventory: ResourceSnapshot) -> Self {
+        apply_inventory(&mut self, Self::index_resources(inventory));
+        self
+    }
+
     /// Last observed daemon state.
     pub fn daemon(&self) -> Option<&DaemonSnapshot> {
         self.daemon.as_ref()
