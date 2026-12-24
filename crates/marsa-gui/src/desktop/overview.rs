@@ -523,6 +523,9 @@ impl Desktop {
             // The same bounded loop serves every widget. Between inventory
             // reads, ask only for stats on the selected engine's known rows.
             let mut inventory: Option<(std::time::Instant, Arc<OverviewWorkloads>)> = None;
+            // Scope the cursor to this task and endpoint. Keep a cohort for
+            // repeated readings until the existing inventory refresh.
+            let mut offset = 0;
             loop {
                 if PREVIEW
                     && plan.stats
@@ -553,12 +556,13 @@ impl Desktop {
                     executor.timer(SAMPLE_INTERVAL).await;
                     continue;
                 }
+                let start = offset;
                 let sample = match &target {
                     Target::External(endpoint) => {
                         let client = OverviewClient::external(endpoint);
                         let mut request = services.pending(async move {
                             let mut sample = client
-                                .dashboard_sample(check_image_updates, plan.stats)
+                                .dashboard_sample_from(check_image_updates, plan.stats, start)
                                 .await;
                             let rows = sample.rows.take();
                             let index = rows
@@ -568,7 +572,7 @@ impl Desktop {
                             let targets = rows
                                 .as_ref()
                                 .filter(|_| PREVIEW && plan.stats)
-                                .map(|v| Arc::new(OverviewWorkloads::from_rows(v)));
+                                .map(|v| Arc::new(OverviewWorkloads::from_offset(v, start)));
                             Ok((sample, index, targets))
                         });
                         request.result().await.and_then(Result::ok)
@@ -577,6 +581,9 @@ impl Desktop {
                     Target::Marsa(_) => return,
                 };
                 let (sample, index, rows) = sample.unwrap_or_default();
+                if PREVIEW && let Some(usage) = &sample.utilization {
+                    offset = usage.next_offset(start);
+                }
                 let retry = PREVIEW && sample.containers.is_none();
                 inventory = rows
                     .filter(|_| PREVIEW && plan.stats)
@@ -669,64 +676,79 @@ impl Desktop {
             return;
         }
         let executor = cx.background_executor().clone();
-        self.overview.task =
-            Some(cx.spawn(async move |this, cx| {
-                let mut loaded = services.store().select(AppState::has_docker_inventory);
-                while !loaded.current() {
-                    if loaded.changed().await.is_none() {
+        self.overview.task = Some(cx.spawn(async move |this, cx| {
+            let mut loaded = services.store().select(AppState::has_docker_inventory);
+            while !loaded.current() {
+                if loaded.changed().await.is_none() {
+                    return;
+                }
+            }
+            let mut cached = None;
+            let mut offset = 0;
+            loop {
+                let rows = services
+                    .store()
+                    .select(|state| state.has_docker_inventory().then(|| state.containers()))
+                    .current()
+                    .clone();
+                if let Some(rows) = rows {
+                    let source = Arc::downgrade(&rows);
+                    let previous =
+                        cached
+                            .take()
+                            .filter(|(key, _, at): &(_, _, std::time::Instant)| {
+                                source.ptr_eq(key) && at.elapsed() < Duration::from_secs(15)
+                            });
+                    let fresh = previous.is_none();
+                    let start = offset;
+                    let mut request = services.request(move |client| async move {
+                        let (workloads, at) = previous.map_or_else(
+                            || {
+                                (
+                                    OverviewWorkloads::from_offset(rows.values(), start),
+                                    std::time::Instant::now(),
+                                )
+                            },
+                            |(_, plan, at)| (plan, at),
+                        );
+                        drop(rows);
+                        let usage = OverviewClient::Marsa(client).measure(&workloads).await;
+                        Ok((workloads, at, usage))
+                    });
+                    let utilization = request.result().await.and_then(Result::ok).map(
+                        |(workloads, at, usage)| {
+                            cached = Some((source.clone(), workloads, at));
+                            if fresh {
+                                offset = usage.next_offset(start);
+                            }
+                            usage
+                        },
+                    );
+                    if this
+                        .update(cx, |desktop, cx| {
+                            let overview = &mut desktop.overview;
+                            if overview.target.as_ref() != Some(&target) || !overview.plan.stats {
+                                return false;
+                            }
+                            // Inventory can change while a measurement is in flight.
+                            if source.ptr_eq(&Arc::downgrade(&desktop.state.containers()))
+                                && desktop.state.has_docker_inventory()
+                                && target == Target::Marsa(desktop.state.docker_epoch())
+                                && overview.publish_usage(utilization)
+                            {
+                                cx.notify();
+                            }
+                            true
+                        })
+                        .ok()
+                        != Some(true)
+                    {
                         return;
                     }
                 }
-                let mut cached = None;
-                loop {
-                    let rows = services
-                        .store()
-                        .select(|state| state.has_docker_inventory().then(|| state.containers()))
-                        .current()
-                        .clone();
-                    if let Some(rows) = rows {
-                        let source = Arc::downgrade(&rows);
-                        let previous = cached.take().filter(|(key, _)| source.ptr_eq(key));
-                        let mut request = services.request(move |client| async move {
-                            let workloads = previous.map_or_else(
-                                || OverviewWorkloads::from_rows(rows.values()),
-                                |(_, plan)| plan,
-                            );
-                            let usage = OverviewClient::Marsa(client).measure(&workloads).await;
-                            Ok((workloads, usage))
-                        });
-                        let utilization = request.result().await.and_then(Result::ok).map(
-                            |(workloads, usage)| {
-                                cached = Some((source.clone(), workloads));
-                                usage
-                            },
-                        );
-                        if this
-                            .update(cx, |desktop, cx| {
-                                let overview = &mut desktop.overview;
-                                if overview.target.as_ref() != Some(&target) || !overview.plan.stats
-                                {
-                                    return false;
-                                }
-                                // Inventory can change while a measurement is in flight.
-                                if source.ptr_eq(&Arc::downgrade(&desktop.state.containers()))
-                                    && desktop.state.has_docker_inventory()
-                                    && target == Target::Marsa(desktop.state.docker_epoch())
-                                    && overview.publish_usage(utilization)
-                                {
-                                    cx.notify();
-                                }
-                                true
-                            })
-                            .ok()
-                            != Some(true)
-                        {
-                            return;
-                        }
-                    }
-                    executor.timer(SAMPLE_INTERVAL).await;
-                }
-            }));
+                executor.timer(SAMPLE_INTERVAL).await;
+            }
+        }));
     }
 
     fn observe_managed_image_updates(

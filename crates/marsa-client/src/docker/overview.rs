@@ -100,17 +100,27 @@ impl OverviewClient {
 
     /// Read live observations, optionally comparing installed image tags with registry digests.
     pub async fn sample_with_image_checks(&self, check: bool) -> OverviewSample {
-        self.sample_with_cache(false, check, true).await
+        self.sample_with_cache(false, check, true, 0).await
     }
 
     /// Prefer the daemon inventory cache for a fast first frame (Marsa only).
     pub async fn sample_cached(&self) -> OverviewSample {
-        self.sample_with_cache(true, false, false).await
+        self.sample_with_cache(true, false, false, 0).await
     }
 
     /// Skip the per-container stats fan-out when only inventory is visible.
     pub async fn dashboard_sample(&self, checks: bool, metrics: bool) -> OverviewSample {
-        self.sample_with_cache(false, checks, metrics).await
+        self.dashboard_sample_from(checks, metrics, 0).await
+    }
+
+    /// Start at a running-row offset scoped to the caller's selected engine.
+    pub async fn dashboard_sample_from(
+        &self,
+        checks: bool,
+        metrics: bool,
+        offset: usize,
+    ) -> OverviewSample {
+        self.sample_with_cache(false, checks, metrics, offset).await
     }
 
     async fn sample_with_cache(
@@ -118,6 +128,7 @@ impl OverviewClient {
         prefer_cache: bool,
         check_image_updates: bool,
         metrics: bool,
+        offset: usize,
     ) -> OverviewSample {
         let containers = async {
             let rows: Vec<ContainerSummary> =
@@ -134,7 +145,8 @@ impl OverviewClient {
                     usage: Vec::new(),
                 }
             } else {
-                self.container_utilization(&rows).await
+                self.measure(&OverviewWorkloads::from_offset(&rows, offset))
+                    .await
             };
             Some((rows, stacks, utilization))
         };
@@ -856,8 +868,7 @@ fn image_ids_match(left: &str, right: &str) -> bool {
     left == right || left.starts_with(right) || right.starts_with(left)
 }
 
-/// The first running identities in provider order, scoped to one listing.
-/// Never retain the complete listing solely for periodic statistics.
+/// One bounded cohort in provider order. Never retain the listing for stats.
 #[derive(Default)]
 pub struct OverviewWorkloads {
     running: usize,
@@ -865,25 +876,70 @@ pub struct OverviewWorkloads {
 }
 
 impl OverviewWorkloads {
-    /// Project a fresh listing once. All running containers are eligible.
+    /// Project the initial cohort from an observed listing.
     pub fn from_rows<'a>(rows: impl IntoIterator<Item = &'a ContainerSummary>) -> Self {
         let mut plan = Self::default();
         for row in rows.into_iter().filter(|row| row.state == "running") {
             plan.running += 1;
             if plan.targets.len() < SAMPLE_LIMIT {
-                let id = row.id.as_str();
-                let name = row
-                    .names
-                    .first()
-                    .map(|name| name.trim_start_matches('/'))
-                    .filter(|name| !name.is_empty())
-                    .unwrap_or_else(|| id.get(..12).unwrap_or(id));
-                plan.targets
-                    .push((row.id.clone(), display_value(name, 255)));
+                plan.push(row);
             }
         }
         plan
     }
+
+    /// Rotate at inventory boundaries. Index only eligible rows and wrap once.
+    pub fn from_offset<'a>(
+        rows: impl IntoIterator<Item = &'a ContainerSummary, IntoIter: Clone>,
+        offset: usize,
+    ) -> Self {
+        if offset == 0 {
+            return Self::from_rows(rows);
+        }
+        let eligible = rows.into_iter().filter(|row| row.state == "running");
+        let running = eligible.clone().count();
+        let mut plan = Self {
+            running,
+            targets: Vec::with_capacity(running.min(SAMPLE_LIMIT)),
+        };
+        if running != 0 {
+            for row in eligible
+                .cycle()
+                .skip(offset % running)
+                .take(running.min(SAMPLE_LIMIT))
+            {
+                plan.push(row);
+            }
+        }
+        plan
+    }
+
+    fn push(&mut self, row: &ContainerSummary) {
+        let id = row.id.as_str();
+        let name = row
+            .names
+            .first()
+            .map(|name| name.trim_start_matches('/'))
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| id.get(..12).unwrap_or(id));
+        self.targets
+            .push((row.id.clone(), display_value(name, 255)));
+    }
+}
+
+// The trailing wave can be cancelled by the shared deadline. Retry that
+// portion first instead of skipping the same tail every cycle. Advance even
+// when the very first wave stalls. Never retain failure IDs or old values.
+fn next_offset(offset: usize, running: usize, attempted: usize, measured: usize) -> usize {
+    if running == 0 || measured == running {
+        return 0;
+    }
+    let advance = if measured < attempted {
+        attempted.saturating_sub(SAMPLE_CONCURRENCY).max(1)
+    } else {
+        attempted.max(1)
+    };
+    (offset % running).wrapping_add(advance) % running
 }
 
 /// Sample coverage for the currently running containers.
@@ -917,6 +973,11 @@ pub struct ContainerUtilization {
 }
 
 impl OverviewUtilization {
+    /// Offset for the next cohort on this engine, accounting for incomplete waves.
+    pub fn next_offset(&self, current: usize) -> usize {
+        next_offset(current, self.running, self.attempted, self.usage.len())
+    }
+
     /// Strongest memory limit reported with the sampled containers.
     pub fn memory_limit(&self) -> Option<u64> {
         self.usage.iter().filter_map(|row| row.memory_limit).max()
@@ -1125,6 +1186,40 @@ mod tests {
         assert_eq!(usage.containers, Some(3072));
         assert_eq!(usage.volumes, None);
         assert_eq!(usage.build_cache, None);
+    }
+
+    #[test]
+    fn rotate_only_running_rows_with_wraparound_and_a_partial_last_wave() {
+        let rows: Vec<ContainerSummary> = (0..66)
+            .map(|i| {
+                serde_json::from_value(serde_json::json!({
+                    "Id": format!("{i:064x}"), "Names": [format!("/job-{i}")],
+                    "Image":"busybox", "ImageID":"sha256:abc", "Created":0,
+                    "State": if i == 1 || i == 64 { "paused" } else { "running" }, "Status":""
+                }))
+                .unwrap()
+            })
+            .collect();
+        let mut measured = BTreeSet::new();
+        let mut offset = 0;
+        for _ in 0..2 {
+            let plan = OverviewWorkloads::from_offset(&rows, offset);
+            assert_eq!((plan.running, plan.targets.len()), (64, 48));
+            measured.extend(plan.targets.iter().take(32).map(|p| p.0.clone()));
+            offset = next_offset(offset, 64, 40, 32);
+        }
+        assert_eq!(measured.len(), 64);
+        let wrapped = OverviewWorkloads::from_offset(&rows, 63);
+        assert_eq!(wrapped.targets[0].1, "job-65");
+        assert_eq!(wrapped.targets[1].1, "job-0");
+        assert_eq!(next_offset(0, 64, 48, 48), 48);
+        assert_eq!(next_offset(0, 64, 8, 0), 1);
+        assert_eq!(next_offset(25, 2, 2, 2), 0);
+        assert!(
+            OverviewWorkloads::from_offset(&rows[..0], 63)
+                .targets
+                .is_empty()
+        );
     }
 
     #[tokio::test]

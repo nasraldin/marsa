@@ -119,6 +119,28 @@ impl UsageHistory {
             }
             total.map(|(r, t)| ((r as f64 / s) as u64, (t as f64 / s) as u64))
         });
+        // Keep individual history, but never join aggregate points for
+        // different populations, including partial CPU-only failures.
+        if let Some(previous) = self.containers.back() {
+            for metric in [Metric::Cpu, Metric::Memory] {
+                let contributors = |(_, value): &(&ContainerId, &Values)| match metric {
+                    Metric::Cpu => value.cpu.is_some(),
+                    Metric::Memory => value.memory.is_some(),
+                };
+                if !previous
+                    .iter()
+                    .filter(contributors)
+                    .map(|(id, _)| id)
+                    .eq(rows.iter().filter(contributors).map(|(id, _)| id))
+                    && let Some(last) = self.engine.back_mut()
+                {
+                    match metric {
+                        Metric::Cpu => last.cpu = None,
+                        Metric::Memory => last.memory = None,
+                    }
+                }
+            }
+        }
         self.containers.push_back(rows);
         self.engine.push_back(Values {
             cpu: cpu_total,
@@ -445,6 +467,15 @@ mod tests {
         push(&mut h, 18, "b", 4096);
         assert_eq!(h.network, None);
         assert_eq!(h.engine_values(Metric::Cpu).count(), 2);
+        assert_eq!(
+            h.engine_values(Metric::Cpu).collect::<Vec<_>>(),
+            [None, Some(1.)]
+        );
+        assert_eq!(
+            h.values(&ContainerId::parse("a".repeat(64)).unwrap(), Metric::Cpu)
+                .collect::<Vec<_>>(),
+            [Some(1.), None]
+        );
     }
 
     #[test]
