@@ -280,6 +280,26 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
                     fixture.frame(cx, &format!("{page}-{name}"), 0, Instant::now())?;
                     if !images {
                         assert!((1..120).contains(&ROWS.get()));
+                        fixture.containers.read(cx).logs.scroll_wrapped_history()?;
+                        fixture.frame(cx, "anchor", 1, Instant::now())?;
+                        let before = fixture
+                            .containers
+                            .read(cx)
+                            .logs
+                            .wrapped_anchor()
+                            .ok_or("missing log anchor")?;
+                        assert!((510..900).contains(&before));
+                        for step in 2..=5 {
+                            fixture.containers.update(cx, |view, cx| {
+                                view.logs.roll_wrapped_history();
+                                cx.notify();
+                            });
+                            fixture.frame(cx, "anchor", step, Instant::now())?;
+                            assert_eq!(
+                                fixture.containers.read(cx).logs.wrapped_anchor(),
+                                Some(before)
+                            );
+                        }
                     }
                     fixture.close(cx)
                 })?;
@@ -842,6 +862,16 @@ impl ContainerView {
     #[cfg(feature = "design-preview")]
     pub(crate) fn review_visual_rows(&self) -> usize {
         self.viewport.rows
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn review_list_focus(&self) -> marsa_ui::gpui::FocusHandle {
+        self.list_focus.clone()
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn review_offset(&self) -> f32 {
+        -f32::from(self.list_scroll.0.borrow().base_handle.offset().y)
     }
 
     pub(crate) fn review_scroll(&self, index: usize) {

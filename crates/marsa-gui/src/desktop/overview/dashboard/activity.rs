@@ -7,6 +7,7 @@ use marsa_ui::Locale;
 #[derive(Default, PartialEq)]
 pub(in crate::desktop::overview) struct Activity {
     pub(super) rows: Vec<Event>,
+    pub(in crate::desktop::overview) limited: bool,
     pub(super) repeated: bool,
     pub(super) failed: bool,
 }

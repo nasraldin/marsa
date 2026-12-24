@@ -33,7 +33,8 @@ use marsa_ui::{
     direction::{LogicalStyle as _, isolate_technical_text, row},
     gpui::{
         AnyElement, App, Context, Div, ElementId, InteractiveElement as _, IntoElement,
-        ParentElement as _, SharedString, Styled as _, Window, div, px, uniform_list,
+        ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+        div, px, uniform_list,
     },
     gpui_component::{
         Disableable as _, Icon, IconName, Side, Sizable as _,
@@ -270,12 +271,33 @@ impl Projection {
         self.summary
     }
 
+    #[cfg(feature = "qualification")]
     fn matches(&self, view: &ContainerView, environment: &super::Environment) -> bool {
+        self.descending == view.descending && self.same_membership(view, environment)
+    }
+
+    // Name and ID form a total order. Reversing a run preserves its group
+    // heading, engine boundary, card offsets and selection eligibility.
+    fn set_order(&mut self, descending: bool) {
+        if self.descending == descending {
+            return;
+        }
+        let rows = Rc::make_mut(&mut self.rows);
+        for run in rows.chunk_by_mut(|a, b| match (a, b) {
+            (TableRow::Container(..), TableRow::Container(..)) => true,
+            (TableRow::External(_, _, a), TableRow::External(_, _, b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }) {
+            run.reverse();
+        }
+        self.descending = descending;
+    }
+
+    fn same_membership(&self, view: &ContainerView, environment: &super::Environment) -> bool {
         self.query == view.query
             && self.project == view.project
             && self.filter == view.filter
             && self.grouped == view.grouped()
-            && self.descending == view.descending
             && Rc::ptr_eq(&self.collapsed, &view.collapsed)
             && &self.environment == environment
             && self
@@ -397,6 +419,28 @@ impl Projection {
     }
 }
 
+fn page_target(key: &str, count: usize, top: usize, page: usize) -> Option<usize> {
+    let last = count.checked_sub(1)?;
+    let step = page.saturating_sub(1).max(1);
+    Some(match key {
+        "home" => 0,
+        "end" => last,
+        "pageup" => top.saturating_sub(step).min(last),
+        "pagedown" => top.saturating_add(step).min(last),
+        _ => return None,
+    })
+}
+
+#[test]
+fn keyboard_paging_preserves_one_row_of_context_and_clamps_after_filtering() {
+    assert_eq!(page_target("pagedown", 50_000, 4, 12), Some(15));
+    assert_eq!(page_target("pageup", 50_000, 15, 12), Some(4));
+    assert_eq!(page_target("pageup", 3, 450, 7), Some(2));
+    assert_eq!(page_target("end", 50_000, 12, 12), Some(49_999));
+    assert_eq!(page_target("home", 0, 0, 1), None);
+    assert_eq!(page_target("enter", 5, 0, 2), None);
+}
+
 fn local_id(row: &TableRow) -> Option<&ContainerId> {
     #[cfg(feature = "qualification")]
     super::qualification::SELECTION_VISITS.set(super::qualification::SELECTION_VISITS.get() + 1);
@@ -415,13 +459,14 @@ pub(super) fn render(
     let mut projection = if view
         .projection
         .as_ref()
-        .is_some_and(|p| p.matches(view, filter))
+        .is_some_and(|p| p.same_membership(view, filter))
     {
         view.projection.take()
     } else {
         None
     }
     .unwrap_or_else(|| Projection::build(view, filter));
+    projection.set_order(view.descending);
     let totals = projection.totals;
     let rows = projection.rows.clone();
     let groups = projection.groups.clone();
@@ -989,6 +1034,48 @@ pub(super) fn render(
     .flex_1()
     .min_h_0();
     let items = div()
+        .id("container-list-viewport")
+        .when(PREVIEW, |list| {
+            // A focused row is recycled when it leaves the viewport. Anchor
+            // page navigation on the list so Tab can enter the new rows.
+            list.track_focus(&view.list_focus)
+                .tab_index(0)
+                .aria_label(gui::GUI_DESKTOP_CONTAINERS.text(locale))
+                .focus_visible(|style| {
+                    style
+                        .border_1()
+                        .border_color(color(palette, ColorToken::AccentFocus))
+                })
+                .on_key_down(cx.listener(
+                    move |view, event: &marsa_ui::gpui::KeyDownEvent, window, cx| {
+                        let key = &event.keystroke;
+                        if key.modifiers.alt
+                            || key.modifiers.control
+                            || key.modifiers.platform
+                            || key.modifiers.shift
+                        {
+                            return;
+                        }
+                        let scroll = view.list_scroll.0.borrow();
+                        let Some(size) = scroll.last_item_size else {
+                            return;
+                        };
+                        let height = f32::from(size.item.height).max(1.);
+                        let page = (f32::from(scroll.base_handle.bounds().size.height) / height)
+                            .floor() as usize;
+                        let top =
+                            (-f32::from(scroll.base_handle.offset().y) / height).floor() as usize;
+                        drop(scroll);
+                        if let Some(target) = page_target(&key.key, item_count, top, page) {
+                            view.list_focus.focus(window, cx);
+                            view.list_scroll
+                                .scroll_to_item_strict(target, marsa_ui::gpui::ScrollStrategy::Top);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }
+                    },
+                ))
+        })
         .relative()
         .flex()
         .flex_col()
@@ -2379,7 +2466,32 @@ pub(super) fn check_projection(view: &mut ContainerView, cx: &mut Context<Contai
         }
         view.flat = true;
         assert!(!original.matches(view, &environment));
-        let flat = Projection::build(view, &environment);
+        let mut flat = Projection::build(view, &environment);
+        for projection in [&mut flat, &mut original] {
+            view.flat = !projection.grouped;
+            let held = projection.rows.clone();
+            for descending in [true, false] {
+                view.descending = descending;
+                assert!(projection.same_membership(view, &environment));
+                projection.set_order(descending);
+                let expected = Projection::build(view, &environment);
+                assert!(
+                    projection
+                        .rows
+                        .iter()
+                        .map(local_id)
+                        .eq(expected.rows.iter().map(local_id))
+                );
+                assert_eq!(projection.groups, expected.groups);
+            }
+            assert!(
+                projection
+                    .rows
+                    .iter()
+                    .map(local_id)
+                    .eq(held.iter().map(local_id))
+            );
+        }
         assert_eq!(flat.rows.len(), 100);
         assert!(flat.groups.is_empty());
         view.flat = false;

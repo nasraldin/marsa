@@ -202,6 +202,23 @@ impl Fixture {
             Ok(())
         })?;
         if count >= 50_000 {
+            self.update(app, |window, cx| {
+                let view = self.root.read(cx).containers.clone();
+                let focus = view.read(cx).review_list_focus();
+                focus.focus(window, cx);
+                window.draw(cx).clear(cx);
+                press("pagedown", window, cx)?;
+                let page = view.read(cx).review_offset();
+                assert!(page > 0.);
+                press("end", window, cx)?;
+                assert!(view.read(cx).review_offset() > page);
+                press("tab", window, cx)?;
+                assert!(!focus.is_focused(window) && focus.contains_focused(window, cx));
+                press("home", window, cx)?;
+                assert_eq!(view.read(cx).review_offset(), 0.);
+                assert!(focus.is_focused(window));
+                Ok(())
+            })?;
             self.checkpoint(app, "startup", 0).await;
         }
         self.update(app, |window, cx| {

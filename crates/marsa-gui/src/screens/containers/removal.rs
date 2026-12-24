@@ -198,6 +198,19 @@ pub(super) fn open(
                 )
                 .child(list::state_pill(&target.state, palette, locale, cx))
             }));
+        let blocked = force_required && !force.get();
+        let confirm = ActionIcon::Remove
+            .button("confirm-container-removal")
+            .danger();
+        let confirm = if blocked {
+            confirm.accessibility_label(action.clone()).child(
+                div()
+                    .text_color(color(palette, ColorToken::TextPrimary))
+                    .child(action.clone()),
+            )
+        } else {
+            confirm.label(action.clone())
+        };
         let description = if force_required {
             gui::GUI_DESKTOP_SOME_CONTAINERS_ARE_RUNNING_REVIEW_THE_LIST_BEFORE_YOU_CONTINU
                 .text(locale)
@@ -266,18 +279,11 @@ pub(super) fn open(
                             .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
-                    .child(
-                        ActionIcon::Remove
-                            .button("confirm-container-removal")
-                            .danger()
-                            .label(action.clone())
-                            .disabled(force_required && !force.get())
-                            .on_click(move |_, window, cx| {
-                                if click_submit(cx) {
-                                    window.close_dialog(cx);
-                                }
-                            }),
-                    ),
+                    .child(confirm.disabled(blocked).on_click(move |_, window, cx| {
+                        if click_submit(cx) {
+                            window.close_dialog(cx);
+                        }
+                    })),
             )
     });
 }

@@ -825,6 +825,9 @@ impl Desktop {
             };
             return list.child(quiet(s).child(key.text(l)));
         };
+        if events.limited {
+            list = list.child(quiet(s).child(gui::GUI_ACTIVITY_LIMITED.text(l)));
+        }
         for e in &events.rows {
             let time = e.age(l);
             let route = e.route;

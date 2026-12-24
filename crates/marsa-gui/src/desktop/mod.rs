@@ -460,8 +460,13 @@ impl Desktop {
         if self.environment.read(cx).includes_marsa() {
             return self.engine();
         }
-        if PREVIEW && self.route == Route::Overview && self.overview.disconnected() {
-            return Some(EngineState::Failed);
+        if PREVIEW && self.route == Route::Overview {
+            if self.overview.disconnected() {
+                return Some(EngineState::Failed);
+            }
+            if self.overview.checking_connection() {
+                return Some(EngineState::Starting);
+            }
         }
         Some(if self.active_workspace(cx).is_some() {
             EngineState::Ready

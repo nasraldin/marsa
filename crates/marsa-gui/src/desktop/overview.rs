@@ -246,17 +246,23 @@ impl Overview {
     ) -> bool {
         // The dashboard represents one hour even when the bell requests a longer interval.
         let next = events.map(|events| {
-            dashboard::Activity::project(
+            let mut activity = dashboard::Activity::project(
                 events
                     .iter()
                     .filter(|event| (now.saturating_sub(3600)..=now).contains(&event.timestamp)),
-            )
+            );
+            activity.limited = events.len() >= marsa_client::docker::ACTIVITY_LIMIT;
+            activity
         });
         if self.events == next {
             return false;
         }
         self.events = next;
         true
+    }
+
+    pub(super) fn checking_connection(&self) -> bool {
+        self.missed == 1 && matches!(self.target, Some(Target::External(_)))
     }
 
     pub(super) fn disconnected(&self) -> bool {

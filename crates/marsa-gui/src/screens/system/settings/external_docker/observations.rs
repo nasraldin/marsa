@@ -413,6 +413,13 @@ impl SystemView {
         if let Load::Ready(ResultPage::Activity(events)) = page
             && !events.is_empty()
         {
+            if events.len() >= marsa_client::docker::ACTIVITY_LIMIT {
+                body = body.child(
+                    div()
+                        .text_sm()
+                        .child(gui::GUI_ACTIVITY_LIMITED.text(screen.locale)),
+                );
+            }
             body = body.child(panel(screen).gap_1().children(events.iter().map(|event| {
                 let time = utc_time(
                     screen.locale,

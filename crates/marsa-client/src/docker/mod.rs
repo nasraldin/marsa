@@ -44,7 +44,9 @@ mod inventory;
 mod lima;
 mod overview;
 pub use container_files::{ContainerFileFormat, ContainerPath};
-pub use environment_report::{DockerActivity, EnvironmentReport, EnvironmentReportContainer};
+pub use environment_report::{
+    ACTIVITY_LIMIT, DockerActivity, EnvironmentReport, EnvironmentReportContainer,
+};
 pub use hawser::HAWSER_EDGE_PATH;
 pub use inventory::{
     ExternalEndpoint, ExternalInventory, discover_external_inventories, discover_external_inventory,

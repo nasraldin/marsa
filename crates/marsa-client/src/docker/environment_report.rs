@@ -16,7 +16,8 @@ use super::{
 };
 
 const ACTIVITY_API_MINOR: u32 = 16;
-const ACTIVITY_LIMIT: usize = 256;
+/// Maximum number of recent Docker activity entries returned to a client.
+pub const ACTIVITY_LIMIT: usize = 256;
 const EVENT_QUERY: &str = "/events?since=";
 
 /// A recent event supplied by the selected Docker engine.

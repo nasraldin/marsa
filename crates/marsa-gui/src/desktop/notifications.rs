@@ -516,7 +516,17 @@ impl Desktop {
             .text_color(color(p, C::TextPrimary))
             .child(title)
             .when(enabled && feed.events.is_some() && !feed.failed, |b| {
-                b.child(self.notification_filters(count, cx))
+                let filters = b.child(self.notification_filters(count, cx));
+                if count >= marsa_client::docker::ACTIVITY_LIMIT {
+                    filters.child(
+                        div()
+                            .text_sm()
+                            .text_color(muted)
+                            .child(gui::GUI_ACTIVITY_LIMITED.text(l)),
+                    )
+                } else {
+                    filters
+                }
             });
         if let Some(message) = message {
             body = body.child(
