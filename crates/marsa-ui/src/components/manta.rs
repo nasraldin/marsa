@@ -44,13 +44,18 @@ impl Manta {
         }
     }
 
+    /// Use the same local state for non-animated context and status slots.
+    pub fn still(self, compact: bool) -> &'static str {
+        match self {
+            Self::Swimming | Self::Rest => Self::Rest.ray(compact),
+            Self::Stopped => Self::Stopped.ray(compact),
+        }
+    }
+
     // The default multi-frame img requests a draw at display refresh rate.
     // Use its decoder and a single GPUI step per authored frame instead.
     fn render_ray(self, compact: bool, window: &mut Window, cx: &mut App) -> AnyElement {
-        let still = match self {
-            Self::Swimming | Self::Rest => Self::Rest.ray(compact),
-            Self::Stopped => Self::Stopped.ray(compact),
-        };
+        let still = self.still(compact);
         let slot = div()
             .w(px(if compact { HEIGHT } else { RAY_WIDTH }))
             .h(px(HEIGHT))
@@ -164,6 +169,8 @@ mod tests {
             }
         }
         for (compact, size) in [(true, "compact"), (false, "expanded")] {
+            assert_eq!(Manta::Stopped.still(compact), Manta::Stopped.ray(compact));
+            assert_eq!(Manta::Swimming.still(compact), Manta::Rest.ray(compact));
             for (state, file) in [
                 (Manta::Swimming, "running.webp"),
                 (Manta::Rest, "rest.png"),

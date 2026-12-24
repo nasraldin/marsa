@@ -35,7 +35,7 @@ impl Desktop {
             } else {
                 technical(&name)
             };
-            return (label, marsa_ui::MARSA_MARK);
+            return (label, status::artwork(self.engine(), false).still(true));
         }
         if let Some(workspace) = self
             .external_inventory

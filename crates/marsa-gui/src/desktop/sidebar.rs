@@ -689,7 +689,8 @@ fn workspace_brand(
     cx: &mut Context<Desktop>,
 ) -> impl IntoElement + use<> {
     let locale = desktop.locale;
-    let state = desktop.context_engine(cx);
+    // A remote context never controls the local engine artwork.
+    let state = desktop.engine();
     let active = window.is_window_active() && window.is_visible();
     let motion = active
         && !cx.reduce_motion()
