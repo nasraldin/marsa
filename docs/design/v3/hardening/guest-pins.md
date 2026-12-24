@@ -1,0 +1,9 @@
+# M6-17 · Guest dependency maintenance
+
+The [previous Tier 1 run](https://github.com/nasraldin/marsa/actions/runs/51577789648) could no longer fetch the two 3.0.14-r0 APKs. On 24 December 2026 the [stable v3.25 main repository for aarch64](https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/) supplied 3.0.15-r0 for both. The [aports recipe](https://gitlab.alpinelinux.org/alpine/aports/-/blob/1ab06b81452f9ddca1beed16552c2244afe2fac1/main/apk-tools/APKBUILD) requires libapk at exactly the same version and revision. Both provide the same origin, architecture and GPL-2.0-only licence as before. Only their two SHA-256 entries change in the 26-package lock.
+
+Following the [guest update procedure](../../../05-guest-image.md), the host verified the pinned 3.25.1 minirootfs and Docker 29.10.2 archives and all unchanged APK checksums. In an isolated arm64 Linux VM, Alpine verified all 26 signatures and installed the packages offline as an unprivileged user with scripts disabled. The rebuilt staging archive reported 37 packages across 21 origins. The installed apk binary returned 3.0.15-r0 for aarch64. The inventory verifier matched every record in the packed database and notice directory.
+
+The notice lock records the rebuilt database's exact aports commit, the recipe SHA-256, and recipe SHA-512 values for the [source archive](https://distfiles.alpinelinux.org/distfiles/v3.25/apk-tools-v3.0.15.tar.gz) and its packaging patch. Both verified. AUTHORS and LICENSE still match the shipped bytes. The two member paths now refer to the actual release in place of the stale v3.0.9 directory. Six Python provenance tests passed. The local staging check excludes the full EROFS and double-build comparison, which runs in Tier 1.
+
+Upstream can retire these APKs again. A missing file or signature failure must still stop the build. No fallback repository, changing version selector, trust exception, engine modification or new dependency was introduced.
