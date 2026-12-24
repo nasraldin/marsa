@@ -1,6 +1,6 @@
 # M6-17 · Choose a workspace
 
-**Native preview for owner review.** The owner asked to retain Lagoon, Studio and Tide, and evaluate a fourth choice. [D-045](../../15-decisions.md#d-045-retain-multiple-workspace-styles-in-the-isolated-preview) records that decision. I recommend **Harbor** for the first evaluation. It fits all ten rows in this comparison, keeps destinations labeled, and makes the unhealthy service one click away. The owner still decides the visuals, production default and rollout separately. The shipping UI and onboarding remain unchanged.
+**Native preview for owner review.** The owner asked to retain Lagoon, Studio and Tide, and evaluate a fourth choice. [D-045](../../15-decisions.md#d-045-retain-multiple-workspace-styles-in-the-isolated-preview) records that decision. I recommend **Harbor** for the first evaluation. It fits all ten rows in this comparison, keeps destinations labeled, and makes the unhealthy service one click away. The owner still decides the visuals, production default and rollout separately. The workspace designs remain opt-in. The [hardening review](hardening/README.md) covers shared passive startup, setup and sampling corrections.
 
 [Shared shell and developer guide](architecture.md) · [Table and Cards decision matrix](resources.md) · [Timing and memory](performance.md) · [CoreAnalytics investigation](coreanalytics.md) · [V2 comparison](../v2/README.md) · [V1 review](../README.md)
 
@@ -45,9 +45,9 @@ Compare the [earlier layout](https://github.com/nasraldin/marsa/blob/28dd84788ac
 ### Reading the measurements
 
 - The Mac and runtime lines report separate capacities. Container CPU uses the Docker convention of 100% for one logical core. Container memory uses working sets with inactive file cache excluded when available. The graphs show trends within the selected interval. They scale independently. Missing readings stay missing.
-- The network line measures container interfaces across consecutive readings. Newly seen containers, reset counters and gaps cannot contribute a rate. The sample count identifies incomplete coverage.
+- The network line measures container interfaces across consecutive readings. Newly seen containers, reset counters and gaps cannot contribute a rate. Each panel identifies partial coverage. Up to 48 running containers are sampled in listing order. Each metric ranks only rows with that reading.
 - A nonzero exit indicates the recorded exit status. It cannot determine intent. Repeated restarts flag at least three restart events or three exits for one subject in two minutes. Resource warnings use 90% of a known budget.
-- Activity includes only events the engine retains and the environment permits. Repetitive exec events share a summary. Full history remains in Activity. Build events appear when the provider publishes them.
+- Activity includes only events the engine retains and the environment permits. Repetitive exec events share a summary. Activity shows the available retained history. Hiding Recent activity keeps Attention working when event collection and monitoring are enabled. Build events appear when the provider publishes them.
 - Docker category totals may share layers. Overview shows reclaimable amounts only where the provider reports a valid estimate for that category. A low-space warning requires actual filesystem usage. A Docker allocation is not a free-space reading.
 - The tested external Docker API did not expose a reliable engine start time. Open Engine details to see when the reading is unavailable. The desktop never infers it from container ages.
 

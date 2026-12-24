@@ -356,7 +356,7 @@ context. CLI link management and four-variant acceptance remain open.
 
 ### M6-17 Audit the desktop and prototype the shell and Containers
 
-- **Status:** in progress
+- **Status:** done
 - **Depends on:** M6-16, M4-29
 - **Docs:** [Desktop](../08-gui.md), [Identity](../reference/brand.md), [Desktop qualification](../../tests/bench/README.md)
 - **Do:** Audit existing routes with isolated native fixtures. Compare three original directions. Implement the proposed shell and Containers only behind a development opt-in.
@@ -364,7 +364,7 @@ context. CLI link management and four-variant acceptance remain open.
 - **Accept when:** Review the four variants, exercise keyboard, responsive, selection and destructive paths, compare bounded draws, and record gaps. Keep the existing default. Owner approval and migration are separate.
 - **V3 extension:** Keep all three styles and add Harbor in the isolated preview. Share resource views, consolidate redundant layouts, demonstrate onboarding and live preferences, test style replacement and compare native release runs on the new Mac. The owner reserves visual acceptance and any migration.
 - **Overview extension:** The owner requested a shared operational Overview across all four opt-in layouts. Lead with engine health, actionable issues, inventory and workload samples. Include projects, activity, storage and reversible display preferences. Exercise the existing external client in a separate, explicit live review. Keep fixtures and published screenshots isolated.
-- **Hardening extension:** Verify passive startup and monitoring, correct Overview and Reports, compare native performance and accessibility across the existing designs, and document evidence and remaining qualification gaps. Keep approval and rollout separate.
+- **Hardening extension:** [Review evidence and open qualification gaps](../design/v3/hardening/README.md) cover passive startup, observation, Overview, Reports, native performance, accessibility and the timed test runner. Long-run clearance and owner approval remain open.
 - **Owner review:** [V3](../design/v3/README.md) delivered as an isolated preview. [D-045](../15-decisions.md#d-045-retain-multiple-workspace-styles-in-the-isolated-preview) records the choice to retain multiple styles. Explicit approval of the visuals is still pending. V1 remains at `dd438d16bd80d8cc8f5cc9f5e3986d695aeaf05d`. The [V2 comparison](../design/v2/README.md) matches inventory, density and view mode across three designs on #170. Approval is pending and M6-18 stays gated.
 - **Evidence:** [Native design review](../design/README.md), [audit](../design/audit.md) and matched release measurements for [V1](../design/performance.md), [V2](../design/v2/performance.md) and [V3](../design/v3/performance.md). Owner review is pending. The opt-in remains off.
 

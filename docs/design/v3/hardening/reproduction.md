@@ -1,0 +1,92 @@
+# Reproduce M6-17 hardening
+
+[Review index](README.md) · [Local engine cases](engine-lifecycle.md) · [Native galleries and videos](visual-review.md) · [Soak protocol and resume](endurance.md)
+
+Use the pinned Rust toolchain, a graphical Apple silicon Mac, Xcode tools, Node, Python 3.12, the repository versions of protoc and cargo-deny, and the locked dependency graph. The existing script uses deployment target 27.0. Run from the repository root. Keep the existing evidence and use a new directory for every run. The interactive command uses the isolated V3 review profile. Omit the design argument to restore it on relaunch.
+
+```sh
+export MACOSX_DEPLOYMENT_TARGET=27.0
+export PATH="$PWD/target/qualification/hardening/tools/bin:$PATH"
+export PROTOC="$(command -v protoc)"
+bash -n tests/bench/review.sh
+./tests/bench/review.sh interactive ar-dark harbor
+```
+
+Select `en-light`, `en-dark`, `ar-light` or `ar-dark` and `harbor`, `lagoon`, `studio` or `tide`. Use `./tests/bench/review.sh onboarding en-light studio` to exercise setup. These commands run fixtures. Avoid the live mode for synthetic runs. Its actions can reach real resources. This pass found no accessible configured Unix engine.
+
+## Local gates
+
+```sh
+cargo fmt --all --check
+cargo check --workspace --locked
+cargo xtask check
+cargo xtask test
+cargo clippy --locked -p marsa-gui -p marsa-client --all-targets --features marsa-gui/qualification,marsa-gui/design-preview -- -D warnings
+cargo test --locked -p marsa-gui -p marsa-client --lib --features marsa-gui/qualification,marsa-gui/design-preview
+cargo test --locked -p marsa-ui -p marsa-core
+cargo test --locked -p marsa-client --lib tests_and_checks_out_a_public_https_branch -- --ignored
+cargo build --locked -p marsa-cli -p marsa-mcp
+MARSA_TEST_CLI="$PWD/target/debug/marsa" cargo test --locked -p marsad --lib typed_api::agents::cli_acceptance -- --ignored
+cargo clippy --locked -p marsa-vm-vz --all-targets --all-features -- -D warnings
+python3 -B -m unittest discover -s guest/provenance -p '*_test.py'
+node --test xtask/docs-check/brand.test.mjs
+node assets/brand/export.mjs --check
+export PUPPETEER_EXECUTABLE_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+(cd xtask/docs-check && npm ci --ignore-scripts && npm test && npm run check)
+```
+
+The public HTTPS test uses the network. Do not run the remaining ignored tests wholesale. They include signed and packaged guests, SSH and TLS labs, private credential helpers, trust settings, Docker toolchains, host sleep and multi-machine tests. The ordinary workspace tests include native component rendering and snapshots. See [engine lifecycle](engine-lifecycle.md) for both release application builds and their isolated owner tests.
+
+## Isolated candidate
+
+```sh
+set -eu
+mkdir -p target/qualification
+out="$(mktemp -d "$PWD/target/qualification/recheck.XXXXXX")"
+cargo test --release --locked -p marsa-gui --features qualification,design-preview \
+  --test native_desktop --no-run --message-format=json >"$out/build.jsonl"
+fixture="$(python3 -c 'import json,sys
+print(next(x["executable"] for x in map(json.loads,sys.stdin)
+           if x.get("target",{}).get("name")=="native_desktop" and x.get("executable")))' <"$out/build.jsonl")"
+cp "$fixture" "$out/native"
+python3 -B tests/bench/hardening.py "$out/native" "$out/probe" redraw --trials 5
+python3 -B tests/bench/hardening.py "$out/native" "$out/launch" launch --trials 100
+python3 -B tests/bench/hardening.py "$out/native" "$out/settled" inventory
+python3 -B tests/bench/hardening.py "$out/native" "$out/idle" harbor lagoon studio tide stopped minimize
+python3 -B tests/bench/v3.py "$out/native" "$out/matrix" --trials 3 --heap
+python3 -B tests/bench/measure.py "$out/native" "$(basename "$out" | tr . -)-resource"
+python3 -B tests/bench/measure.py "$out/native" "$(basename "$out" | tr . -)-bulk" --bulk
+python3 -B tests/bench/hardening-soak.py "$out/native" "$out/smoke" --through smoke
+```
+
+The sampler checks only children it launches. Idle cases may show windows. Visibility comes from NSRunningApplication. AX failure remains explicit. Matrix and stress reject incomplete checkpoints, missing releases and unexpected projections. Validate foreground activation separately. Use the [visual procedure](visual-review.md) to produce both review galleries and size matrices. The offline package on this Mac is under `target/qualification/hardening/review/index.html`. The previous review packages remain separate.
+
+## Control and binary provenance
+
+Build the unmodified control first, following the same locked release command above, in a fresh detached checkout. Apply the [control-only probe](../../../../tests/bench/hardening-control.patch) only in that checkout before compiling again for startup, Reports and forced redraws. The candidate assertion deliberately rejects the old scanner. For baseline redraw observations use direct execution in a scratch home. The second [size patch](../../../../tests/bench/hardening-size-control.patch) applies on top for exact hidden dimensions.
+
+```sh
+control="$(mktemp -d /tmp/marsa-control.XXXXXX)"
+git worktree add --detach "$control" 9ef48bbab06c7a696232b7b816d03fb6b90bcd5e
+# Build and save the unmodified control first.
+git -C "$control" apply "$PWD/tests/bench/hardening-control.patch"
+git -C "$control" apply "$PWD/tests/bench/hardening-size-control.patch"
+# Rebuild inside the control checkout and assign its path to control_fixture.
+home="$(mktemp -d /tmp/marsa-data.XXXXXX)"
+env -i PATH=/usr/bin:/bin HOME="$home" DOCKER_HOST="unix://$home/docker.sock" \
+  MARSA_CAPTURE_DIR="$home" MARSA_REVIEW=redraw MARSA_REVIEW_LARGE=1 \
+  MARSA_REVIEW_DESIGN=harbor MARSA_REVIEW_VARIANT=en-light "$control_fixture"
+```
+
+For paired timings alternate sides around `v3.trial` per case and reverse the layout/view list on the middle pass. Use `v3.group_windows` and `v3.matrix` unmodified. The executed local invocation scripts are `pairs.py` and `resume-pairs.py` beneath the hardening output. Their logs preserve checkpoint misses. `event-new.py` there extracted the production parser and types for the isolated chronological replay. The [regression](../../../../crates/marsa-client/src/docker/environment_report.rs) independently exercises embedded malformed and disordered input.
+
+| Local binary in the hardening output | SHA-256 prefix | Purpose |
+|---|---|---|
+| `before.bin` | `a90f71d21777` | Unmodified control gallery and matrix |
+| `probe-pre.bin` | `5d2e849f483a` | Control with traversal markers and input probe |
+| `after.bin` | `707da046fd81` | Stress and timed run started before the final artwork and retry adjustments |
+| `final.bin` | `7f32ed65e571` | Paired measurements and offline candidate gallery with local state art |
+| `qualified.bin` | `63374f3dc35a` | Additional settled mode and bounded reconnect |
+| `validated.bin` | `60d01845d4ed` | Final code at `a09589b7` including bounded ordered event parsing |
+
+The final replay ran launch, redraw, Reports, four smoke batches and 836 gallery variants. 831 images were byte-identical to the candidate gallery. Differences involved four environment settings captures with per-run temporary socket paths and a 2 × 3 pixel region in the Arabic light engine picker. The temporary paths make exact pixel comparison sensitive to the run. The long run retains its original executable and cannot be resumed with a rebuilt binary.

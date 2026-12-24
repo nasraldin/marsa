@@ -1,0 +1,25 @@
+side,case,state,seconds,cpu_percent,wakeups_per_s,energy_mW,footprint_MiB,rss_MiB,peak_MiB,threads,fds
+before,harbor,hidden false active false,20.6,0.00198,0.39,0.032,112.14,117.33,320.78,6,8
+before,harbor,hidden true active false,21.57,0.00197,0.46,0.028,112.09,117.11,320.78,5,8
+before,lagoon,hidden false active true,20.34,0.10157,1.82,2.579,87.69,112.31,303.66,5,8
+before,lagoon,hidden true active false,20.32,0.00266,0.39,0.043,87.7,112.25,303.66,5,8
+before,studio,hidden false active true,20.46,0.00459,0.44,0.079,91.78,117.12,292.17,5,8
+before,studio,hidden true active false,26.05,0.00284,0.38,0.049,91.8,102.28,292.17,4,8
+before,tide,hidden false active true,21.43,0.70099,14.65,19.041,112.38,117.52,325.42,5,8
+before,tide,hidden true active false,20.5,0.00267,0.44,0.041,111.63,116.97,325.42,4,8
+before,stopped,hidden false active false,23.22,0.00149,0.34,0.028,84.17,105.59,300.03,6,8
+before,stopped,hidden true active false,21.87,0.00168,0.46,0.031,84.19,84.62,300.03,5,8
+before,minimize,hidden false active false,20.33,0.00249,0.39,0.041,113.06,117.25,313.67,5,8
+before,minimize,ax unavailable hidden false active false,20.39,0.00275,0.29,0.037,113.09,117.3,313.67,5,8
+after,harbor,hidden false active true,20.44,0.2092,5.04,5.154,91.56,100.5,303.94,5,8
+after,harbor,hidden true active false,20.33,0.00181,0.39,0.032,91.58,100.64,303.94,7,8
+after,lagoon,hidden false active false,22.18,0.02267,2.57,0.366,108.72,97.09,322.27,5,8
+after,lagoon,hidden true active false,23.08,0.00453,0.43,0.084,108.7,96.78,322.27,4,8
+after,studio,hidden false active false,20.49,0.0033,0.44,0.05,90.52,119.14,306.56,5,8
+after,studio,hidden true active false,20.36,0.00237,0.39,0.037,90.47,119.03,306.56,4,8
+after,tide,hidden false active true,20.51,4.82109,45.79,146.219,112.2,117.0,323.2,5,8
+after,tide,hidden true active false,21.08,0.004,0.38,0.073,111.49,116.48,323.2,4,8
+after,stopped,hidden false active false,20.34,0.0027,0.44,0.027,83.64,104.69,299.52,6,8
+after,stopped,hidden true active false,20.41,0.0016,0.39,0.024,83.55,104.61,299.52,5,8
+after,minimize,hidden false active false,20.34,0.00985,1.18,0.142,90.99,114.67,304.0,5,8
+after,minimize,ax unavailable hidden false active false,20.32,0.00313,0.3,0.046,91.02,114.72,304.0,5,8

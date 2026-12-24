@@ -59,6 +59,7 @@ review harness is disabled. No real engine or guest participated.
 | L2 High, compatibility | `legacy-stop-race` | API 14 reported ready then stopped during an inventory read. The live fallback below 15 opened the activating socket. Use the passive API throughout and guard unsupported reads. | 1 → 0 Docker connections. API 12 produced no Overview calls. Fixed and verified. |
 | L3 High, VM reader | Preview `ready-no-vm-stats` and `stats-recovery` | A completed stream cleared its task and notified the view. Each draw opened another stream. Keep one scoped worker, retire unsupported streams and back off on transient errors. | 181 → 1 requests over 1.5 s after settings. One transient error retried once after 5.016 s. Fixed and verified. |
 | L4 Low, preferences | `stopped` | Onboarding probed settings independently. Reuse the first valid window settings load. | 3 → 2 settings reads. Fixed and verified. |
+| L5 Medium, connection retry | End both owner streams and keep returning gRPC unavailable from `Meta.Version` | Both subscribers retried every 100 ms throughout the 30 s connection window. [Client](../../../../crates/marsa-client/src/client.rs) now waits 100, 200, 400, 800 ms and then at most 1 s between attempts. | 296 → 30 version requests in approximately 15 s. Fixed and verified. |
 
 All 17 default and 18 preview process cases passed. There were zero Start
 or Restart requests and zero demand connections. The matrix exercised
@@ -128,6 +129,80 @@ revised projection can publish the first sample only. Window visibility and
 other activity varied significantly, so these values cannot establish a
 general speedup or GPU savings.
 
+### Idle diagnostics with a simulated owner
+
+A temporary optimized build of the Harbor preview drove individual routes
+using GPUI handlers. For a ready engine the fixture served empty images,
+networks and volumes and either zero or two idle running containers. It
+supplied steady memory and disk readings once a second with changing CPU
+counters. Each launch waited about 1.8 s before checking the selected route
+and loaded row count, settled another 3.5 s, then took 16 PID readings at
+one-second intervals. Each pair shows the two separate processes in order.
+CPU and wakeups use the same counters as the stopped probe. Power divides
+the process energy delta by elapsed time. Footprint is the per-run median.
+
+| Harbor case before L5 | CPU % | Interrupt wakeups/s | Process mW | Footprint MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Overview, empty | 0.128 / 4.465 | 3.7 / 65.5 | 2.85 / 69.35 | 75.8 / 303.7 |
+| Overview, two idle, monitoring on | 0.334 / 1.214 | 12.4 / 31.1 | 8.88 / 28.13 | 270.9 / 284.1 |
+| Overview, monitoring off | 0.358 / 0.175 | 13.3 / 4.7 | 9.09 / 2.64 | 96.0 / 78.8 |
+| Containers | 0.241 / 0.094 | 5.8 / 2.5 | 5.91 / 2.42 | 79.4 / 77.5 |
+| Settings | 0.222 / 0.008 | 6.3 / 0.9 | 5.72 / 0.10 | 78.3 / 80.1 |
+| Command palette over Overview | 0.635 / 0.980 | 19.3 / 27.1 | 16.34 / 24.00 | 287.3 / 287.9 |
+| Absent owner socket | 0.102 / 1.240 | 6.4 / 29.0 | 2.26 / 30.84 | 91.7 / 282.3 |
+| Owner disconnect and retry | 0.589 / 1.502 | 46.0 / 62.1 | 10.14 / 33.72 | 79.5 / 300.7 |
+
+No sampled interval repeated a settings read, full enumeration or disk
+request. Active Overview sampled two containers seven times per stable
+interval. With monitoring disabled there were zero owner calls and zero VM
+updates during sampling. Settings and Containers received no VM updates.
+Overlapping foreground launches disrupted the first Settings and Containers
+runs and both command palette runs. On the quieter second Settings and
+Containers runs there were zero owner requests. Both palette runs reopened
+the observation six times. A separate visibility trace confirmed that short
+occlusions retire the worker and that visibility restoration opens a new
+observation. Two trace runs saw visibility return after 38 ms and 8 ms.
+A concurrent release matrix failed the single-observation assertion on
+API 12. That case passed on its own. Keep the test window unobscured.
+
+The empty case reached 4.465% CPU in its second run despite seven version
+handshakes and no container stats requests. Other launches and profiling
+were active on this workstation. These diagnostic values include foreground
+changes, cannot isolate their exact contribution and do not qualify
+visible idle CPU, GPU power, a native menu or a real engine.
+
+The disconnect test closed both event feeds with gRPC internal errors,
+then accepted connections and returned unavailable from version negotiation.
+Only version calls continued. With the revised release entry point the
+15.33 s interval saw 30 calls, 0.182% CPU, 6.52 interrupt wakeups/s and
+3.81 mW. The call counts are the reliable comparison. The revised probe
+used direct startup and one run. The [regression](../../../../crates/marsa-client/src/tests.rs)
+injects four refused opens then a permission error. It failed at 0.41 s
+before the change and passed at 1.51 s afterwards. Peer checks, one daemon
+launch attempt, a 5 s RPC timeout and a 30 s overall connection deadline
+are unchanged. A daemon coming back during a prolonged outage can now take
+up to a second to be retried within that connection attempt.
+
+Local evidence includes `idle.rs`, `idle.mjs`, `idle-extended.jsonl`,
+`lost-production.mjs`, `retry-lost-1.jsonl`, `trace-out.log`,
+`retry-normal.jsonl`, `retry-preview-isolated.jsonl`, and the post-change binaries `retry-normal` and `retry-preview` under the lifecycle
+output directory.
+
+### Final replay
+
+After the event parser change at `a09589b7`, the default release passed
+17/17 cases. Two preview matrices and a focused run missed the second
+statistics request within 6.5 seconds. In a separate instrumented run a
+visibility transition retired the reader and started a new observation
+2.61 seconds after the first. This is evidence of timing sensitivity.
+There is no visibility trace for each failed trial. The unmodified test
+passed in isolation (5.003 seconds) and the complete isolated preview
+rerun passed 18/18 (5.002 seconds). The assertions were unchanged.
+No attempt made a guest activation request or connected to the demand socket.
+See `verified-default.jsonl`, `verified-preview.jsonl`, `verified-isolated.jsonl`,
+`stats-traced.log`, `stats-alone.jsonl` and `verified-stable.jsonl` in the
+hardening output. Recovery timing under arbitrary occlusion remains open.
+
 ### Reproduction
 
 Run on a graphical macOS host with the pinned toolchain, Node, `protoc`
@@ -144,6 +219,7 @@ cargo build --locked --release -p marsa-gui --bin marsa-gui --features qualifica
 node tests/bench/passive-startup.mjs target/release/marsa-gui preview
 MARSA_SAMPLE_PID="$PWD/target/qualification/process" node tests/bench/passive-startup.mjs target/release/marsa-gui preview stats-steady
 cargo test --locked --release -p marsa-gui --lib --features qualification,design-preview -- services::metrics screens::workspace::layouts
+cargo test --locked -p marsa-client --lib persistent_socket_failures_back_off_without_relaunching
 cargo test --locked -p marsad --lib -- supervisor::tests::host_sleep_ supervisor::tests::idle_request_and_pause supervisor::tests::ten_docker_connections typed_api::stats::tests
 ```
 
