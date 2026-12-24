@@ -4,7 +4,11 @@ This is an isolated macOS measurement of the GPUI preview. It uses the real Desk
 
 ## Timed qualification status
 
-The candidate started the full timed sequence at **2026-12-24 10:50:09 UTC**. At 11:12:56 UTC, Stage A was **running**. Its first attempt had 202 complete batches, 1,360.7 credited seconds, 0 excluded batches and 0 recorded errors. Neither Stage B nor Stage C had started. No timed stage had completed. This is a dated observation. Use the [live progress file and trace](#read-and-resume) to determine subsequent status.
+The candidate started the full timed sequence at **2026-12-24 10:50:09 UTC**. **Stage A completed** at 11:20:19 UTC. The first 268 batches earned 1,803.916 seconds with 1,340 combined transitions, 17 bursts and 205 releases. Across the first and last active checkpoints CPU averaged 3.89% of one logical core. Combined switch draw P50/P95/P99/max was 5.687/12.790/15.570/19.280 ms. At 11:39:53 UTC the same process was **running Stage B** with 443 batches, 2,977.3 cumulative credited seconds, no excluded batches, no abnormal exits and no errors. The 24 h and 72 h thresholds had not been reached. The timed process remains pinned to the intermediate `after.bin` and uses simulated transitions. See [live progress and trace](#read-and-resume) for later status.
+
+The active checkpoint median footprint was 310.08 MiB for batches 151–201 and 334.78 MiB for 202–268. Batch 202 changes from frequent teardown to window reuse. For like-for-like groups after that change the medians were 336.46 MiB at 202–301 and 336.47 MiB at 302–401. Those active readings include readback and cannot establish long-run stability.
+
+The separate `6ddabcfb` accelerated replay on `resource-full.bin` completed 201 batches, 203 releases, 1,005 switches and 14 bursts in 98.97 s with no errors. P95 was 7.99 ms for switching and 23.47 ms for reopening. The five-second reference footprint went from 76.75 to 117.49 MiB (+40.74 MiB). Peak was 372.27 MiB. An earlier `a09589b7` replay showed 76.59 → 118.00 MiB. The persistent increase reproduces across builds. These two runs earn no timed credit. Local traces are in `soak-stress-rows` and `soak-stress-validated` under the hardening output.
 
 ## Instrumentation and early diagnostics
 

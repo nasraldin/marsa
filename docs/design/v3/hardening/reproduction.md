@@ -89,4 +89,22 @@ For paired timings alternate sides around `v3.trial` per case and reverse the la
 | `qualified.bin` | `63374f3dc35a` | Additional settled mode and bounded reconnect |
 | `validated.bin` | `60d01845d4ed` | Final code at `a09589b7` including bounded ordered event parsing |
 
-The final replay ran launch, redraw, Reports, four smoke batches and 836 gallery variants. 831 images were byte-identical to the candidate gallery. Differences involved four environment settings captures with per-run temporary socket paths and a 2 × 3 pixel region in the Arabic light engine picker. The temporary paths make exact pixel comparison sensitive to the run. The long run retains its original executable and cannot be resumed with a rebuilt binary.
+The event-parser replay ran launch, redraw, Reports, four smoke batches and 836 gallery variants. 831 images were byte-identical to the candidate gallery. Differences involved four environment settings captures with per-run temporary socket paths and a 2 × 3 pixel region in the Arabic light engine picker. The temporary paths make exact pixel comparison sensitive to the run. The long run retains its original executable and cannot be resumed with a rebuilt binary.
+
+## Resource table verification
+
+The follow-up `resource-full.bin` (SHA-256 prefix `38f13cab4d5d`) includes the dedicated page changes at `6ddabcfb`. Build the isolated candidate as above and set `fixture` to its copied executable. Each run below writes into a new temporary directory. Change the layout and variant to exercise the remaining combinations.
+
+```sh
+for count in 1000 50000
+do
+  home=$(mktemp -d /tmp/marsa-resources.XXXXXX)
+  env -i HOME="$home" PATH=/usr/bin:/bin DOCKER_HOST="unix://$home/docker.sock" \
+    MARSA_CAPTURE_DIR="$home" MARSA_RESOURCE_CAPTURES="$home" MARSA_REVIEW=redraw \
+    MARSA_REVIEW_RESOURCES="$count" MARSA_REVIEW_LARGE=1 MARSA_REVIEW_DESIGN=harbor \
+    MARSA_REVIEW_VARIANT=en-light "$fixture" >"$home/results.csv"
+done
+cargo test --locked -p marsa-gui --features qualification,design-preview --lib screens::resources
+```
+
+Omit `MARSA_RESOURCE_CAPTURES` to repeat the timing run without texture readback. The earlier gallery, retry, stress and scrolling measurements retain their original binary identities.

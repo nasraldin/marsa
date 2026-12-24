@@ -188,7 +188,7 @@ Local evidence includes `idle.rs`, `idle.mjs`, `idle-extended.jsonl`,
 `retry-normal.jsonl`, `retry-preview-isolated.jsonl`, and the post-change binaries `retry-normal` and `retry-preview` under the lifecycle
 output directory.
 
-### Final replay
+### Event parser replay
 
 After the event parser change at `a09589b7`, the default release passed
 17/17 cases. Two preview matrices and a focused run missed the second
@@ -228,3 +228,11 @@ Termination by the test driver does not qualify graceful shutdown.
 No real power transition, login agent change, cold boot, VM boot or workload
 mutation was attempted. Local traces and early failures remain under
 `target/qualification/hardening/lifecycle`.
+
+### Additional external preview check
+
+A temporary Unix HTTP fixture exercised the external preview on `a09589b7`. It ran inside an isolated temporary home with outbound access limited to that directory. The unmodified preview displayed one of two successful stats reads, then an unavailable state after two failures, then 80% CPU and 512 MiB from both synthetic rows. When both exited, old utilization disappeared. A separate diagnostic build scripted pointer and Escape input on the Arabic dark Harbor shell. The bell displayed five injected events and two warnings. Another run showed a failed operation and three restarts in Attention before opening the bell, with Recent activity hidden. The earlier server backlog and window visibility affected which requests reached the handler. Local inputs, logs and window-only screenshots are indexed in `target/qualification/hardening/supplement.md`. This evidence cannot qualify continuous event delivery, operating system alerts or a real engine.
+
+### Release entry points after the resource updates
+
+On the `6ddabcfb` sources both full matrices passed again, 17 default and 18 preview. All 35 cases recorded zero unexpected engine activations and zero demand connections. Preview recovery calls were 5.001 seconds apart. Local traces are `passive-row-default.jsonl` and `passive-row-preview.jsonl`. These release entry points used the same simulated service and sandbox restrictions.

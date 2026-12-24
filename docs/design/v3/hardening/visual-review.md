@@ -85,3 +85,7 @@ The candidate probe requires at least one and fewer than 40 rows per draw. The b
 cargo test --locked -p marsa-gui --features qualification,design-preview --lib \
   reports_reuse_one_sorted_projection_until_the_inventory_changes
 ```
+
+## Resource table replay
+
+The first virtualized Volumes prototype drew narrow rows with only a chevron. A click in the body failed. Explicit full width fixed the cells and their hit target. The final probe scrolls to the end, then dispatches a real GPUI click and requires an open detail on Volumes, Networks and Compose. The [additional 64 captures](benchmarks.md#dedicated-resource-pages) cover four resource routes in all 16 layout, theme and language combinations. Sampled screenshots show column labels aligned with the displayed values and the scrollbar at the logical end. The ordinary gallery also reran. Of 836 files, 832 matched the preceding replay byte for byte. Four environment settings images include different temporary socket paths. Focus traversal across rows outside the current viewport remains unverified.
