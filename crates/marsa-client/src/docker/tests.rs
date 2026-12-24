@@ -18,6 +18,21 @@ fn container_paths_only_accept_full_ids() {
     ));
 }
 
+#[test]
+fn only_stop_and_restart_wait_for_graceful_container_exit() {
+    use super::ContainerAction::{Pause, Restart, Start, Stop, Unpause};
+
+    for action in [Stop, Restart] {
+        assert_eq!(
+            action.response_timeout(),
+            std::time::Duration::from_secs(60)
+        );
+    }
+    for action in [Start, Pause, Unpause] {
+        assert_eq!(action.response_timeout(), super::REQUEST_TIMEOUT);
+    }
+}
+
 #[tokio::test]
 async fn docker_logs_preserve_source_and_trailing_fragments() {
     let directory = tempfile::Builder::new()
