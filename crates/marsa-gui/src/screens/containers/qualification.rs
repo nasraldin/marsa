@@ -32,6 +32,12 @@ pub(crate) fn count_rows(count: usize) {
     ROWS.set(ROWS.get() + count);
 }
 
+/// Drain the fixture's per-thread row counter around one forced draw.
+#[cfg(feature = "design-preview")]
+pub(crate) fn take_row_count() -> usize {
+    ROWS.replace(0)
+}
+
 struct Images {
     state: AppState,
     view: Entity<ResourcesView>,
@@ -402,54 +408,7 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
     let state = ready(generate(100));
     for rate in [1_000, 10_000, 50_000, 100_000] {
         for sources in [1, 32] {
-            let case = format!("logs-{rate}-{sources}");
-            let runtime = Background::new().map_err(|e| e.to_string())?;
-            let fixture = cx.update(|cx| {
-                Fixture::open(cx, state.clone(), Locale::Arabic, Palette::Dark, false)
-            })?;
-            let start = Instant::now();
-            fixture.containers.update(cx, |view, cx| {
-                view.focused = view
-                    .state
-                    .containers()
-                    .keys()
-                    .next()
-                    .cloned()
-                    .map(ContainerTarget::Marsa);
-                view.set_tab(Tab::Logs, cx);
-                view.logs.set_stream_count(sources);
-                for i in 0..sources {
-                    view.stream_tasks.push(logs::follow(
-                        stream(&runtime, start, rate, i, sources),
-                        format!("svc-{i}").into(),
-                        cx,
-                    ));
-                }
-            });
-            for step in 0.. {
-                if start.elapsed() > Duration::from_secs(30) {
-                    return Err(format!("{case} timed out"));
-                }
-                let finished = cx.update(|cx| {
-                    let input = Instant::now();
-                    fixture
-                        .containers
-                        .update(cx, |view, cx| view.logs.exercise(step, cx));
-                    fixture.frame(cx, &case, step, input)?;
-                    Ok::<_, String>(step >= 14 && fixture.containers.read(cx).logs.finished(rate))
-                })?;
-                if finished {
-                    break;
-                }
-                timer.timer(Duration::from_millis(12)).await;
-            }
-            println!("delivery,{case},{}", start.elapsed().as_micros());
-            fixture.containers.update(cx, |view, cx| {
-                assert_eq!(view.stream_tasks.len(), sources);
-                view.close_detail(cx);
-                assert!(view.stream_tasks.is_empty());
-            });
-            cx.update(|cx| fixture.close(cx))?;
+            exercise_logs(cx, &state, rate, sources).await?;
         }
     }
     for i in 0..100 {
@@ -466,6 +425,64 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
         assert!(weak.upgrade().is_none(), "retained container view {i}");
         println!("close,{i},{}", start.elapsed().as_micros());
     }
+    Ok(())
+}
+
+/// Exercise the bounded service and view queues without a real engine.
+pub(crate) async fn exercise_logs(
+    cx: &mut AsyncApp,
+    state: &AppState,
+    rate: usize,
+    sources: usize,
+) -> Result<(), String> {
+    let timer = cx.background_executor().clone();
+    let case = format!("logs-{rate}-{sources}");
+    let runtime = Background::new().map_err(|e| e.to_string())?;
+    let fixture =
+        cx.update(|cx| Fixture::open(cx, state.clone(), Locale::Arabic, Palette::Dark, false))?;
+    let start = Instant::now();
+    fixture.containers.update(cx, |view, cx| {
+        view.focused = view
+            .state
+            .containers()
+            .keys()
+            .next()
+            .cloned()
+            .map(ContainerTarget::Marsa);
+        view.set_tab(Tab::Logs, cx);
+        view.logs.set_stream_count(sources);
+        for i in 0..sources {
+            view.stream_tasks.push(logs::follow(
+                stream(&runtime, start, rate, i, sources),
+                format!("svc-{i}").into(),
+                cx,
+            ));
+        }
+    });
+    for step in 0.. {
+        if start.elapsed() > Duration::from_secs(30) {
+            return Err(format!("{case} timed out"));
+        }
+        let finished = cx.update(|cx| {
+            let input = Instant::now();
+            fixture
+                .containers
+                .update(cx, |view, cx| view.logs.exercise(step, cx));
+            fixture.frame(cx, &case, step, input)?;
+            Ok::<_, String>(step >= 14 && fixture.containers.read(cx).logs.finished(rate))
+        })?;
+        if finished {
+            break;
+        }
+        timer.timer(Duration::from_millis(12)).await;
+    }
+    println!("delivery,{case},{}", start.elapsed().as_micros());
+    fixture.containers.update(cx, |view, cx| {
+        assert_eq!(view.stream_tasks.len(), sources);
+        view.close_detail(cx);
+        assert!(view.stream_tasks.is_empty());
+    });
+    cx.update(|cx| fixture.close(cx))?;
     Ok(())
 }
 
@@ -753,6 +770,40 @@ impl ContainerView {
     pub(crate) fn assert_context(&self) {
         assert_eq!(self.selected.len(), 3);
         assert!(self.filter == StatusFilter::Unhealthy);
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn review_predicate(
+        &mut self,
+        search: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = if search { "observatory" } else { "" };
+        self.prepare_search(window, cx);
+        if let Some(input) = &self.input {
+            input.update(cx, |i, cx| i.replace_all(text, window, cx));
+        }
+        self.set_status_filter(
+            if search {
+                StatusFilter::All
+            } else {
+                StatusFilter::Running
+            },
+            cx,
+        );
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn assert_predicate(&self, search: bool) {
+        if search {
+            assert_eq!(self.query, "observatory");
+            assert!(self.filter == StatusFilter::All);
+            assert!(self.review_visual_rows() > 0);
+        } else {
+            assert!(self.query.is_empty());
+            self.assert_running_filter();
+        }
     }
 
     #[cfg(feature = "design-preview")]

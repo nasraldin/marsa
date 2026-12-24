@@ -1,6 +1,8 @@
 //! Exercise live composition changes in one native window. Keep matrix,
 //! lifecycle and historical benchmark series separate. The sampler runs
 //! outside the app, and readback never counts towards synchronous draw time.
+mod endurance;
+
 use super::*;
 use marsa_ui::{
     gpui::{AnyWindowHandle, AsyncApp},
@@ -31,6 +33,9 @@ pub(super) async fn run(
     mode: &str,
 ) -> Result<(), String> {
     let phase = std::env::var("MARSA_REVIEW_PHASE").unwrap_or_default();
+    if mode == "stress" && phase == "endurance" {
+        return endurance::run(app, generate).await;
+    }
     if mode == "stress" {
         let steps = match phase.as_str() {
             "layout" | "view" => 100,
@@ -56,9 +61,25 @@ pub(super) async fn run(
 
     let design = design(&std::env::var("MARSA_REVIEW_DESIGN").unwrap_or_default());
     println!("config,{design:?},{phase}");
+    if matches!(phase.as_str(), "settled-table" | "settled-cards") {
+        // Measure the same 50k first window without retaining the matrix's
+        // readback textures or changing its inventory, layout or selection.
+        let fixture = Fixture::open(app, generate(50_000), design, phase == "settled-cards")?;
+        fixture.checkpoint(app, "startup", 0).await;
+        app.background_executor()
+            .timer(Duration::from_secs(20))
+            .await;
+        fixture.checkpoint(app, "settled", 0).await;
+        return fixture.close(app).await;
+    }
     // Start each process at 50k to isolate startup and peak samples from
     // previous windows. The later sizes are warm in-process opens.
-    for count in [50_000, 0, 1, 10, 100, 1_000, 5_000, 10_000] {
+    let counts: &[usize] = if std::env::var_os("MARSA_REVIEW_EXPLORATORY").is_some() {
+        &[100_000]
+    } else {
+        &[50_000, 0, 1, 10, 100, 1_000, 5_000, 10_000]
+    };
+    for &count in counts {
         println!("count,{count}");
         let fixture = Fixture::open(app, generate(count), design, phase == "cards")?;
         fixture.matrix(app, count).await?;
@@ -180,13 +201,13 @@ impl Fixture {
             assert!(!self.root.read(cx).palette_open);
             Ok(())
         })?;
-        if count == 50_000 {
+        if count >= 50_000 {
             self.checkpoint(app, "startup", 0).await;
         }
         self.update(app, |window, cx| {
             let rows = self.root.read(cx).containers.read(cx).review_visual_rows();
             assert!(rows > 0 || count == 0);
-            let frames = if count == 50_000 { 30 } else { 10 };
+            let frames = if count >= 50_000 { 30 } else { 10 };
             for step in 1..=frames {
                 let index = step * rows.saturating_sub(20) / frames;
                 let now = Instant::now();
@@ -200,14 +221,14 @@ impl Fixture {
             }
             Ok(())
         })?;
-        if count == 50_000 {
+        if count >= 50_000 {
             self.checkpoint(app, "active", 0).await;
         }
         Ok(())
     }
 
     fn actions(&self, window: &mut Window, cx: &mut App, count: usize) {
-        if count == 50_000 {
+        if count >= 50_000 {
             for style in [
                 BackgroundStyle::Gradient,
                 BackgroundStyle::Solid,

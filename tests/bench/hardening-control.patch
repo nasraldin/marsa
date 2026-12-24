@@ -1,0 +1,210 @@
+diff --git a/crates/marsa-gui/src/desktop/overview.rs b/crates/marsa-gui/src/desktop/overview.rs
+index 9e3d4831..7a2a1ae2 100644
+--- a/crates/marsa-gui/src/desktop/overview.rs
++++ b/crates/marsa-gui/src/desktop/overview.rs
+@@ -126,11 +126,18 @@ impl Plan {
+ }
+
+ impl Overview {
++    #[cfg(all(feature="qualification", feature="design-preview"))]
++    pub(super) fn check_running(&self, expected: usize) {
++        assert_eq!(self.sample.as_ref().and_then(|v|v.containers.as_ref()).map(|c|c.running),Some(expected));
++    }
++
+     pub(super) fn sync_inventory(&mut self, state: &AppState) {
+         if self.target != Some(Target::Marsa(state.docker_epoch())) || !state.has_docker_inventory()
+         {
+             return;
+         }
++        #[cfg(feature="qualification")]
++        if state.containers().len()>=50_000 {println!("scan,counts,{}",state.containers().len());}
+         let mut counts = ContainerCounts::from_rows(state.containers().values());
+         counts.updates = self.managed_updates;
+         let sample = self.sample.get_or_insert_default();
+diff --git a/crates/marsa-gui/src/desktop/review.rs b/crates/marsa-gui/src/desktop/review.rs
+index 5dc24a14..7f3601db 100644
+--- a/crates/marsa-gui/src/desktop/review.rs
++++ b/crates/marsa-gui/src/desktop/review.rs
+@@ -14,6 +14,9 @@ use marsa_ui::preferences::{PageCorners, WorkspaceDesign};
+ #[cfg(feature = "design-preview")]
+ mod v3;
+
++#[cfg(feature = "design-preview")]
++mod hardening;
++
+ fn design(name: &str) -> WorkspaceDesign {
+     match name.split('-').next() {
+         Some("harbor" | "onboarding" | "style" | "switch") => WorkspaceDesign::Harbor,
+@@ -145,6 +148,12 @@ pub(crate) async fn capture(
+     app: &mut gpui::AsyncApp,
+     generate: impl Fn(usize) -> DockerInventory,
+ ) -> Result<(), String> {
++    #[cfg(feature = "design-preview")]
++    if let Ok(mode) = std::env::var("MARSA_REVIEW")
++        && matches!(mode.as_str(), "launch" | "redraw")
++    {
++        return hardening::probe(app, generate, mode == "redraw").await;
++    }
+     #[cfg(feature = "design-preview")]
+     if let Ok(mode) = std::env::var("MARSA_REVIEW")
+         && matches!(mode.as_str(), "stress" | "matrix")
+diff --git a/crates/marsa-gui/src/screens/containers/qualification.rs b/crates/marsa-gui/src/screens/containers/qualification.rs
+index 456cbfd9..99483398 100644
+--- a/crates/marsa-gui/src/screens/containers/qualification.rs
++++ b/crates/marsa-gui/src/screens/containers/qualification.rs
+@@ -32,6 +32,11 @@ pub(crate) fn count_rows(count: usize) {
+     ROWS.set(ROWS.get() + count);
+ }
+
++/// Drain the fixture's per-thread row counter around one forced draw.
++pub(crate) fn take_row_count() -> usize {
++    ROWS.replace(0)
++}
++
+ struct Images {
+     state: AppState,
+     view: Entity<ResourcesView>,
+diff --git a/crates/marsa-gui/src/screens/system/settings/external_docker/observations.rs b/crates/marsa-gui/src/screens/system/settings/external_docker/observations.rs
+index 84458112..b24a2f59 100644
+--- a/crates/marsa-gui/src/screens/system/settings/external_docker/observations.rs
++++ b/crates/marsa-gui/src/screens/system/settings/external_docker/observations.rs
+@@ -464,6 +464,8 @@ fn report_body(screen: &ScreenContext<'_>, body: Div, snapshot: &EnvironmentRepo
+         .map(|(label, value)| format!("{label}  {value}"))
+         .collect::<Vec<_>>()
+         .join("\n");
++    #[cfg(feature = "qualification")]
++    crate::screens::containers::qualification::count_rows(snapshot.containers.len());
+     let mut containers = snapshot.containers.iter().collect::<Vec<_>>();
+     containers.sort_by(|first, second| first.name.cmp(&second.name));
+     for container in &containers {
+diff --git a/crates/marsa-gui/src/desktop/review/hardening.rs b/crates/marsa-gui/src/desktop/review/hardening.rs
+new file mode 100644
+index 00000000..31587b86
+--- /dev/null
++++ b/crates/marsa-gui/src/desktop/review/hardening.rs
+@@ -0,0 +1,125 @@
++//! Force native redraws without involving the daemon or a test-only rendering path.
++use super::*;
++
++pub(super) async fn probe(
++    app: &mut gpui::AsyncApp,
++    generate: impl Fn(usize) -> DockerInventory,
++    large: bool,
++) -> Result<(), String> {
++    let now = Instant::now();
++    let reports = large && std::env::var_os("MARSA_REVIEW_REPORTS").is_some();
++    let data = generate(if reports { 1_000 } else if large { 50_000 } else { 10 });
++    let state = snapshot(data, EngineState::Ready);
++    let (handle, root) = app.update(|cx| {
++        let mut desktop = None;
++        let handle = cx.open_snapshot_window(
++            WindowOptions {
++                show: false,
++                focus: false,
++                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1440.), px(900.)), cx))),
++                ..Default::default()
++            },
++            |window, cx| {
++                window.set_scale_factor(2.);
++                let root = workspace(window, cx, state);
++                root.update(cx, |shell, cx| shell.restore_review(window, cx));
++                desktop = Some(root.clone());
++                cx.new(|cx| Root::new(root, window, cx))
++            },
++        ).map_err(|e| e.to_string())?;
++        Ok::<_, String>((handle, desktop.ok_or("missing desktop")?))
++    })?;
++    println!("opened,{},{}", now.elapsed().as_micros(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?.as_micros());
++    app.update_window(handle.into(), |_, window, cx| -> Result<(), String> {
++        let t = Instant::now();
++        press("cmd-k", window, cx)?;
++        assert!(root.read(cx).palette_open);
++        println!("keyboard,{}", t.elapsed().as_micros());
++        press("escape", window, cx)?;
++        assert!(!root.read(cx).palette_open);
++        let t = Instant::now();
++        pointer("open-inspector", Locale::EnglishUs, window, cx);
++        assert!(root.read(cx).editor.is_some());
++        println!("pointer,{}", t.elapsed().as_micros());
++        press("escape", window, cx)?;
++        assert!(root.read(cx).editor.is_none());
++        if reports {
++            root.update(cx, |shell, cx| {
++                shell.navigate(Route::Reports, cx);
++                assert!(shell.route == Route::Reports);
++                assert_eq!(shell.state.containers().len(), 1_000);
++            });
++            // Separate initial projection from ten forced unchanged renders.
++            for step in 0..=10 {
++                use crate::screens::containers::qualification::take_row_count;
++                take_row_count();
++                let start = Instant::now();
++                window.refresh();
++                window.draw(cx).clear(cx);
++                let elapsed = start.elapsed().as_micros();
++                let rows = take_row_count();
++                println!("reports,{step},{elapsed},{rows}");
++            }
++        } else if large {
++            root.update(cx, |shell, cx| {
++                shell.route = Route::Overview;
++                cx.notify();
++            });
++            for enabled in [true, false] {
++                root.update(cx, |shell, cx| {
++                    shell.options.overview.monitoring = enabled;
++                    cx.notify();
++                });
++                window.refresh();
++                window.draw(cx).clear(cx);
++                println!("begin,{enabled}");
++                for i in 0..100 {
++                    let start = Instant::now();
++                    window.refresh();
++                    window.draw(cx).clear(cx);
++                    println!("redraw,{enabled},{i},{}", start.elapsed().as_micros());
++                }
++                for i in 0..12 {
++                    window.dispatch_event(gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
++                        position: gpui::point(px(300. + i as f32 * 70.), px(220.)),
++                        ..Default::default()
++                    }),cx);
++                    window.draw(cx).clear(cx);
++                }
++                pointer("open-bell", Locale::EnglishUs, window, cx);
++                assert!(root.read(cx).notifications.open);
++                press("escape", window, cx)?;
++                assert!(!root.read(cx).notifications.open);
++                window.resize(size(px(1280.), px(800.)));
++                root.update(cx, |shell, cx| {
++                    shell.appearance_preference = if enabled { Theme::Dark } else { Theme::Light };
++                    cx.notify();
++                });
++                window.draw(cx).clear(cx);
++                window.resize(size(px(1440.), px(900.)));
++                println!("end,{enabled}");
++            }
++            let mut data = generate(50_000);
++            data.containers[0].state = "running".into();
++            let next = snapshot(data, EngineState::Ready);
++            let start = Instant::now();
++            root.update(cx, |shell, cx| {
++                shell.state = next;
++                shell.overview.sync_inventory(&shell.state);
++                cx.notify();
++            });
++            window.refresh();
++            window.draw(cx).clear(cx);
++            println!("changed,{}",start.elapsed().as_micros());
++            root.read(cx).overview.check_running(33_334);
++        }
++        window.remove_window();
++        Ok(())
++    }).map_err(|e|e.to_string())??;
++    let weak = root.downgrade();
++    drop(root);
++    app.background_executor().timer(std::time::Duration::from_millis(10)).await;
++    assert!(weak.upgrade().is_none());
++    println!("released");
++    Ok(())
++}

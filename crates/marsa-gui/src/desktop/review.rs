@@ -14,6 +14,9 @@ use marsa_ui::preferences::{PageCorners, WorkspaceDesign};
 #[cfg(feature = "design-preview")]
 mod v3;
 
+#[cfg(feature = "design-preview")]
+mod hardening;
+
 fn design(name: &str) -> WorkspaceDesign {
     match name.split('-').next() {
         Some("harbor" | "onboarding" | "style" | "switch") => WorkspaceDesign::Harbor,
@@ -144,6 +147,12 @@ pub(crate) async fn capture(
     app: &mut gpui::AsyncApp,
     generate: impl Fn(usize) -> DockerInventory,
 ) -> Result<(), String> {
+    #[cfg(feature = "design-preview")]
+    if let Ok(mode) = std::env::var("MARSA_REVIEW")
+        && matches!(mode.as_str(), "launch" | "redraw")
+    {
+        return hardening::probe(app, generate, mode == "redraw").await;
+    }
     #[cfg(feature = "design-preview")]
     if let Ok(mode) = std::env::var("MARSA_REVIEW")
         && matches!(mode.as_str(), "stress" | "matrix")
@@ -358,6 +367,27 @@ pub(crate) async fn capture(
                 .flat_map(|(_, tabs)| tabs.iter().map(|t| format!("settings-{t:?}"))),
         );
     }
+    let viewport = std::env::var("MARSA_REVIEW_SIZE")
+        .ok()
+        .map(|size| match size.as_str() {
+            "960x600" => Ok((960., 600.)),
+            "1024x768" => Ok((1024., 768.)),
+            "1280x800" => Ok((1280., 800.)),
+            "1440x900" => Ok((1440., 900.)),
+            "1728x1117" => Ok((1728., 1117.)),
+            "1920x1080" => Ok((1920., 1080.)),
+            "2560x1440" => Ok((2560., 1440.)),
+            _ => Err("unexpected review viewport".to_owned()),
+        })
+        .transpose()?;
+    if viewport.is_some() && !bench {
+        cases = ["lagoon", "studio", "tide", "harbor"]
+            .into_iter()
+            .flat_map(|layout| {
+                ["table", "cards", "overview"].map(|view| format!("{layout}-{view}-fitcheck"))
+            })
+            .collect();
+    }
     if let Ok(subset) = std::env::var("MARSA_REVIEW_CASES") {
         cases.retain(|case| subset.split(',').any(|wanted| wanted == case));
         if cases.is_empty() {
@@ -430,15 +460,19 @@ pub(crate) async fn capture(
             "large" => (2560., 1440.),
             _ => (1440., 900.),
         };
+        let (width, height) = viewport.unwrap_or((width, height));
         let (handle, root, start) = app.update(|cx| -> Result<_, String> {
+            // Bounds::centered clamps even hidden windows to the current display.
+            let dimensions = size(px(width), px(height));
+            let bounds = if viewport.is_some() {
+                Bounds::new(Default::default(), dimensions)
+            } else {
+                Bounds::centered(None, dimensions, cx)
+            };
             let options = WindowOptions {
                 show: false,
                 focus: false,
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    size(px(width), px(height)),
-                    cx,
-                ))),
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
                 ..Default::default()
             };
             direction::set_locale(Locale::EnglishUs, cx);
@@ -521,6 +555,7 @@ pub(crate) async fn capture(
                             shell.begin_setup(cx);
                         }
                         if case == "palette" {
+                            shell.close_palette(window, cx);
                             shell.open_palette(window, cx);
                         }
                         if PREVIEW {
@@ -939,6 +974,23 @@ pub(crate) async fn capture(
                             return Err(format!(
                                 "{case}-{name}: unexpected sheet corner {inside:?}"
                             ));
+                        }
+                    }
+                    #[cfg(feature = "design-preview")]
+                    if viewport.is_some() {
+                        assert_eq!(
+                            pixels.dimensions(),
+                            ((width * 2.) as u32, (height * 2.) as u32)
+                        );
+                        let shell = root.read(cx);
+                        assert_eq!(shell.options.design, design(&case));
+                        if case.contains("-overview") {
+                            assert_eq!(shell.route, Route::Overview);
+                        } else {
+                            shell
+                                .containers
+                                .read(cx)
+                                .assert_cards(case.contains("-cards"));
                         }
                     }
                     println!("{case},{name},{},{}", pixels.width(), pixels.height());
