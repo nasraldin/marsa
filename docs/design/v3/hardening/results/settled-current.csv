@@ -1,0 +1,9 @@
+layout,phase,start,end,seconds,cpu_pct,median_pct,max_pct,mW,wakes_s,foot_MiB
+tide,initial,hidden false active true,hidden false active false,24.16,0.9311,0.0142,3.7193,10.971,16.931,111.3
+tide,hidden,hidden true active false,hidden true active false,24.14,0.0052,0.0025,0.0339,0.026,0.373,111.05
+lagoon,initial,hidden false active false,hidden false active false,24.16,0.0117,0.0038,0.0771,0.025,0.372,88.2
+lagoon,hidden,hidden true active false,hidden true active false,24.16,0.0024,0.0024,0.0072,0.01,0.455,88.19
+studio,initial,hidden false active false,hidden false active false,24.17,0.0063,0.0026,0.028,0.017,0.372,92.33
+studio,hidden,hidden true active false,hidden true active false,24.17,0.0032,0.0018,0.0189,0.007,0.414,92.31
+harbor,initial,hidden false active false,hidden false active false,24.13,0.0031,0.0016,0.0086,0.02,0.414,112.92
+harbor,hidden,hidden true active false,hidden true active false,24.16,0.0037,0.002,0.0186,0.016,0.414,112.89

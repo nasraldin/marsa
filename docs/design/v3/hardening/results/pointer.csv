@@ -1,0 +1,11 @@
+tag,phase,states,seconds,mouse,draws,cpu,wakeups_s
+tide-a,before,s00000,6.994,0,0,0.1263,1.14
+tide-a,fixed,s00000,5.991,527,0,1.8141,95.14
+tide-a,between,s00000,5.002,0,0,0.141,9.6
+tide-a,sweeping,s00000,6.002,500,0,1.5073,95.63
+tide-a,after,s00000,7.003,0,0,0.2288,5.57
+tide-b,before,s00000+s00001,6.996,0,0,0.1262,3.0
+tide-b,fixed,s00001,5.999,533,0,2.9359,117.01
+tide-b,between,s00001,5.005,0,0,0.1997,9.59
+tide-b,sweeping,s00001,6.007,531,0,2.8896,116.21
+tide-b,after,s00001,6.99,0,0,0.2516,10.16

@@ -2,6 +2,28 @@
 
 [Scope](README.md) · [Measurements and variation](benchmarks.md) · [Native comparisons](visual-review.md) · [Lifecycle and reproduction](engine-lifecycle.md)
 
+## Follow-up to 102371ee
+
+The following entries supersede the open-item classifications in the preserved first pass. The [remaining risks](remaining-risks.md) state what each result still leaves unresolved.
+
+| ID | Confirmed problem | Change and result | Status |
+|---|---|---|---|
+| H1 | No matched historical baseline | [Isolated releases](historical-ui.md) and shared table workloads. At 50k, main → latest scroll P95 34.21 → 4.43 ms, settled footprint 154.03 → 227.88 MiB. | Comparison delivered. Footprint open |
+| O7 | First eligible containers could permanently occupy the sample | [Bounded rotation](live-engine.md). Fixed versus rotating across three real client cohorts covered 31 versus 64 of 64. Contribution changes now make metric-specific gaps. | Corrected in `98084a49`, changing order still matters |
+| E1 | Only socket simulations had been available | Two real isolated daemons. The earlier GUI still said connected 20 s into the outage. The corrected GUI showed checking by +17 s and recovered metrics after restart. | External path verified in `77e488a6`. Managed coverage partial |
+| E3 | Restart timed out even though Docker performed it | Same client test on the same B container. Ten-second failure → acknowledged in 10.150 s. Stop and restart use the existing 60-second exit allowance. | Corrected in `4cbcdad6` |
+| S1 | Reading position drift and invisible local eviction | A 40-line wrapped append moved the old anchor 40 lines. The new anchor moved zero in four variants. Local discard count and possible provider truncation are disclosed. | Corrected in `77e488a6` |
+| V3 | Disabled label and unhelpful failure | [Solid glyph contrast](interaction.md) 2.16 → 14.10 light, 3.47 → 16.18 dark. Both languages now give recovery checks. | Corrected in `77e488a6` |
+| A1 | Recycled list rows could lose keyboard context | A stable list focus target handles paging and Tab into visible controls. Native virtualization assertions supplement the unit tests. | Improved. System accessibility pending |
+| M1 | About 41 MiB retained after stress | [Allocation analysis](memory.md) reproduced +40.81 MiB. Live Rust +1.69 MiB and about 20 MB in the isolated image readback contrast. | Partly explained. Still high priority |
+| M2 | Tide CPU 4.821% | [AppKit state and input experiments](interaction.md) isolated bursts and measured event-free periods across eight processes. | Historical spike not fully attributable |
+| M3 | No attributable display completion | Real GPU command and drawable callbacks. Visible dispatch P95 exceeded 50 ms in three trials. | Measured, latency open |
+| M4 | Mixed 50k Tide Cards and expensive first projection | Separate current sort, group, search and first-load samples. The earlier mixed misses remain material. | Partial |
+| E2 | Earlier fixture cannot qualify corrections | [Timed stages](endurance.md) A and B reached on `after.bin`. New head receives a separate immutable binary and counter. | Open |
+| C1 | Two archived APKs returned 404 | [Pin and provenance update](guest-pins.md) for both aarch64 packages. Signature and inventory checks passed. Independent guest builds agreed on `77e488a6`. | Remediated in `d5dadaa2`, see Draft for final CI |
+
+## Preserved first pass
+
 The control throughout is `9ef48bba`. A reference denotes the implementing commit or, for open items, the reproducer. L1–L5 have additional detailed traces and invocation names in the lifecycle report. The native tests use only synthetic fixtures. Work on the existing Draft remains distinct from rollout.
 
 | ID and severity | Component and category | Reproduction and cause | Resolution and regression evidence | Status and reference |

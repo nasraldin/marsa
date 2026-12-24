@@ -47,7 +47,7 @@ flowchart TD
     Reuse --> Pins
     Pins --> Draw["Compose visible groups"]
     Input --> Enabled{"Monitoring and either metrics panel?"}
-    Enabled -->|Yes| Targets["First 48 running IDs and total eligible"]
+    Enabled -->|Yes| Targets["Up to 48 running IDs from the engine cursor and total eligible"]
     Targets --> Stats["Up to eight concurrent reads with one deadline"]
     Stats --> Active{"Still current and authorized?"}
     Active -->|No| Discard["Ignore result"]
@@ -67,7 +67,9 @@ flowchart TD
 
 ## What the numbers mean
 
-The [client](../../../../crates/marsa-client/src/docker/overview.rs) treats every running container as eligible. It takes the first 48 in iteration order without rotation, with an eight-second budget and a two-second delay after a completed reading. This biases the sample toward those identities. The count outside the sample includes work never issued by the deadline. Failed or unusable reads are attempted minus rows with either measurement. CPU and memory count only successful values for that metric. A measured zero is valid. Missing data is excluded from the ranking and marked by a dash in the other column. Ranking and chart each disclose incomplete coverage, including when the other panel is hidden.
+The [client](../../../../crates/marsa-client/src/docker/overview.rs) treats every running container as eligible. The preview takes up to 48 in iteration order, with eight requests at a time, an eight-second budget and a two-second delay after a completed reading. The [disposable engine comparison](live-engine.md) explains the cursor, refresh boundary and limitations. One-shot reports still start at offset zero. The count outside the sample includes work never issued by the deadline. Failed or unusable reads are attempted minus rows with either measurement. CPU and memory count only successful values for that metric. A measured zero is valid. Missing data is excluded from the ranking and marked by a dash in the other column. Ranking and chart each disclose incomplete coverage, including when the other panel is hidden.
+
+A change in the identities contributing to CPU or memory breaks the aggregate line for that metric. The history keeps individual observations and their times. Network rates need counters for the same identity in adjacent readings. Never carry a previous cohort into a new ranking.
 
 The inventory sum is running + stopped (created, exited, dead) + paused + restarting + other. Healthy, unhealthy, starting, no check and unknown are orthogonal. Only explicit positive checks contribute to Healthy. Unhealthy and restarting remain actionable through Attention. Project issues are based on failed exits, restarts and explicit unhealthy results in the source listing, independent of the table search. Missing provider data cannot substantiate a positive health claim. The interface cannot always distinguish a failed provider read from a provider that has no usable statistics.
 
@@ -93,4 +95,4 @@ flowchart TD
 
 The [watch](../../../../crates/marsa-gui/src/desktop/environment_health.rs) uses 60 seconds for ordinary preview checks and 15 seconds for monitored open history or enabled system alerts. A manually opened bell without monitoring or alerts triggers one read. Only explicitly enabled system alerts keep this reader active in the background. The dedicated Activity page has a separate existing list and suppresses the ordinary preview poll. Owner event subscriptions for application notifications and window state are distinct from Docker history. The startup diagram and reconnection tests cover their ownership.
 
-A [streaming parser](../../../../crates/marsa-client/src/docker/environment_report.rs) keeps only the newest 256 events plus the insertion in progress, using input position to order ties. A malformed tail still fails the read. Replay of one timestamp cannot manufacture a loop. The rule requires three distinct restart or exit times of the same kind for one subject within two minutes. Coarse provider timestamps can undercount genuine simultaneous transitions. A burst larger than the retained window can hide an earlier incident. Retention is bounded and provider-dependent. No delivery guarantee is inferred across disconnects.
+A [streaming parser](../../../../crates/marsa-client/src/docker/environment_report.rs) keeps only the newest 256 events plus the insertion in progress, using input position to order ties. A malformed tail still fails the read. Replay of one timestamp cannot manufacture a loop. The rule requires three distinct restart or exit times of the same kind for one subject within two minutes. Coarse provider timestamps can undercount genuine simultaneous transitions. A burst larger than the retained window can hide an earlier incident. The bell, activity view and Overview warn of possible missing events at the limit. A provider can truncate earlier, so a smaller response cannot prove completeness. Retention is bounded and provider-dependent. No delivery guarantee is inferred across disconnects.

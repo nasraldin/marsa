@@ -2,6 +2,8 @@
 
 The review used release builds of the Apple silicon [GPUI fixture](../../../../crates/marsa-gui/tests/native_desktop.rs) with `qualification,design-preview`. Each launch used synthetic resources, an isolated home and a disposable socket path. This tests the actual views and their input handlers. Live Docker behavior and VoiceOver require separate checks.
 
+[Follow-up inspection](interaction.md) covers the revised confirmation label, recovery text, history disclosure and log anchor. A second local comparison at `target/qualification/hardening/continuation/review/index.html` preserves the earlier package and adds real-engine captures.
+
 ## What changed
 
 Open either image for its original dimensions. The eight lossless WebP files here have the same decoded RGBA pixels as their source captures.

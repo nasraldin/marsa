@@ -7,3 +7,5 @@ Following the [guest update procedure](../../../05-guest-image.md), the host ver
 The notice lock records the rebuilt database's exact aports commit, the recipe SHA-256, and recipe SHA-512 values for the [source archive](https://distfiles.alpinelinux.org/distfiles/v3.25/apk-tools-v3.0.15.tar.gz) and its packaging patch. Both verified. AUTHORS and LICENSE still match the shipped bytes. The two member paths now refer to the actual release in place of the stale v3.0.9 directory. Six Python provenance tests passed. The local staging check excludes the full EROFS and double-build comparison, which runs in Tier 1.
 
 Upstream can retire these APKs again. A missing file or signature failure must still stop the build. No fallback repository, changing version selector, trust exception, engine modification or new dependency was introduced.
+
+The first complete [Tier 1 validation on the corrected preview](https://github.com/nasraldin/marsa/actions/runs/51588653285) passed on `77e488a6`, including the independent arm64 guest build comparison. See [Draft #170](https://github.com/nasraldin/marsa/pull/170) for the latest commit check.

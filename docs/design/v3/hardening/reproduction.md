@@ -12,7 +12,7 @@ bash -n tests/bench/review.sh
 ./tests/bench/review.sh interactive ar-dark harbor
 ```
 
-Select `en-light`, `en-dark`, `ar-light` or `ar-dark` and `harbor`, `lagoon`, `studio` or `tide`. Use `./tests/bench/review.sh onboarding en-light studio` to exercise setup. These commands run fixtures. Avoid the live mode for synthetic runs. Its actions can reach real resources. This pass found no accessible configured Unix engine.
+Select `en-light`, `en-dark`, `ar-light` or `ar-dark` and `harbor`, `lagoon`, `studio` or `tide`. Use `./tests/bench/review.sh onboarding en-light studio` to exercise setup. These commands run fixtures. Avoid the live mode for synthetic runs. Its actions can reach real resources. The first pass found no accessible configured Unix engine. The [follow-up](live-engine.md) used disposable endpoints in a separate VM.
 
 ## Local gates
 
@@ -108,3 +108,45 @@ cargo test --locked -p marsa-gui --features qualification,design-preview --lib s
 ```
 
 Omit `MARSA_RESOURCE_CAPTURES` to repeat the timing run without texture readback. The earlier gallery, retry, stress and scrolling measurements retain their original binary identities.
+
+## Continuation probes on the review Mac
+
+The earlier package is unchanged. Follow-up data are under `target/qualification/hardening/continuation` in the same review checkout. Start there with `review/index.html`. Committed tables in [results](results/history.csv) retain per-process and per-round measurements. The one-off launchers, copied source trees, native probes, VM configuration and traces remain local. Their paths, generated build records and platform-specific tool dependencies make the one-off scripts specific to this Mac. They are outside the product. Preserve the original directories when repeating any measurements.
+
+| Evidence | Local files in the continuation directory | Method |
+|---|---|---|
+| Historical launches | `history-root`, `isolated.sh`, `build.py`, `common.rs`, `allversions.py`, `history/`, `timing.jsonl`, `latest-timing.jsonl`, `shell-orig.mjs`, `stopped-*` | Use the [exact revisions and hashes](results/builds.csv). Build each real entry point in its detached worktree. Compile only the temporary table driver against matching release libraries. |
+| Registration | `ab.txt`, `architect.py`, `ab.jsonl`, `abc/`, `grid.log` | Compare Harbor alone against all four registered layouts on the same UI code. Never edit the actual registry for this test. |
+| Rendering | `matrix.sh`, `paired-*.matrix`, `*-cards.matrix`, `drift-variants.log`, `anchor-variants.log` | Same hidden 2× fixture. Record action plus draw and a separate input-to-draw time. |
+| Memory | `memory/`, `meter.m`, `meter.rs`, `diag.py`, `ablate.rs`, `repeat.py`, `glow.py`, `glow-*.foot` | Use the [isolation table](memory.md) and a fresh process per category, then multiple batches in one process. |
+| Visibility | `idle.py`, `visibility/`, `states.py`, `sweeps/`, `motion-extra.m`, `settle.py`, `settle.log` | Use actual visibility and tagged events. Keep focus transitions and the uninstrumented controls separate. |
+| Metal | `gpu.m`, `gpu.sh`, `metal2.py`, `presented/`, `analyze-gpu.py` | Capture submissions, GPU execution and presented times in an isolated copy of the Apple backend. |
+| Disposable engines | `real2/`, `real4/`, `bell/`, `direct2.log`, `direct3.log`, `measure4.log`, `measure5.log`, `limited.jsonl`, `engine-stats.jsonl`, `clear.log` | The disposable VM has been removed. Reproduction requires a new isolated home and test resources. Never substitute an owner context for these endpoints. |
+
+To rerun the native UI assertions without any engine, use a new output directory. This example builds the current checkout without overwriting saved binaries.
+
+```sh
+export MACOSX_DEPLOYMENT_TARGET=27.0
+export PATH="$PWD/target/qualification/hardening/tools/bin:$PATH"
+export PROTOC="$(command -v protoc)"
+mkdir -p target/qualification
+run=$(mktemp -d "$PWD/target/qualification/replay.XXXXXX")
+cargo test --locked --release -p marsa-gui --features qualification,design-preview \
+  --test native_desktop --no-run --message-format=json > "$run/build.jsonl"
+fixture=$(python3 -c 'import json,sys
+print(next(m["executable"] for m in map(json.loads,sys.stdin)
+           if m.get("executable") and m["target"]["name"]=="native_desktop"))' < "$run/build.jsonl")
+cp "$fixture" "$run/probe.bin"
+home=$(mktemp -d /private/tmp/marsa-review.XXXXXX)
+env -i PATH=/usr/bin:/bin HOME="$home" DOCKER_HOST="unix://$home/docker.sock" \
+  MARSA_CAPTURE_DIR="$run" MARSA_BENCH_VARIANTS=1 "$run/probe.bin"
+for layout in harbor lagoon studio tide; do
+  for view in table cards; do
+    env -i PATH=/usr/bin:/bin HOME="$home" DOCKER_HOST="unix://$home/docker.sock" \
+      MARSA_REVIEW=matrix MARSA_REVIEW_DESIGN="$layout" MARSA_REVIEW_PHASE="$view" \
+      MARSA_REVIEW_PROJECTIONS=1 "$run/probe.bin" > "$run/$layout-$view.matrix"
+  done
+done
+```
+
+The [endurance runner](endurance.md) creates a temporary home and owns the evidence directory. The caller supplies an immutable executable. Do not run additional timing workloads alongside a qualification run.

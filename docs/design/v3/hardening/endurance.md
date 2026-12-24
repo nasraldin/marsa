@@ -146,3 +146,11 @@ The candidate repeated all eight cells with the same instrumentation. Each compl
 | Sampled peak physical footprint | 547–555 MiB |
 
 The first hidden window took 117–166 ms in seven cells, and **1,003 ms for Harbor Cards**. During that launch the PID accumulated about 6 ms of CPU time between samples 713 ms apart. This suggests a delay outside sustained CPU computation. The responsible wait or scheduling delay is unknown. The first draw interval starts after data generation and indexing, and includes the first projection. It cannot represent launch-to-input time.
+
+## Continuation at the reviewed head
+
+The original `after.bin` process and evidence were left in place throughout follow-up qualification. At 2026-12-24 13:20:21.956 UTC it reached **B** on batch 1,341 with **9,006.252168 active seconds**, 301 periodic samples and 259 releases. One attempt, zero excluded batches, zero abnormal exits and zero errors. At batch 1,343 its active P50/P95 footprint was 336.47 / 351.36 MiB. Threads ranged from 5 to 8 and descriptors from 7 to 9. Request-to-draw P50/P95 was 5.578 / 14.240 ms. This is an intermediate binary built before the reviewed `102371ee`. An exact clean tree association for that earlier executable is unavailable. Its recorded SHA-256 remains authoritative.
+
+For the final corrective revision the independent binary path is `target/qualification/hardening/continuation/<full-head>.bin`. The associated `.manifest.json` records the Git commit and tree, build command, host, toolchain, SHA-256, immutable file mode, UTC launch time and output directory. Its run has a new `endurance-<full-head>` directory. Check the matching head in [Draft #170](https://github.com/nasraldin/marsa/pull/170) for the actual digest and live-run checkpoint at handoff. These values must be recorded after committing to avoid a circular reference to the commit hash.
+
+The earlier test continues concurrently by request. Launch the new one only after the active timing, compilation and stress work ends. The new run receives no earlier credit. Both fixtures share the host, so use their results for continuity and retention trends. Absolute performance remains sensitive to background load. Only the runner's credited active time advances the 74 h 30 min total.
