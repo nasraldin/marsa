@@ -176,22 +176,29 @@ impl MarsaClient {
 fn activity_records(bytes: &[u8]) -> Result<Vec<DockerActivity>, DockerError> {
     // Limit transient retention too. A byte-limited reply can contain far
     // more than 256 small records. Break equal timestamps newest input first.
-    let mut events = std::collections::BTreeMap::new();
-    for (position, event) in serde_json::Deserializer::from_slice(bytes)
-        .into_iter::<EngineEvent>()
-        .enumerate()
-    {
+    let mut events = std::collections::VecDeque::with_capacity(ACTIVITY_LIMIT);
+    let time = |e: &EngineEvent| (e.time, e.time_nano);
+    for event in serde_json::Deserializer::from_slice(bytes).into_iter::<EngineEvent>() {
         let event = event?;
-        events.insert((event.time, event.time_nano, position), event);
-        if events.len() > ACTIVITY_LIMIT {
-            events.pop_first();
+        if events.len() == ACTIVITY_LIMIT {
+            if events
+                .front()
+                .is_some_and(|first| time(&event) < time(first))
+            {
+                continue;
+            }
+            events.pop_front();
+        }
+        // Append chronological feeds in constant time. Only disordered
+        // replies need a search and a shift within the retained window.
+        if events.back().is_none_or(|last| time(last) <= time(&event)) {
+            events.push_back(event);
+        } else {
+            let index = events.partition_point(|e| time(e) <= time(&event));
+            events.insert(index, event);
         }
     }
-    Ok(events
-        .into_values()
-        .rev()
-        .map(EngineEvent::project)
-        .collect())
+    Ok(events.into_iter().rev().map(EngineEvent::project).collect())
 }
 
 pub(super) fn finite_activity_route(path: &str) -> bool {
@@ -314,6 +321,29 @@ mod tests {
         );
         data.push('{');
         assert!(super::activity_records(data.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn out_of_order_events_match_a_full_stable_sort_across_ring_wraps() {
+        use std::fmt::Write as _;
+        let mut data = String::new();
+        let mut expected = Vec::new();
+        for id in 0..2_000 {
+            let second = id / 10;
+            let nano = (id * 7) % 3;
+            writeln!(data, r#"{{"Type":"container","Action":"start","Actor":{{"ID":"{id}"}},"time":{second},"timeNano":{nano}}}"#).unwrap();
+            expected.push((second, nano, id));
+        }
+        expected.sort_unstable();
+        let events = super::activity_records(data.as_bytes()).unwrap();
+        let actual: Vec<_> = events.iter().map(|e| e.subject.clone()).collect();
+        let expected: Vec<_> = expected
+            .into_iter()
+            .rev()
+            .take(256)
+            .map(|(_, _, id)| id.to_string())
+            .collect();
+        assert_eq!(actual, expected);
     }
 
     #[test]
