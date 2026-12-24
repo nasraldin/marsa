@@ -56,9 +56,11 @@ flowchart TB
 | Filesystem tools | `e2fsprogs` and `e2fsprogs-extra` (mkfs, fsck, resize), `blkid` and `fstrim` from util-linux | For the data disk |
 | CA certificates | `ca-certificates` | Extended at boot with host CAs |
 
+**Evidence boundary.** The [current manifest](../guest/versions.toml) selects Linux 7.3.10, Alpine 3.25.1 and Docker 29.10.2. The 7.3.5 boot and 29.10.0 networking results below describe the earlier fixture. Repeat the bridge and kernel checks on the refreshed image before carrying those results forward.
+
 Docker Engine 29.10.0 build `06db173` looks up `iptables` and `ip6tables` when configured with the iptables firewall backend. Alpine's `iptables` package supplies those commands through `xtables-nft-multi`. The native `nft` command is optional with the iptables backend. Docker tries to use it to clear old rules from its separate nftables backend. The engine uses netlink for bridge interface management. [Pinned Docker iptables implementation](https://github.com/moby/moby/blob/06db1734267bf7770914b417bff6556d835bf8cc/daemon/libnetwork/iptables/iptables.go#L64-L79), [Alpine 3.24 packaging](https://github.com/alpinelinux/aports/blob/3.24-stable/main/iptables/APKBUILD#L78-L85).
 
-In the Virtualization.framework test guest running Linux 7.3.5, the pinned engine started with the staged configuration, created and removed a bridge network, and installed IPv4 masquerade rules. Both IPv4 and IPv6 NAT tables were accessible through Alpine's packaged commands.
+In the Virtualization.framework test guest running Linux 7.3.5, the tested engine started with the staged configuration, created and removed a bridge network, and installed IPv4 masquerade rules. Both IPv4 and IPv6 NAT tables were accessible through Alpine's packaged commands.
 
 [Marsa's daemon configuration](../guest/rootfs/daemon.json) binds the engine API to the guest's Unix socket, connects to containerd through `/run/containerd/containerd.sock`, and uses Docker's built-in seccomp profile. Experimental features, live restore and user namespace remapping are off. [Guest hardening](11-security.md#guest-hardening).
 
@@ -187,6 +189,8 @@ flowchart LR
 - The formatter uses a fixed timestamp and UUID, one compression worker, and path ordering. It runs as the host user inside the build container. The format preserves the numeric ownership in the staging archive.
 - The image stage writes `rootfs.img` and `guest-manifest.json` to `target/guest/`. The manifest records the workspace release, architecture, filesystem format, component releases, and SHA-256 of the raw boot `Image` and `rootfs.img`. The manifest records the full Git commit when the source checkout is clean. Guest release builds remap workspace and Cargo registry paths to stable virtual paths. The core reader uses a size limit and streams artifact verification. M2-09 adds the full package inventory and verifies whole-build reproducibility in CI.
 
+The [Apple silicon fixture](../tests/bench/README.md) copies the kernel, root filesystem and manifest into a disposable signed bundle. Its Buildx context contains just BusyBox and its loader from the matching arm64 root archive. Record the actual guest source commit and digests separately from the host revision, as in the [hardware report](spikes/M4-29-apple-silicon.md).
+
 ## Versioning and upgrades
 
 - The guest image version is tied to the app version. An app update replaces kernel and root filesystem together.
@@ -220,4 +224,4 @@ When changing Alpine pins, derive package versions, licences, origins and aports
 
 ## Windows note
 
-On Windows with WSL2 the same root filesystem is packaged as a WSL distribution and Microsoft's WSL2 kernel is used in place of Marsa's. The recipe therefore keeps kernel-dependent assumptions out of the root filesystem. See [14 Future platforms](14-future-platforms.md).
+Planned WSL2 packaging reuses the userland recipe. The port must replace VZ boot, kernel, block device, share and transport assumptions and qualify them against the WSL kernel. See [14 Future platforms](14-future-platforms.md).

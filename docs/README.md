@@ -15,6 +15,7 @@ This folder is the single source of truth for what Marsa is, how it is built and
 |---|---|
 | Understand the product and its limits | [01 Vision and scope](01-vision-and-scope.md) |
 | See the whole system on one page | [02 Architecture overview](02-architecture-overview.md) |
+| Verify operation without Docker Desktop | [Runtime qualification](reference/runtime-qualification.md) and [platform boundaries](14-future-platforms.md) |
 | Use the logo, palette or icons | [Manta identity and exports](reference/brand.md) · [Desktop design tokens](08-gui.md#design-tokens) |
 | Add the outlined name or show local engine status | [Desktop and web assets](../assets/brand/status/README.md) · [Motion preview](../assets/brand/proofs/status.gif) |
 | Work on a specific part | The component doc for that part (03 to 12) |

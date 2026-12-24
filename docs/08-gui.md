@@ -489,6 +489,23 @@ In-app AI assistant; volume backup, restore and export; local domain names and H
 
 Targets are in [01](01-vision-and-scope.md#success-measures) and measured in [13](13-testing-and-benchmarks.md).
 
+### Large inventories and live output
+
+The [store](../crates/marsa-gui/src/store.rs) rejects retired epochs both before indexing and under the publication lock. Maps that compare equal keep their original allocation. A view can compare snapshot identity before scheduling a redraw. Reconciliation still pays for decoding and indexing a fresh snapshot.
+
+| Path | Work performed | Invalidation and limits |
+|---|---|---|
+| [Containers](../crates/marsa-gui/src/screens/containers/list.rs) | Group and sort references. A row holds an ID and shared map. The Updates filter builds a borrowed tag index once per endpoint | Reuse one ordering for scroll and redraw. Share selected IDs and cache checkbox and bulk action states for that ordering and selection. The checkbox represents visible IDs. Lifecycle eligibility includes selected containers hidden by filters. Rebuild on a relevant inventory publication, environment, query, status, view mode, direction or group change. Weak workspace identity also catches direct action replies. Release on detail entry or navigation. Only the requested GPUI range creates row controls |
+| [Images](../crates/marsa-gui/src/screens/resources/images.rs) | Build reverse image and tag references once per endpoint. Both list and table use a uniform list with a tracked scrollbar. Select-all operates on the entire filtered set. Cache the visible count by weak selection and row identity. Prepare removal details on click from that selection and retain the confirmation step | Keep one local projection. Rebuild for new container or image maps, locale, query, usage, sort or after 60 seconds at the next render. Drop when leaving. External lists bypass this cache |
+| [Container logs](../crates/marsa-gui/src/screens/containers/logs.rs) | Immutable lines are shared across live, paused and search snapshots. Search remaps surviving matches after eviction and scans only new lines when the filter is unchanged | Up to 32 sources. The live ring holds at most 500, 2,000 or 8,000 lines and 2 MiB of accounted payload. Pausing freezes the visible snapshot. Filter and source changes reset the index |
+| [Compose logs](../crates/marsa-gui/src/screens/resources/logs.rs) | Combine member batches into one pending view notification per 33 ms window. Combined streams in the container detail use 16 ms | Project output retains 64, 128 or 256 lines with a per-line cap of 1,024 bytes including timestamp accounting. Stream and timer tasks belong to the view |
+
+GPUI can request a measurement row in addition to its viewport. Wrapped container output uses GPUI’s variable-height list over the latest 500 matching lines. Height hints size the scrollbar before measurement. Each source feeds a 64-item channel and a two-batch delivery channel. Each batch waits for the 16 ms deadline and contains at most 2,048 lines or 128 KiB of accounted payload. An oversized individual record travels alone. A full queue delays its producer.
+
+Overview compares borrowed rows once per inventory. A tag can have both fresh and outdated consumers. The Updates view uses exact container IDs from the selected engine and checks local tags separately. Environment changes retire registry results. The [native report](spikes/M4-29-apple-silicon.md) covers the [D-043 proposal](15-decisions.md#d-043-scope-desktop-work-to-the-current-inventory).
+
+The 2 MiB limit excludes queue storage, allocator overhead, source labels, match indexes and lines pinned by a paused view or background scan. It is not a process memory limit. Measure CPU, rendering and memory separately with the [desktop stress checks](13-testing-and-benchmarks.md#desktop-inventory-and-streaming-stress).
+
 ## Accessibility
 
 - Full keyboard operation, visible focus, logical focus order in both directions.

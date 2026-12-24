@@ -15,7 +15,7 @@
 | Settings | Persists configuration and applies it |
 | Docker inventory cache | Keeps last-known overview sections on disk and refreshes them while the engine is ready ([D-034](15-decisions.md#d-034-cache-docker-inventory-in-the-daemon)) |
 | Events | Publishes a single event stream that every client subscribes to |
-| Updates | Checks, verifies and applies signed updates |
+| Updates | Planned signed update flow, see [12](12-build-release-update.md#auto-update) |
 | Diagnostics | Collects logs and state into a support bundle |
 
 ## Internal structure
@@ -139,9 +139,7 @@ The first valid activation creates the sparse data image in the user's private
 VM directory. Stop and restart reuse that image. A successful restart records
 which settings took effect and clears the restart flag only for that
 configuration. Guest health and statistics flow through the local daemon API.
-The packaged runtime requires an empty folder-share list until M4-05
-provides the protected-path allowlist.
-
+The runtime resolves approved shares at boot. A newly approved root requires a restart before the guest can mount it. [Sharing policy](07-file-sharing-and-storage.md)
 
 ```mermaid
 stateDiagram-v2
@@ -184,21 +182,22 @@ Port, health and stats messages are published to bounded subscribers. If a subsc
 
 ## Typed API
 
-**Proposed.** gRPC over `~/.marsa/run/marsad.sock`, defined in `marsa-proto`. The [host protocol contract](../crates/marsa-proto/PROTOCOL.md#host-api) defines versioning and subscription semantics. The Docker Engine API is not duplicated here; clients use the Docker socket for container data.
+The owner API runs gRPC over `~/.marsa/run/marsad.sock`, defined in `marsa-proto`. The [host protocol contract](../crates/marsa-proto/PROTOCOL.md#host-api) defines versioning and subscription semantics. Use the owner API for cached inventory and management. The private Docker socket carries Docker protocol traffic.
 
 | Service | Methods (summary) |
 |---|---|
 | `Engine` | `Status`, `Start`, `Stop`, `Restart`, `Reset` (settings and factory modes with distinct confirmation types) |
 | `Settings` | `Get`, `Update`, `Watch` |
-| `Shares` | `List`, `Add`, `Remove` |
-| `DockerDiscovery` | `GetEndpoint` and explicit `EnsureContext` |
-| `Network` | `Status`, `SetMode`, `ListForwardedPorts` |
+| `Shares` | `List`, `Add`, `Remove`, `ResolveBind` |
+| `DockerDiscovery` | `GetEndpoint`, `EnsureContext`, `EnableRegistryKeychain` |
+| `Network` | `Status`, `SetMode`, `ListForwardedPorts`, `PrepareProxyActivation`, `PrepareNetworkActivation`, `ActivateProxy` |
 | `Events` | `Subscribe` (server stream of all daemon events) |
-| `Stats` | `VmStats` (server stream: CPU, memory, disk) |
+| `Stats` | `VmStats` (stream), `DockerOverview`, `DockerRegistryDigest` |
 | `Disk` | `Usage`, `Reclaim`, `PrunePreview` |
-| `Updates` | `Check`, `Download`, `Apply`, `Status` |
+| `VolumeFiles` | `Read` |
+| `Updates` | Defined in protobuf, absent from the [registered services](../crates/marsad/src/typed_api/mod.rs) |
 | `Diagnostics` | `Collect` (returns a bundle path), `Logs` (stream) |
-| `Agents` | `OpenSession`, `ListPendingApprovals`, `Approve`, `Deny`, `ListGrants`, `RevokeGrant`, `ListAudit` (see [10 MCP](10-mcp-server.md)) |
+| `Agents` | `OpenSession`, `ListClients`, `ListPendingApprovals`, `Approve`, `Deny`, `ListGrants`, `RevokeGrant`, `ListAudit` (see [10 MCP](10-mcp-server.md)) |
 | `AgentOps` | Engine operations performed on behalf of MCP clients. Every call names the client, passes through the policy engine and is written to the audit log. `marsad` executes the operation against dockerd itself; the MCP server never touches the Docker socket |
 | `Meta` | `Version`, `Capabilities` |
 
@@ -260,27 +259,7 @@ delivered cursor and checks that live updates follow the cursor in order.
 
 ## Docker socket proxy
 
-`marsad` listens on `~/.marsa/run/docker.sock` (mode 0600, owner only) and forwards each connection to dockerd in the guest over vsock. The sequence below includes the share policy planned for M4-06.
-
-```mermaid
-sequenceDiagram
-    participant C as Docker client
-    participant P as marsad proxy
-    participant S as VM supervisor
-    participant E as dockerd (guest)
-
-    C->>P: HTTP request on docker.sock
-    P->>S: ensure_ready()
-    S-->>P: Ready (starts VM if needed)
-    P->>P: Inspect request line and, for create, the body
-    alt bind mount outside the allowlist
-        P-->>C: 403 with a clear message and how to share the folder
-    else allowed
-        P->>E: Forward bytes over vsock
-        E-->>P: Response (may upgrade to a raw stream)
-        P-->>C: Response, streamed
-    end
-```
+`marsad` listens on `~/.marsa/run/docker.sock` (mode 0600, owner only) and forwards each connection to dockerd in the guest over vsock. The [request sequence in section 4](02-architecture-overview.md) separates transport from guest authorization.
 
 The proxy opens a separate stream
 on guest vsock port 5001 for each authenticated client. The daemon holds
@@ -292,6 +271,8 @@ drops the upstream stream, including when opening it is still in progress. If en
 the proxy returns a Docker JSON error with HTTP 503, or HTTP 504 if the
 startup deadline expires.
 
+The [guest manifest](../guest/versions.toml) currently selects Docker 29.10.2. The following API and workload-state references describe the 29.10.0 baseline. Repeat the [runtime checks](reference/runtime-qualification.md) for each packaged release.
+
 Docker Engine 29.10.0 exposes API v1.57. The upstream contract specifies
 HTTP connection upgrades for attach and exec, along with raw or multiplexed
 output. BuildKit also uses an upgraded session alongside the build request.
@@ -302,8 +283,8 @@ The proxy leaves these streams and HTTP message framing intact.
 Proxy rules:
 
 - **Transparent by default.** Requests and responses are forwarded unchanged, including connection upgrades used by `attach`, `exec` and BuildKit.
-- **One inspection point only.** `POST /containers/create` is inspected for bind mounts that fall outside the shared-folder allowlist. Agent traffic does not use this socket at all; it goes through the `AgentOps` service of the typed API, where the permission policy applies.
-- **No API emulation.** The proxy never rewrites engine responses. Anything the engine supports works.
+- **Bind policy.** The host proxy does not parse create bodies. Docker calls the [guest authorization plugin](../crates/marsa-agent/src/authorization/mod.rs), which consults the daemon for explicit bind sources. Agent traffic does not use this socket at all; it goes through the `AgentOps` service of the typed API, where the permission policy applies.
+- **Compatibility boundary.** The proxy relays engine responses. Host networking, mounted paths, authorization and platform support still constrain workloads.
 
 Run the Docker proxy system test on Apple silicon from the workspace root.
 Set `MARSA_VZ_GUEST_DIR` to the output of `cargo xtask guest all` and
@@ -338,6 +319,25 @@ deadline passes.
 MACOSX_DEPLOYMENT_TARGET=27.0 cargo test --locked -p marsad \
   --test packaged_runtime packaged_docker_starts_once_on_demand -- --ignored --nocapture
 ```
+
+## Inventory persistence
+
+[Stats](../crates/marsad/src/typed_api/stats.rs) waits on lifecycle notifications while stopped. In Ready or Idle it waits five seconds before the first sweep. The [Docker observer](../crates/marsad/src/typed_api/inventory_events.rs) publishes invalidations to clients and signals a single pending refresh. Neither path takes a public Docker activity lease.
+
+| Condition | Daemon action |
+|---|---|
+| Quiet engine | Reconcile containers, images, networks and volumes 60 seconds after the prior sweep finishes. Fetch version until the first success in a running session |
+| Burst of changes | Retain one pending signal. Start no earlier than five seconds after the last sweep completed. An event during a sweep can schedule one more pass |
+| Short event stream failures | Reconnect after 1, 2, 4, 8, 16, then 30 seconds. A stream attempt lasting 30 seconds resets the delay. Reconnection invalidates inventory |
+| Engine leaves Ready or Idle | Cancel the background sweep and observer, including retry timers. A checkpoint already submitted may finish |
+| Disk usage | No periodic daemon scan. A disk cache miss returns a miss immediately. A live request can still scan for up to 40 seconds. The visible Overview can request fresh data |
+| Concurrency | At most one live read per cacheable section. Skip a busy background section. Stats and activity share 16 permits. Foreground admission waits up to one second. Cache hits bypass the permits |
+
+The limits apply to owner overview calls. Docker socket clients remain on the separate relay path. The reconciliation period trades some offline snapshot freshness for fewer calls. Clients can request live data without waiting for the periodic pass.
+
+The [cache](../crates/marsad/src/typed_api/inventory_cache.rs) compares bytes per section. Identical data advances observation time in memory. Changed content checkpoints all sections through a serialized blocking worker and private atomic replacement. A failed checkpoint leaves live reads usable and the next observation retries. After restart the timestamp can reflect an earlier successful checkpoint. A successful live collection above the 2 MiB cache limit evicts the previous section. Container stats and activity history stay live. Cache entries are observations, never authority to stop the VM, grant access or mutate a resource.
+
+Restore reads only a regular checkpoint, with a 64 MiB encoded cap. Six compact 2 MiB byte arrays need at most 48 MiB plus metadata. Unknown keys and oversized sections are discarded. An oversized legacy file is a cold cache. Confirmed factory reset excludes overview reads, drains the checkpoint writer and removes the disposable file and memory snapshot before replacing the managed disk. If the later transaction fails, a future live read can rebuild the cache.
 
 ## Settings
 
@@ -385,7 +385,7 @@ The archive includes build and protocol versions, selected settings, engine stat
 
 ## Filesystem layout on the host
 
-**Proposed.**
+Selected paths from [MarsaPaths](../crates/marsa-core/src/paths.rs).
 
 ```text
 ~/.marsa/
@@ -403,6 +403,7 @@ The archive includes build and protocol versions, selected settings, engine stat
 │   └── marsad.log
 ├── diagnostics/             # user-requested support archives
 ├── state/
+│   ├── docker-inventory.json # last inventory checkpoint
 │   ├── grants.json          # agent permission grants
 │   ├── agent-audit.jsonl    # private audit, with rotated segments
 │   └── update/
@@ -451,6 +452,10 @@ MARSA_VZ_NETWORK_HELPER=/absolute/path/to/marsa-net-helper \
 ```
 
 After the test prints `M3-11 ready for manual system sleep`, choose Sleep from the Apple menu. Wake the Mac within two minutes. The test requires the event stream to report host sleep, engine pause, host wake, and engine readiness in that order. It brackets Docker's guest `SystemTime` sample with host timestamps and checks both bounds against the one-second limit. Set `MARSA_POWER_WATCHER_PREFLIGHT=1` to verify guest boot, notification registration, and clock sampling before attempting a sleep cycle. [Pinned Docker clock source](https://github.com/moby/moby/blob/docker-v29.10.0/daemon/info.go#L52)
+
+### Measuring managed lifetime
+
+In the [isolated Mac exercise](spikes/M4-29-apple-silicon.md), ten Docker clients shared a cold activation. Running, paused and restarting containers prevented idle shutdown. The test also checks disappearance of the helper and VZ worker independently of the reported engine state. An empty list or a closed window cannot replace the supervisor's workload and connection checks. Use the [resource accounting protocol](reference/runtime-qualification.md#resource-accounting) when the GUI reconnects.
 
 ## Observability
 

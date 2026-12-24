@@ -147,6 +147,12 @@ impl Desktop {
             ContainerView::new(services.clone(), locale, palette, environment.clone(), cx)
         });
         let resources = cx.new(|cx| ResourcesView::new(window, cx));
+        cx.observe(&resources, |this, _, cx| {
+            if this.route == Route::Compose {
+                cx.notify();
+            }
+        })
+        .detach();
         let selection = environment.read(cx).clone();
         let system = cx.new(|cx| SystemView::new(services.clone(), selection, window, cx));
         let _context_picker_subscription =

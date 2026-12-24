@@ -51,11 +51,13 @@ Fast-moving dependencies that always need checking: GPUI, gpui-component, libkru
 
 ## Hard rules
 
+- **Container management comes first.** Follow [D-042](docs/15-decisions.md#d-042-finish-container-management-before-independent-vm-hosting). Keep independent VM hosting deferred. Scope reset, idle stop and cleanup to the managed engine. Never add a machine discovery loop to the container path.
 - **Do not modify the Docker engine.** Marsa ships upstream binaries unchanged.
-- **Do not add a `LICENSE` file or licence headers** until open question Q-01 is answered.
+- **Keep the MIT licence** resolved by Q-01 and D-022. Preserve upstream notices.
 - **Never commit secrets,** signing identities, tokens or private keys. Never print them in logs.
 - **No `left` or `right` in GUI layout code.** Use the `start` and `end` API from `marsa-ui`.
 - **Every user-facing string exists in both `en-US` and `ar`.** The build must fail otherwise.
+- **Protect desktop performance.** Keep inventory indexes scoped to the endpoint. Use viewport rendering for large fixed-height lists and bounded delivery for logs. Follow the [desktop stress checks](docs/13-testing-and-benchmarks.md#desktop-inventory-and-streaming-stress) and distinguish algorithm tests from native GPU results. For [native measurements](tests/bench/README.md) use a disposable home, an explicit private socket and pinned guest and client artifacts. Report callback time, draw time and GPU readback separately. Keep private traces and host identifiers out of commits.
 - **Every GUI change is checked in four variants:** English light, English dark, Arabic light, Arabic dark.
 - **No root.** Nothing in Marsa runs as root on the host. The one optional administrator action is the `/var/run/docker.sock` symlink.
 - **No telemetry** unless a task explicitly adds an opt-in.
@@ -73,7 +75,7 @@ Fast-moving dependencies that always need checking: GPUI, gpui-component, libkru
 - Async code uses Tokio. Do not block the runtime; use `spawn_blocking` for blocking work.
 - Everything received from the guest, from Docker clients and from the network is untrusted input: validate sizes and shapes.
 - Public items have doc comments. Module-level docs explain the why.
-- Platform-specific code lives behind traits in a `platform` module so Windows and Linux can be added later.
+- Platform-specific code lives behind traits in a `platform` module. Read [the host matrix](docs/14-future-platforms.md) before touching runtime ownership. Keep passive queries from activating a stopped engine. Never stop or reconfigure a discovered engine as part of Marsa runtime cleanup. Report the host, backend and tests actually exercised using [the runtime checks](docs/reference/runtime-qualification.md).
 - Dependency direction must match the crate graph in `docs/02-architecture-overview.md`. The GUI, CLI and MCP server depend only on `marsa-client` (and `marsa-ui` for the GUI).
 
 ## Tests

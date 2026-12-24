@@ -174,7 +174,7 @@ fn delivers_a_burst_in_bounded_batches_in_order() {
     let mut lines = 0;
     while let Ok(batch) = received.recv_timeout(WAIT) {
         assert!(!batch.is_empty() && batch.len() <= LOG_LINES);
-        assert!(batch.iter().map(|line| line.text.len()).sum::<usize>() <= LOG_BYTES);
+        assert!(batch.iter().map(LogLine::retained_bytes).sum::<usize>() <= LOG_BYTES);
         for line in batch {
             assert_eq!(line.text, lines.to_string());
             lines += 1;
@@ -331,4 +331,13 @@ fn limits_stats_delivery_to_the_latest_sample_in_each_batch() {
     assert!(latest.windows(2).all(|pair| pair[0] < pair[1]));
     assert_eq!(latest.last(), Some(&99));
     assert!(latest.len() < 100);
+}
+
+#[test]
+fn short_lines_can_fill_one_hundred_thousand_per_second_without_exceeding_byte_budget() {
+    // Allow four milliseconds of scheduling jitter on top of a delivery interval.
+    let required = (LOG_RATE.as_millis() as usize + 4) * 100;
+    assert!(LOG_LINES >= required);
+    assert!(required * 64 <= LOG_BYTES);
+    assert_eq!(LOG_BYTES, 128 * 1024);
 }

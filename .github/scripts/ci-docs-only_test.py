@@ -75,6 +75,17 @@ class DocsOnlyTest(unittest.TestCase):
         merge = self.git("rev-parse", "HEAD")
         self.assertEqual(self.docs_only(f"{merge}^1", merge), "true")
 
+        # Tier 1 fetches just the merge and its parents, without the changed files.
+        checkout = tempfile.TemporaryDirectory()
+        self.addCleanup(checkout.cleanup)
+        self.git("-c", "advice.detachedHead=false", "clone", "--quiet", "--no-local",
+                 "--depth=2", "--sparse", ".", checkout.name)
+        self.repo = Path(checkout.name)
+        self.git("sparse-checkout", "set", ".github/scripts")
+        self.assertEqual(self.git("rev-parse", "--is-shallow-repository"), "true")
+        self.assertFalse((self.repo / "docs/plan/task.md").exists())
+        self.assertEqual(self.docs_only("HEAD^1", "HEAD"), "true")
+
     def test_missing_or_empty_diff_requires_builds(self):
         for base in (self.base, "", "0" * 40):
             with self.subTest(base=base):

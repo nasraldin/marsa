@@ -1,0 +1,29 @@
+running 7 tests
+test bind_shares::packaged_bind_approval_limits_access_to_the_explicit_vm_session ... ok
+test factory::packaged_factory_reset_works_without_a_bootable_engine ... ok
+test memory_policy::packaged_idle_stop_releases_host_memory ... daemon_only t_ms=0 daemon_bytes=7176600 vz_bytes=0 helper_bytes=0 guest_total_bytes=0
+before_work t_ms=0 daemon_bytes=23151288 vz_bytes=414336080 helper_bytes=13779544 guest_total_bytes=4134998016
+work_held t_ms=4207 daemon_bytes=23249592 vz_bytes=2599602768 helper_bytes=14139992 guest_total_bytes=4134998016
+state=Stopped after_ms=4176
+after_stop t_ms=4276 daemon_bytes=23298744 vz_bytes=0 helper_bytes=0 guest_total_bytes=0
+ok
+test on_demand::packaged_docker_starts_once_on_demand_and_restarts_after_idle ... Ten Docker CLI calls joined one cold activation.
+Running, paused, and restarting containers deferred idle stop. The VM stopped once the workload stopped.
+The next Docker CLI call started a fresh activation.
+ok
+test packaged_docker_socket_preserves_cli_streams_and_bounded_memory ... docker version: 29.10.2 (API 1.57)
+docker build completed through BuildKit
+docker run -it, exec -it, logs -f and attach completed
+140 canceled follow requests left the guest bridge available
+docker save delivered 2215744000 bytes. marsad RSS grew 229376 bytes across 349 samples.
+ok
+test recovery::packaged_daemon_preserves_volume_and_grows_disk_after_sigkill ... Volume survived SIGKILL and guest capacity grew from 1020702720 to 2077073408 bytes.
+ok
+test volume_files::packaged_volume_downloads_stay_in_the_selected_volume ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 241.55s
+running 2 tests
+test forwarding::local_nat ... ok
+test forwarding::local_userspace ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 28 filtered out; finished in 29.09s

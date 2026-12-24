@@ -1,6 +1,9 @@
 //! Read-only dashboard projections scoped to one Docker engine.
 
-use std::{collections::BTreeSet, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
 
 use marsa_proto::host::{
     DOCKER_INVENTORY_RESPONSE_LIMIT,
@@ -129,27 +132,22 @@ impl OverviewClient {
         let (containers, images, volumes, networks, version) =
             tokio::join!(containers, images, volumes, networks, version);
         let updates_checked = check_image_updates && containers.is_some() && images.is_some();
-        let (containers, stacks, utilization, outdated_images) = match containers {
+        let (containers, stacks, utilization, updates) = match containers {
             Some((rows, stacks, utilization)) => {
-                let (updates, outdated_images) =
-                    if let Some(images) = images.as_ref().filter(|_| check_image_updates) {
-                        match self {
-                            Self::External(_) => self.registry_image_updates(&rows, images).await,
-                            Self::Marsa(_) => local_image_updates(&rows, images),
-                        }
-                    } else {
-                        (0, BTreeSet::new())
-                    };
+                let updates = if let Some(images) = images.as_ref().filter(|_| check_image_updates)
+                {
+                    match self {
+                        Self::External(_) => self.registry_updates(&rows, images).await,
+                        Self::Marsa(_) => ImageUpdates::local(&rows, images),
+                    }
+                } else {
+                    ImageUpdates::default()
+                };
                 let mut counts = ContainerCounts::from_rows(&rows);
-                counts.updates = updates;
-                (
-                    Some(counts),
-                    Some(stacks),
-                    Some(utilization),
-                    outdated_images,
-                )
+                counts.updates = updates.containers.len();
+                (Some(counts), Some(stacks), Some(utilization), updates)
             }
-            None => (None, None, None, BTreeSet::new()),
+            None => (None, None, None, ImageUpdates::default()),
         };
         OverviewSample {
             containers,
@@ -160,7 +158,8 @@ impl OverviewClient {
             version: version.and_then(EngineVersion::checked),
             utilization,
             updates_checked,
-            outdated_images,
+            outdated_images: updates.references,
+            outdated_containers: updates.containers,
         }
     }
 
@@ -193,21 +192,30 @@ impl OverviewClient {
         containers: &[ContainerSummary],
         images: &[ImageSummary],
     ) -> (usize, BTreeSet<String>) {
-        let remotes = self.remote_tag_digests(containers).await;
-        (
-            outdated_updates(containers, images, &remotes),
-            outdated_image_refs(containers, images, &remotes),
-        )
+        let updates = self.registry_updates(containers, images).await;
+        (updates.containers.len(), updates.references)
+    }
+
+    /// Resolve registry observations against borrowed inventory rows in one endpoint.
+    pub async fn registry_updates<'a>(
+        &self,
+        containers: impl IntoIterator<Item = &'a ContainerSummary> + Clone,
+        images: impl IntoIterator<Item = &'a ImageSummary> + Clone,
+    ) -> ImageUpdates {
+        let remotes = self.remote_tag_digests(containers.clone()).await;
+        ImageUpdates::compare(containers, images, &remotes)
     }
 
     /// Resolve registry digests for the distinct tagged references used by containers.
-    async fn remote_tag_digests(
+    async fn remote_tag_digests<'a>(
         &self,
-        containers: &[ContainerSummary],
+        containers: impl IntoIterator<Item = &'a ContainerSummary>,
     ) -> std::collections::BTreeMap<String, String> {
         let mut unique = BTreeSet::new();
         for container in containers {
-            if let Some(reference) = normalize_image_ref(&container.image) {
+            if !container.image.contains("@sha256:")
+                && let Some(reference) = normalize_image_ref(&container.image)
+            {
                 unique.insert(reference);
             }
         }
@@ -421,6 +429,8 @@ pub struct OverviewSample {
     pub updates_checked: bool,
     /// Normalized image refs with a newer local tag or registry digest.
     pub outdated_images: BTreeSet<String>,
+    /// Container identities for the Updates filter, scoped to this engine.
+    pub outdated_containers: BTreeSet<ContainerId>,
 }
 
 /// Counts of lifecycle and health states from a single listing.
@@ -477,17 +487,59 @@ impl ContainerCounts {
     }
 }
 
-/// Count containers whose named tag is newer locally or on the registry.
-pub fn outdated_updates(
-    containers: &[ContainerSummary],
-    images: &[ImageSummary],
-    remotes: &std::collections::BTreeMap<String, String>,
-) -> usize {
-    let tags = image_tag_index(images);
-    containers
-        .iter()
-        .filter(|container| container_needs_update(container, images, &tags, remotes))
-        .count()
+/// Results for one engine inventory. A tag may have both fresh and outdated consumers.
+#[derive(Default)]
+pub struct ImageUpdates {
+    /// Exact identities for filtering the Containers screen.
+    pub containers: BTreeSet<ContainerId>,
+    /// Distinct normalized references for image-level consumers.
+    pub references: BTreeSet<String>,
+}
+
+impl ImageUpdates {
+    /// Compare installed tags without cloning container or image summaries.
+    pub fn local<'a>(
+        containers: impl IntoIterator<Item = &'a ContainerSummary>,
+        images: impl IntoIterator<Item = &'a ImageSummary> + Clone,
+    ) -> Self {
+        Self::compare(containers, images, &BTreeMap::new())
+    }
+
+    fn compare<'a>(
+        containers: impl IntoIterator<Item = &'a ContainerSummary>,
+        images: impl IntoIterator<Item = &'a ImageSummary> + Clone,
+        remotes: &BTreeMap<String, String>,
+    ) -> Self {
+        let tags = image_tag_index(images.clone());
+        // Docker normally supplies full IDs. Index these only for live registry
+        // replies. Ambiguous, abbreviated or duplicate IDs keep prefix semantics.
+        let mut by_id = BTreeMap::new();
+        if !remotes.is_empty() {
+            for image in images.clone() {
+                let key = bare_id(&image.id);
+                if key.len() != 64 || by_id.insert(key, image).is_some() {
+                    by_id.clear();
+                    break;
+                }
+            }
+        }
+        let mut updates = Self::default();
+        for row in containers {
+            let known = |digest: &str| {
+                let id = bare_id(&row.image_id);
+                if id.len() == 64 && !by_id.is_empty() {
+                    image_knows_digest(by_id.get(id).copied(), id, digest)
+                } else {
+                    image_knows_digest(images.clone(), id, digest)
+                }
+            };
+            if let Some(reference) = outdated_reference(row, &tags, remotes, known) {
+                updates.containers.insert(row.id.clone());
+                updates.references.insert(reference);
+            }
+        }
+        updates
+    }
 }
 
 /// Compare installed tags against container image IDs without making engine requests.
@@ -495,17 +547,8 @@ pub fn local_image_updates(
     containers: &[ContainerSummary],
     images: &[ImageSummary],
 ) -> (usize, BTreeSet<String>) {
-    let tags = image_tag_index(images);
-    let remotes = std::collections::BTreeMap::new();
-    let outdated = containers
-        .iter()
-        .filter(|container| container_needs_update(container, images, &tags, &remotes));
-    (
-        outdated.clone().count(),
-        outdated
-            .filter_map(|container| normalize_image_ref(&container.image))
-            .collect(),
-    )
+    let updates = ImageUpdates::local(containers, images);
+    (updates.containers.len(), updates.references)
 }
 
 /// Lower values are probed first when resolving registry digests.
@@ -524,23 +567,19 @@ fn registry_probe_priority(reference: &str) -> u8 {
     }
 }
 
-/// Normalized image references that currently need an update.
-pub fn outdated_image_refs(
-    containers: &[ContainerSummary],
-    images: &[ImageSummary],
-    remotes: &std::collections::BTreeMap<String, String>,
-) -> BTreeSet<String> {
-    let tags = image_tag_index(images);
-    containers
-        .iter()
-        .filter(|container| container_needs_update(container, images, &tags, remotes))
-        .filter_map(|container| normalize_image_ref(&container.image))
-        .collect()
-}
-
 #[cfg(test)]
 mod outdated_tests {
     use super::*;
+
+    fn outdated_updates(
+        containers: &[ContainerSummary],
+        images: &[ImageSummary],
+        remotes: &BTreeMap<String, String>,
+    ) -> usize {
+        ImageUpdates::compare(containers, images, remotes)
+            .containers
+            .len()
+    }
 
     #[test]
     fn counts_containers_whose_tag_moved() {
@@ -566,7 +605,7 @@ mod outdated_tests {
             {
                 "Id": "c".repeat(64),
                 "Names": ["/pin"],
-                "Image": "sha256:deadbeef",
+                "Image": format!("nginx:latest@sha256:{}", "c".repeat(64)),
                 "ImageID": "sha256:deadbeef",
                 "Created": 0,
                 "State": "exited",
@@ -587,6 +626,12 @@ mod outdated_tests {
         assert_eq!(
             outdated_updates(&containers, &images, &Default::default()),
             1
+        );
+        // Sharing a tag must never pull a fresh container or an immutable pin
+        // into the drill-down from Overview.
+        assert_eq!(
+            ImageUpdates::local(containers.iter(), images.iter()).containers,
+            BTreeSet::from([containers[0].id.clone()])
         );
         assert_eq!(
             local_image_updates(&containers, &images),
@@ -619,6 +664,16 @@ mod outdated_tests {
             "sha256:c2b0fc55e3ed299133f6caf63a764deb118ee402ea761548c3f8fd01d04fca06".into(),
         )]);
         assert_eq!(outdated_updates(&containers, &images, &remotes), 1);
+        let visits = std::cell::Cell::new(0);
+        let mut known = images.clone();
+        known[0].repo_digests = vec![format!("repo@{}", remotes["fnsys/dockhand:latest"])];
+        let observed = known.iter().inspect(|_| visits.set(visits.get() + 1));
+        let result =
+            ImageUpdates::compare(containers.iter().cycle().take(1_000), observed, &remotes);
+        assert!(result.containers.is_empty());
+        assert_eq!(visits.get(), 2, "one tag pass and one ID pass");
+        known[0].id.truncate(20);
+        assert_eq!(outdated_updates(&containers, &known, &remotes), 0);
         assert_eq!(
             outdated_updates(&containers, &images, &Default::default()),
             0
@@ -668,29 +723,35 @@ pub fn container_needs_update(
     tags: &std::collections::BTreeMap<&str, &str>,
     remotes: &std::collections::BTreeMap<String, String>,
 ) -> bool {
-    // Digest pins are immutable; only floating tags can be outdated.
+    outdated_reference(container, tags, remotes, |digest| {
+        image_knows_digest(images, &container.image_id, digest)
+    })
+    .is_some()
+}
+
+fn outdated_reference(
+    container: &ContainerSummary,
+    tags: &BTreeMap<&str, &str>,
+    remotes: &BTreeMap<String, String>,
+    known: impl FnOnce(&str) -> bool,
+) -> Option<String> {
     if container.image.contains("@sha256:") {
-        return false;
+        return None;
     }
-    let Some(reference) = normalize_image_ref(&container.image) else {
-        return false;
-    };
+    let reference = normalize_image_ref(&container.image)?;
     if let Some(latest) = tags.get(reference.as_str())
         && !image_ids_match(latest, &container.image_id)
     {
-        return true;
+        return Some(reference);
     }
-    let Some(remote) = remotes.get(&reference) else {
-        return false;
-    };
-    if image_ids_match(remote, &container.image_id) {
-        return false;
-    }
-    !image_knows_digest(images, &container.image_id, remote)
+    let remote = remotes.get(&reference)?;
+    (!image_ids_match(remote, &container.image_id) && !known(remote)).then_some(reference)
 }
 
 /// Map each repo tag to the image id that currently owns it.
-pub fn image_tag_index(images: &[ImageSummary]) -> std::collections::BTreeMap<&str, &str> {
+pub fn image_tag_index<'a>(
+    images: impl IntoIterator<Item = &'a ImageSummary>,
+) -> std::collections::BTreeMap<&'a str, &'a str> {
     let mut tags = std::collections::BTreeMap::new();
     for image in images {
         for tag in &image.repo_tags {
@@ -737,8 +798,12 @@ pub fn normalize_image_ref(image: &str) -> Option<String> {
     }
 }
 
-fn image_knows_digest(images: &[ImageSummary], image_id: &str, digest: &str) -> bool {
-    images.iter().any(|image| {
+fn image_knows_digest<'a>(
+    images: impl IntoIterator<Item = &'a ImageSummary>,
+    image_id: &str,
+    digest: &str,
+) -> bool {
+    images.into_iter().any(|image| {
         if !image_ids_match(&image.id, image_id) {
             return false;
         }
@@ -752,9 +817,13 @@ fn image_knows_digest(images: &[ImageSummary], image_id: &str, digest: &str) -> 
     })
 }
 
+fn bare_id(value: &str) -> &str {
+    value.strip_prefix("sha256:").unwrap_or(value)
+}
+
 fn image_ids_match(left: &str, right: &str) -> bool {
-    let left = left.strip_prefix("sha256:").unwrap_or(left);
-    let right = right.strip_prefix("sha256:").unwrap_or(right);
+    let left = bare_id(left);
+    let right = bare_id(right);
     left == right || left.starts_with(right) || right.starts_with(left)
 }
 

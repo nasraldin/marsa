@@ -32,7 +32,7 @@ flowchart TB
 | Area | Must cover |
 |---|---|
 | Supervisor state machine | Every transition in [03](03-host-daemon.md#vm-lifecycle), including concurrent start requests, failure and retry |
-| Docker proxy | Streaming bodies, connection upgrades (`attach`, `exec`, BuildKit), cancellation, bind-mount inspection |
+| Docker proxy | Streaming bodies, connection upgrades (`attach`, `exec`, BuildKit), cancellation, transparent relay. Test bind decisions through the guest authorization plugin |
 | Share allowlist | Canonicalisation, symlink escapes, protected paths, case differences |
 | Policy engine | Every tier and tool in [10](10-mcp-server.md); grant expiry; denial paths |
 | Settings | Validation, migration between versions, concurrent updates |
@@ -90,6 +90,27 @@ locally, then review the four variants before committing the images. New
 screen fixtures can use the same capture and comparison helpers with their
 own native render root.
 
+### Desktop inventory and streaming stress
+
+Run these checks with the pinned toolchain and protoc.
+
+```sh
+cargo test --locked -p marsa-gui --lib
+cargo test --locked -p marsa-client --lib docker::overview::
+cargo clippy --locked -p marsa-gui -p marsa-client --all-targets -- -D warnings
+```
+
+On Unix the [projection tests](../crates/marsa-gui/src/projection.rs) check 10,000 image and container associations and a fixed search over 1,000 batches of 100 lines. At most 8,000 lines are retained. At every batch compare the matched positions with a complete scan. The old scan examines 7,684,000 positions, compared with 100,000 predicate calls for the incremental scan. Count index rebasing, snapshot pointer copies and result allocation separately when profiling. The [store test](../crates/marsa-gui/src/store.rs) also checks 10,000 real image summaries for tag coverage, unchanged map identity and stale-result rejection. These fixtures do not launch Docker.
+
+On Apple silicon use the native workspace tests and exercise English and Arabic with both light and dark appearances. Capture the following on a fixed display scale, power mode, hardware and release build. Record the engine payload size. If the response limit is reached, use in-memory fixtures for projection tests and report that limit separately.
+
+1. Load 100, 1,000, 5,000, 10,000 and 50,000 synthetic containers and images. Include multiple tags, duplicate names on separate endpoints and stopped workloads. Check scrolling, keyboard navigation, sort changes, filtering, collapse, and selection beyond the viewport. Verify endpoint identity on every action without issuing destructive commands.
+2. Profile a stationary list, rapid scroll and sustained updates. Count constructed row elements including measurement rows. Record p50/p95 frame time and input latency, missed frames, main-thread CPU, process footprint, GPU time and allocation peaks using Instruments. Separate data preparation from Metal work.
+3. Pace an aggregate 1,000, 10,000, 50,000 and 100,000 lines per second. Follow one stream and then 32 streams with mixed Arabic, English, timestamps and ANSI colors. Exercise filtering, pause, eviction, resume, export, wrapping and switching endpoints. Repeat open and close. Check live tasks, memory and file descriptors return to a stable range. Compare the displayed matches with a full scan.
+4. Run the [soak test](#soak-test) before claiming long-term stability. A headless Linux pass cannot validate the native GPUI views or GPU behavior.
+
+Use the [release fixture and raw data format](../tests/bench/README.md) and [M4-29 report](spikes/M4-29-apple-silicon.md). Keep the initial draw separate from the 30 scroll draws per case. Report programmatic input to draw, synchronous readback and visible frame callback intervals independently. A callback gap can indicate missed opportunities. Only compositor evidence can establish dropped presentations. A shared GPU gauge includes unrelated work.
+
 ## Security tests
 
 | Test | Expectation |
@@ -106,7 +127,7 @@ own native render root.
 
 ## Benchmarks
 
-Benchmarks are code in `tests/bench`, run on the same reference Mac, with results stored per commit so regressions are visible.
+**Proposed in [M11-01](plan/M11-performance.md).** The [xtask command](../xtask/src/main.rs) is pending. Run the packaged fixtures below where available and keep per-commit results on the same reference Mac.
 
 ### What is measured
 
@@ -129,15 +150,19 @@ Benchmarks are code in `tests/bench`, run on the same reference Mac, with result
 
 ### Comparisons
 
-Each release publishes the same benchmarks run against Docker Desktop and at least one other alternative on the same machine, with versions and method stated, so claims are reproducible. Numbers quoted from other projects during planning were self-reported and must be replaced by Marsa's own measurements.
+The release target is to publish the same benchmarks run against Docker Desktop and at least one other alternative on the same machine, with versions and method stated, so claims are reproducible. Numbers quoted from other projects during planning were self-reported and must be replaced by Marsa's own measurements.
 
 ### Backend gate
 
 The `vz` versus `krun` decision uses the gate in [04](04-virtualization-macos.md#choosing-the-default-the-benchmark-gate).
 
+See [runtime qualification](reference/runtime-qualification.md) for process boundaries, matched inputs and lifecycle measurements.
+
 ## Soak test
 
-72 hours on a real Mac with: periodic sleep and wake, network changes, a steady log stream, repeated Compose up and down, image pulls and prunes. Pass means no crash, no stuck state, no unbounded memory growth in `marsad`, the GUI or the VM, and all space reclaimed at the end.
+The [VZ harness](../tests/bench/soak.py) defaults to 72 hours. Follow the [runner instructions](../tests/bench/README.md) to arrange and record sleep, wake and network changes externally. A short smoke run validates the fixture only.
+
+Run for 72 hours on a real Mac with periodic sleep and wake, network changes, a steady log stream, repeated Compose up and down, image pulls and prunes. Pass means no crash, no stuck state, no unbounded memory growth in `marsad`, the GUI or the VM, and all space reclaimed at the end.
 
 ## Definition of done for any task
 

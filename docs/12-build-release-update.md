@@ -318,6 +318,8 @@ preserved. [Tart Guest Agent](https://github.com/openai/tart-guest-agent)
 
 ## Auto-update
 
+**Proposed runtime flow.** The protobuf definition does not by itself install an update service. Check [registered services](../crates/marsad/src/typed_api/mod.rs) and release evidence before claiming end-to-end updates.
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -394,6 +396,8 @@ flowchart TB
 ```
 
 - Tier 1 checks documentation on every pull request and push to `main`. It skips Rust verification and the guest build when the diff contains only Markdown under `docs/` or the root README and governance documents. Mixed changes, an empty diff or an unavailable comparison run the build jobs. Those jobs use hosted Linux and Apple silicon macOS 27 runners. GitHub-hosted Apple silicon runners lack nested virtualization. [GitHub runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#limitations-for-arm64-macos-runners).
+- A new push cancels the older run for that PR. Once the path check finishes, Tier 1 requests Linux, [Xcode 27](https://github.blog/changelog/2026-10-15-xcode-27-runner-image-generally-available/) and the arm64 guest build in parallel. GitHub assigns each hosted machine independently.
+- If GitHub reports that it could not assign a Mac and all other jobs passed, [the recovery workflow](../.github/workflows/retry-macos.yml) requests one [job rerun](https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run). It rechecks the current commit on `main` or an open same-repository PR. Superseded runs, manual cancellations and jobs that started testing are ineligible. Only the recovery job receives Actions write access. It runs the script from the default branch and consumes no PR code or artifacts.
 - Apple signing and notarization credentials are scoped to the protected release workflow. TUF root and targets keys stay offline. CI publishes signed metadata and uses scoped signing services for the online TUF roles.
 
 ### Tier 2 runner setup

@@ -185,6 +185,11 @@ impl Store {
     }
 
     pub(crate) fn replace_docker(&self, snapshot: ResourceSnapshot, revision: u64) {
+        // A retired session can finish a large request after disconnect.
+        // Avoid indexing it. Still check under the write lock before publishing.
+        if self.docker_revision() != revision {
+            return;
+        }
         let resources = AppState::index_resources(snapshot);
         self.0.update(|state| {
             if state.docker_revision != revision
@@ -290,6 +295,51 @@ impl<T: PartialEq, F: Fn(&AppState) -> T> Selection<T, F> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ten_thousand_images_reuse_storage_and_reject_a_retired_epoch() {
+        let store = Store::default();
+        store.apply(
+            DaemonEvent {
+                body: Some(Body::Snapshot(DaemonSnapshot {
+                    engine: Some(EngineStatus {
+                        state: marsa_client::api::EngineState::Ready.into(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            },
+            false,
+        );
+        let revision = store.docker_revision();
+        let inventory = || ResourceSnapshot {
+            images: (0..10_000)
+                .map(|i| ImageSummary {
+                    id: format!("sha256:{i:064x}"),
+                    repo_tags: vec![format!("app:{i}")],
+                    repo_digests: vec![],
+                    created: 0,
+                    size: 1,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        store.replace_docker(inventory(), revision);
+        let before = store.select(AppState::images).current().clone();
+        assert_eq!(before.len(), 10_000);
+        let tags = marsa_client::docker::image_tag_index(before.values());
+        assert_eq!(tags.len(), 10_000);
+        assert_eq!(tags["app:42"], format!("sha256:{:064x}", 42));
+        store.replace_docker(inventory(), revision);
+        assert!(Arc::ptr_eq(
+            &before,
+            store.select(AppState::images).current()
+        ));
+        store.reset();
+        store.replace_docker(inventory(), revision);
+        assert!(store.select(AppState::images).current().is_empty());
+    }
 
     #[test]
     fn selectors_deliver_only_selected_value_changes() {

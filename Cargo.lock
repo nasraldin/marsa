@@ -2759,6 +2759,7 @@ dependencies = [
  "marsa-client",
  "marsa-ui",
  "proc-macro2",
+ "serde_json",
 ]
 
 [[package]]

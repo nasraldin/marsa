@@ -1,0 +1,35 @@
+name: Recover unassigned Tier 1 Mac
+
+on:
+  workflow_run:
+    workflows: [Tier 1]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.path == '.github/workflows/tier1.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.run_attempt == 1 &&
+      contains(fromJSON('["cancelled", "failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      # workflow_run uses the default branch SHA. Never execute code from the PR
+      # or consume its artifacts with permission to rerun a job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Check runner assignment and recheck the current commit before retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/retry_macos.py

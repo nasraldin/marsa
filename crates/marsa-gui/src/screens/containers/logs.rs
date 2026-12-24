@@ -7,7 +7,7 @@ use marsa_ui::{
     gui_keys as gui,
     tokens::typography::{Family, ui_size},
 };
-use std::{collections::VecDeque, io::Write as _, path::Path, sync::Arc};
+use std::{cell::OnceCell, collections::VecDeque, io::Write as _, path::Path, sync::Arc};
 
 use marsa_client::docker::{ContainerSummary, LogLine, LogSource};
 use marsa_ui::{
@@ -15,8 +15,8 @@ use marsa_ui::{
     direction::{isolate_technical_text, row},
     gpui::{
         AnyElement, AppContext as _, ClipboardItem, Context, Div, Entity, InteractiveElement as _,
-        IntoElement, ParentElement as _, ScrollStrategy, Styled as _, Subscription, Task,
-        UniformListScrollHandle, Window, div, px, uniform_list,
+        IntoElement, ListAlignment, ListState, ParentElement as _, ScrollStrategy, Styled as _,
+        Subscription, Task, UniformListScrollHandle, Window, div, list, px, uniform_list,
     },
     gpui_component::{
         Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
@@ -36,19 +36,21 @@ const MAX_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Default)]
 pub(super) struct LogsState {
-    rows: Arc<VecDeque<Line>>,
+    rows: Arc<VecDeque<Arc<Line>>>,
     settings: LogSettings,
     hide_timestamps: bool,
     bytes: usize,
-    paused: Option<Arc<VecDeque<Line>>>,
+    next_sequence: u64,
+    paused: Option<Arc<VecDeque<Arc<Line>>>>,
     query: String,
     matching: Arc<Vec<usize>>,
-    indexed_rows: Arc<VecDeque<Line>>,
+    indexed_rows: Arc<VecDeque<Arc<Line>>>,
     search_dirty: bool,
     match_cursor: usize,
     source: Option<LogSource>,
     scroll: UniformListScrollHandle,
     wrap: bool,
+    wrapped: OnceCell<ListState>,
     failed: bool,
     source_limit: bool,
     open_streams: usize,
@@ -57,10 +59,11 @@ pub(super) struct LogsState {
     pub(super) search_input: Option<Entity<InputState>>,
     subscription: Option<Subscription>,
     search_task: Option<Task<()>>,
+    redraw: Option<Task<()>>,
 }
 
-#[derive(Clone)]
 struct Line {
+    sequence: u64,
     container: Arc<str>,
     content: LogLine,
 }
@@ -140,6 +143,7 @@ impl LogsState {
 
     fn refilter(&mut self, cx: &mut Context<ContainerView>) {
         self.search_task = None;
+        self.indexed_rows = Arc::default();
         self.matching = Arc::new(Vec::new());
         self.update_matches(cx);
     }
@@ -151,26 +155,28 @@ impl LogsState {
         }
         self.search_dirty = false;
         if self.query.is_empty() && self.source.is_none() {
-            self.matching = Arc::new(Vec::new());
             cx.notify();
             return;
         }
         let rows = self.paused.as_ref().unwrap_or(&self.rows).clone();
         let query = self.query.clone();
         let source = self.source;
+        let previous = self.indexed_rows.clone();
+        let matched = self.matching.clone();
         let scan = cx.background_executor().spawn(async move {
-            let matches = rows
-                .iter()
-                .enumerate()
-                .filter_map(|(index, line)| {
-                    (source.is_none_or(|source| source == line.content.source)
+            let matches = crate::projection::rolling_matches(
+                &rows,
+                &previous,
+                &matched,
+                |line| line.sequence,
+                |line| {
+                    source.is_none_or(|source| source == line.content.source)
                         && (query.is_empty()
                             || ansi::plain(&line.content.text)
                                 .to_lowercase()
-                                .contains(&query)))
-                    .then_some(index)
-                })
-                .collect::<Vec<_>>();
+                                .contains(&query))
+                },
+            );
             (rows, matches)
         });
         self.search_task = Some(cx.spawn(async move |view, cx| {
@@ -194,10 +200,12 @@ impl LogsState {
         let rows = Arc::make_mut(&mut self.rows);
         for line in batch {
             self.bytes = self.bytes.saturating_add(line.retained_bytes());
-            rows.push_back(Line {
+            rows.push_back(Arc::new(Line {
+                sequence: self.next_sequence,
                 container: Arc::clone(container),
                 content: line,
-            });
+            }));
+            self.next_sequence = self.next_sequence.wrapping_add(1);
         }
         self.trim();
     }
@@ -229,13 +237,33 @@ pub(super) fn follow(
                 .update(cx, |view, cx| {
                     match batch {
                         Ok(lines) => view.logs.append(&container, lines),
-                        Err(_) => view.logs.failed = true,
+                        Err(_) => {
+                            view.logs.failed = true;
+                            cx.notify();
+                            return;
+                        }
                     }
-                    if view.logs.paused.is_none() {
+                    if view.logs.paused.is_some() || view.logs.redraw.is_some() {
+                        return;
+                    }
+                    if view.logs.open_streams <= 1 {
                         view.logs.update_matches(cx);
-                    } else {
-                        cx.notify();
+                        return;
                     }
+                    // A project can have 32 independently batched streams.
+                    // Share one search and invalidation per delivery window.
+                    let timer = cx
+                        .background_executor()
+                        .timer(std::time::Duration::from_millis(16));
+                    view.logs.redraw = Some(cx.spawn(async move |view, cx| {
+                        timer.await;
+                        let _ = view.update(cx, |view, cx| {
+                            view.logs.redraw = None;
+                            if view.logs.paused.is_none() {
+                                view.logs.update_matches(cx);
+                            }
+                        });
+                    }));
                 })
                 .is_err()
             {
@@ -504,33 +532,57 @@ pub(super) fn render(
         };
         output.child(div().p_4().child(label(screen, en, ar)))
     } else if wrap {
-        // Wrapped rows have variable heights, so use a bounded scroll container.
-        let start = row_count.saturating_sub(500);
+        let range = wrapped_range(row_count);
+        let state = log.wrapped.get_or_init(|| {
+            ListState::new(range.len(), ListAlignment::Top, px(46.))
+                .with_uniform_item_height(px(28.))
+        });
+        // Keep the scroll anchor while the filtered tail grows or rolls.
+        // Measurements are estimates until GPUI shapes a visible line.
+        let common = state.item_count().min(range.len());
+        if state.item_count() != range.len() {
+            state.splice(common..state.item_count(), range.len() - common);
+        }
+        state.remeasure_items(0..common);
+        let wrapped = list(state.clone(), move |offset, _, _| {
+            #[cfg(feature = "qualification")]
+            crate::screens::containers::qualification::count_rows(1);
+            let index = range.start + offset;
+            let source = if filtering {
+                indexes.get(index).copied()
+            } else {
+                Some(index)
+            };
+            source
+                .and_then(|source| snapshot.get(source))
+                .map_or_else(div, |line| {
+                    line_element(
+                        line,
+                        palette,
+                        filtering && selected == index,
+                        true,
+                        timestamps,
+                    )
+                })
+                .into_any_element()
+        })
+        .flex_1()
+        .min_h_0();
         output.child(
             div()
                 .id("container-logs-wrapped")
+                .relative()
+                .flex()
+                .flex_col()
                 .flex_1()
                 .min_h_0()
-                .overflow_y_scrollbar()
-                .children((start..row_count).filter_map(|index| {
-                    let source = if filtering {
-                        indexes.get(index).copied()?
-                    } else {
-                        index
-                    };
-                    snapshot.get(source).map(|line| {
-                        line_element(
-                            line,
-                            palette,
-                            filtering && selected == index,
-                            true,
-                            timestamps,
-                        )
-                    })
-                })),
+                .child(wrapped)
+                .vertical_scrollbar(state),
         )
     } else {
         let list = uniform_list("container-log-buffer", row_count, move |range, _, _| {
+            #[cfg(feature = "qualification")]
+            crate::screens::containers::qualification::count_rows(range.len());
             range
                 .filter_map(|index| {
                     let source = if filtering {
@@ -589,9 +641,15 @@ pub(super) fn render(
                 .text_xs()
                 .text_color(color(palette, ColorToken::TextMuted))
                 .child(match screen.locale {
-                    marsa_ui::Locale::EnglishUs => format!("{} lines in buffer", log.rows.len()),
+                    marsa_ui::Locale::EnglishUs => format!(
+                        "{} lines in buffer",
+                        log.paused.as_ref().unwrap_or(&log.rows).len()
+                    ),
                     marsa_ui::Locale::Arabic => {
-                        format!("{} سطر في الذاكرة المؤقتة", log.rows.len())
+                        format!(
+                            "{} سطر في الذاكرة المؤقتة",
+                            log.paused.as_ref().unwrap_or(&log.rows).len()
+                        )
                     }
                 }),
         )
@@ -607,6 +665,10 @@ fn source_label(source: Option<LogSource>) -> marsa_ui::TextKey {
     }
 }
 
+fn wrapped_range(count: usize) -> std::ops::Range<usize> {
+    count.saturating_sub(500)..count
+}
+
 fn move_match(view: &mut ContainerView, forward: bool, cx: &mut Context<ContainerView>) {
     let count = view.logs.matching.len();
     if count > 0 {
@@ -618,6 +680,16 @@ fn move_match(view: &mut ContainerView, forward: bool, cx: &mut Context<Containe
         view.logs
             .scroll
             .scroll_to_item(view.logs.match_cursor, ScrollStrategy::Center);
+        if view.logs.wrap
+            && let Some(state) = view.logs.wrapped.get()
+            && let Some(offset) = view
+                .logs
+                .match_cursor
+                .checked_sub(wrapped_range(count).start)
+            && offset < state.item_count()
+        {
+            state.scroll_to_reveal_item(offset);
+        }
         cx.notify();
     }
 }
@@ -715,11 +787,86 @@ fn save(view: &mut ContainerView, cx: &mut Context<ContainerView>) {
     .detach();
 }
 
+#[cfg(feature = "qualification")]
+impl LogsState {
+    pub(super) fn fill_wrapped(&mut self) {
+        let lines = (0..1_000)
+            .map(|i| LogLine {
+                source: LogSource::Stderr,
+                text: format!(
+                    "\x1b[31mERROR\x1b[0m {i} {}",
+                    "result مرحبا ".repeat(if i % 3 == 0 { 14 } else { 1 })
+                ),
+                timestamp: None,
+            })
+            .collect();
+        self.append(&Arc::from("worker"), lines);
+        self.wrap = true;
+    }
+
+    pub(super) fn exercise(&mut self, step: usize, cx: &mut Context<ContainerView>) {
+        match step {
+            3 => {
+                self.query = "error".to_owned();
+                self.source = Some(LogSource::Stderr);
+                self.refilter(cx);
+            }
+            7 => self.paused = Some(self.rows.clone()),
+            8 => self.scroll.scroll_to_item_strict(1, ScrollStrategy::Top),
+            10 => {
+                self.paused = None;
+                self.update_matches(cx);
+            }
+            12 => self.wrap = true,
+            13 => self.wrap = false,
+            _ => return,
+        }
+        cx.notify();
+    }
+
+    pub(super) fn finished(&self, count: usize) -> bool {
+        if !self.closed || self.redraw.is_some() || self.search_task.is_some() {
+            return false;
+        }
+        assert!(!self.failed);
+        assert_eq!(self.next_sequence, count as u64);
+        assert_eq!(
+            self.rows.len(),
+            count.min(self.settings.buffer.container_lines())
+        );
+        assert!(self.bytes <= MAX_BYTES);
+        assert!(Arc::ptr_eq(&self.indexed_rows, &self.rows));
+        let expected: Vec<_> = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter_map(|(i, line)| {
+                (line.content.source == LogSource::Stderr
+                    && ansi::plain(&line.content.text).contains("ERROR"))
+                .then_some(i)
+            })
+            .collect();
+        assert_eq!(*self.matching, expected);
+        let text = export(self);
+        assert!(!text.contains('\x1b'));
+        assert_eq!(text.lines().count(), self.rows.len());
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use marsa_ui::preferences::LogBufferSize;
 
     use super::*;
+
+    #[test]
+    fn wrapped_tail_keeps_the_same_filtered_indices_at_rollover() {
+        assert!(wrapped_range(0).is_empty());
+        assert_eq!(wrapped_range(499), 0..499);
+        assert_eq!(wrapped_range(501), 1..501);
+        assert_eq!(wrapped_range(8_000), 7_500..8_000);
+    }
 
     #[test]
     fn container_log_prefix_inserts_no_direction_controls_before_ansi_rendering() {
@@ -756,6 +903,23 @@ mod tests {
         assert_eq!(logs.rows.len(), 500);
         assert_eq!(logs.rows.front().unwrap().content.text, "50");
         assert_eq!(logs.rows.back().unwrap().content.text, "549");
+    }
+
+    #[test]
+    fn paused_log_snapshot_shares_line_payloads_and_stays_frozen() {
+        let mut logs = LogsState::default();
+        let source = Arc::from("db");
+        let line = || LogLine {
+            source: LogSource::Stdout,
+            text: "x".repeat(32 * 1024),
+            timestamp: None,
+        };
+        logs.append(&source, vec![line()]);
+        let paused = logs.rows.clone();
+        logs.append(&source, vec![line()]);
+        assert_eq!(paused.len(), 1);
+        assert_eq!(logs.rows.len(), 2);
+        assert!(Arc::ptr_eq(&paused[0], &logs.rows[0]));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # 09 CLI and Docker compatibility
 
-Two command-line surfaces exist. The upstream `docker` CLI does all container work, unchanged. The `marsa` CLI manages Marsa itself.
+Two command-line surfaces exist. The bundled `docker` command selects the local platform when needed and delegates to the unmodified upstream CLI. Compose and Buildx run on the host. The `marsa` CLI manages Marsa itself.
 
 ## Compatibility goal
 
@@ -129,9 +129,11 @@ For a local directory build on the Marsa engine, the bundled command checks the 
 - The `marsa` context sits alongside `desktop-linux`, `orbstack`, `colima` and others; the user switches with `docker context use`.
 - **Import (should-have):** copy images and volumes from another running engine through the Docker API (`save` and `load`, volume copy through a helper container).
 
+The [disposable VZ exercise](../tests/bench/README.md) pins the upstream CLI and plugins, sets both host and configuration explicitly, and verifies the server version and architecture. It checks Buildx load, Compose service DNS and host loopback publication separately. See the [results](spikes/M4-29-apple-silicon.md) for the exercised subset of the compatibility checklist.
+
 ## Compatibility checklist
 
-Each line is an automated test in the conformance suite ([13](13-testing-and-benchmarks.md)).
+These are qualification targets. Check current evidence before claiming coverage in the conformance suite ([13](13-testing-and-benchmarks.md)).
 
 | Area | Must work |
 |---|---|

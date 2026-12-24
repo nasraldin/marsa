@@ -66,7 +66,9 @@ JSON. The request requires an already-running VM and does not activate it.
 Host API minor 14 extends `Stats.DockerOverview` with `prefer_cache` and
 `observed_at_unix_millis`. The daemon keeps last-known inventory sections on
 disk and may return them without contacting Docker. Container stats remain
-live-only. See D-034.
+live-only. An unchanged section can have a more recent observation in memory than the checkpoint restored at restart. A successful live response over the cache limit removes the previous smaller section. See D-034.
+
+For disk usage a cache probe returns `NOT_FOUND` on a miss. Send a live request with `prefer_cache=false` for a fresh scan. A live overview request may return `RESOURCE_EXHAUSTED` after one second waiting for its section or sample budget. Preserve the last observation and retry on the next refresh. Cached responses bypass live admission. [Daemon policy](../../docs/03-host-daemon.md#inventory-persistence).
 
 Host API minor 15 adds `DaemonEvent.docker_inventory_changed`. The daemon
 coalesces changes from the already-running engine and sends an invalidation

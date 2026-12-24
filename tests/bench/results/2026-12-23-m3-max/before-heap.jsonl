@@ -1,0 +1,4 @@
+{"phase": "selection", "allocations": 1730074, "allocated": "175.1M", "malloc_resident": "233.8M"}
+{"phase": "early", "allocations": 57572, "allocated": "14.2M", "malloc_resident": "183.0M"}
+{"phase": "middle", "allocations": 47302, "allocated": "12.9M", "malloc_resident": "183.1M"}
+{"phase": "late", "allocations": 48223, "allocated": "13.1M", "malloc_resident": "183.1M"}

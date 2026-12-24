@@ -1,5 +1,7 @@
 //! Desktop application state and client orchestration.
 
+#[cfg(any(target_os = "macos", all(unix, test)))]
+mod projection;
 #[cfg(unix)]
 pub mod services;
 #[cfg(unix)]
@@ -18,3 +20,6 @@ pub fn run() -> std::process::ExitCode {
         cx.new(|cx| desktop::Desktop::new(window, locale, cx))
     })
 }
+
+#[cfg(all(target_os = "macos", feature = "qualification"))]
+pub use screens::containers::qualification::qualify;

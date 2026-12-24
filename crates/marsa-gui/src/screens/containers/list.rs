@@ -6,7 +6,8 @@ use marsa_ui::{gui_keys as gui, tokens::typography::ui_size};
 use std::{
     collections::{BTreeMap, BTreeSet},
     net::{IpAddr, SocketAddr},
-    sync::Arc,
+    rc::Rc,
+    sync::{Arc, Weak},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -38,6 +39,7 @@ use super::{
 };
 
 const ROW_HEIGHT: f32 = 43.;
+const REMOVE_ICON: &str = "icons/trash.svg";
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum ViewMode {
@@ -91,100 +93,222 @@ enum TableRow {
         count: usize,
         source: Option<Arc<RowSource>>,
     },
-    Container(Box<ContainerSummary>),
-    External(Box<ContainerSummary>, Arc<RowSource>),
+    Container(ContainerId, Arc<BTreeMap<ContainerId, ContainerSummary>>),
+    External(
+        ContainerId,
+        Arc<BTreeMap<ContainerId, ContainerSummary>>,
+        Arc<RowSource>,
+    ),
+}
+
+const BULK_ACTIONS: [(ContainerAction, IconName); 3] = [
+    (ContainerAction::Start, IconName::Play),
+    (ContainerAction::Stop, IconName::Square),
+    (ContainerAction::Restart, IconName::RefreshCw),
+];
+
+#[derive(Clone, Copy, Default)]
+struct SelectionSummary {
+    all: bool,
+    some: bool,
+    enabled: [bool; BULK_ACTIONS.len()],
+}
+
+// The view owns a single projection. Inventory and environment changes retire
+// it at publication. Rendering only looks up controls for the requested range.
+pub(super) struct Projection {
+    query: String,
+    filter: StatusFilter,
+    mode: ViewMode,
+    descending: bool,
+    collapsed: BTreeSet<GroupKey>,
+    environment: super::Environment,
+    // Action replies also publish rows via Arc::make_mut, bypassing the
+    // environment observer. A weak identity detaches on either copy or edit.
+    external: Option<Weak<[Arc<super::ExternalWorkspace>]>>,
+    rows: Rc<Vec<TableRow>>,
+    groups: Rc<Vec<GroupKey>>,
+    has_local: bool,
+    selection: std::rc::Weak<BTreeSet<ContainerId>>,
+    summary: SelectionSummary,
+    total: usize,
+    local_status: Option<states::TableState>,
+    status: states::TableState,
+}
+
+impl Projection {
+    fn selection_summary(&mut self, view: &ContainerView) -> SelectionSummary {
+        // A new projection invalidates eligibility after an inventory change.
+        // Rc::make_mut detaches this weak identity on in-place edits too.
+        if view.selected.is_empty() {
+            return SelectionSummary::default();
+        }
+        let selection = Rc::downgrade(&view.selected);
+        if !self.selection.ptr_eq(&selection) {
+            let mut visible = self.rows.iter().filter_map(local_id);
+            let all = self.has_local && visible.clone().all(|id| view.selected.contains(id));
+            let some = !all && visible.any(|id| view.selected.contains(id));
+            // Bulk actions include selected containers hidden by a filter.
+            let enabled = BULK_ACTIONS.map(|(action, _)| {
+                view.selected.iter().any(|id| {
+                    view.state
+                        .container(id)
+                        .is_some_and(|entry| eligible(entry, action))
+                })
+            });
+            self.summary = SelectionSummary { all, some, enabled };
+            self.selection = selection;
+        }
+        self.summary
+    }
+
+    fn matches(&self, view: &ContainerView, environment: &super::Environment) -> bool {
+        self.query == view.query
+            && self.filter == view.filter
+            && self.mode == view.mode
+            && self.descending == view.descending
+            && self.collapsed == view.collapsed
+            && &self.environment == environment
+            && self
+                .external
+                .as_ref()
+                .is_none_or(|owner| owner.ptr_eq(&Arc::downgrade(&view.external_inventory)))
+            && self.status != states::TableState::Loading
+    }
+
+    fn build(view: &ContainerView, filter: &super::Environment) -> Self {
+        let mode = view.mode;
+        let mut rows = if filter.includes_marsa() {
+            collect_rows(
+                view,
+                &view.state.containers(),
+                None,
+                view.state.images().as_ref(),
+            )
+        } else {
+            Vec::new()
+        };
+        let local_status = filter
+            .includes_marsa()
+            .then(|| states::TableState::from(view, !rows.is_empty()));
+        if local_status != Some(states::TableState::Rows) {
+            rows.clear();
+        }
+        for (index, inventory) in view.external_inventory.iter().enumerate() {
+            if !filter.includes_external(inventory) {
+                continue;
+            }
+            let source = Arc::new(RowSource {
+                key: format!("{index}:{}", inventory.source),
+                badge: isolate_technical_text(&inventory.source),
+                endpoint: inventory.endpoint.clone(),
+            });
+            rows.extend(collect_rows(
+                view,
+                &inventory.state.containers(),
+                Some(source),
+                inventory.state.images().as_ref(),
+            ));
+        }
+        let grouped = matches!(mode, ViewMode::Table | ViewMode::Tree);
+        let status = if !rows.is_empty() {
+            states::TableState::Rows
+        } else if !filter.includes_marsa()
+            && !view
+                .external_inventory
+                .iter()
+                .any(|workspace| workspace.reachable && filter.includes_external(workspace))
+        {
+            states::TableState::ExternalOffline
+        } else if !filter.includes_marsa()
+            || (!view.external_inventory.is_empty()
+                && (!view.query.is_empty() || view.filter != StatusFilter::All))
+        {
+            if view.query.is_empty() && view.filter == StatusFilter::All {
+                states::TableState::Empty
+            } else {
+                states::TableState::NoMatches
+            }
+        } else {
+            local_status.unwrap_or(states::TableState::Empty)
+        };
+        let total = if grouped {
+            rows.iter()
+                .filter_map(|entry| match entry {
+                    TableRow::Group { count, .. } => Some(count),
+                    TableRow::Container(..) | TableRow::External(..) => None,
+                })
+                .sum::<usize>()
+        } else {
+            rows.len()
+        };
+
+        let groups = rows
+            .iter()
+            .filter_map(|entry| match entry {
+                TableRow::Group { key, .. } => Some(key.clone()),
+                _ => None,
+            })
+            .collect();
+        Self {
+            query: view.query.clone(),
+            filter: view.filter,
+            mode,
+            descending: view.descending,
+            collapsed: view.collapsed.clone(),
+            environment: filter.clone(),
+            external: (!filter.includes_marsa()).then(|| Arc::downgrade(&view.external_inventory)),
+            has_local: filter.includes_marsa() && rows.iter().any(|row| local_id(row).is_some()),
+            selection: std::rc::Weak::new(),
+            summary: SelectionSummary::default(),
+            rows: Rc::new(rows),
+            groups: Rc::new(groups),
+            total,
+            local_status,
+            status,
+        }
+    }
+}
+
+fn local_id(row: &TableRow) -> Option<&ContainerId> {
+    #[cfg(feature = "qualification")]
+    super::qualification::SELECTION_VISITS.set(super::qualification::SELECTION_VISITS.get() + 1);
+    match row {
+        TableRow::Container(id, _) => Some(id),
+        _ => None,
+    }
 }
 
 pub(super) fn render(
-    view: &ContainerView,
+    view: &mut ContainerView,
     window: &Window,
     cx: &mut Context<ContainerView>,
 ) -> AnyElement {
+    let filter = view.environment.read(cx);
+    let mut projection = view
+        .projection
+        .take()
+        .filter(|p| p.matches(view, filter))
+        .unwrap_or_else(|| Projection::build(view, filter));
+    let rows = projection.rows.clone();
+    let groups = projection.groups.clone();
+    let has_local = projection.has_local;
+    let summary = projection.selection_summary(view);
+    let (local_status, status, total) =
+        (projection.local_status, projection.status, projection.total);
+    view.projection = Some(projection);
     let screen = view.screen();
     let locale = screen.locale;
     let palette = screen.palette;
     let mode = view.mode;
     let compact = window.viewport_size().width < px(1120.);
     let card_columns = if compact { 2 } else { 3 };
-    let filter = view.environment.read(cx);
-    let mut rows = if filter.includes_marsa() {
-        collect_rows(
-            view,
-            &view.state.containers(),
-            None,
-            view.state.images().as_ref(),
-        )
-    } else {
-        Vec::new()
-    };
-    let local_status = filter
-        .includes_marsa()
-        .then(|| states::TableState::from(view, !rows.is_empty()));
-    if local_status != Some(states::TableState::Rows) {
-        rows.clear();
-    }
-    for (index, inventory) in view.external_inventory.iter().enumerate() {
-        if !filter.includes_external(inventory) {
-            continue;
-        }
-        let source = Arc::new(RowSource {
-            key: format!("{index}:{}", inventory.source),
-            badge: isolate_technical_text(&inventory.source),
-            endpoint: inventory.endpoint.clone(),
-        });
-        rows.extend(collect_rows(
-            view,
-            &inventory.state.containers(),
-            Some(source),
-            inventory.state.images().as_ref(),
-        ));
-    }
-    let grouped = matches!(mode, ViewMode::Table | ViewMode::Tree);
-    let visible_ids = rows
-        .iter()
-        .filter_map(|entry| match entry {
-            TableRow::Container(item) => Some(item.id.clone()),
-            TableRow::Group { .. } | TableRow::External(..) => None,
-        })
-        .collect::<Vec<_>>();
-    let status = if !rows.is_empty() {
-        states::TableState::Rows
-    } else if !filter.includes_marsa()
-        && !view
-            .external_inventory
-            .iter()
-            .any(|workspace| workspace.reachable && filter.includes_external(workspace))
-    {
-        states::TableState::ExternalOffline
-    } else if !filter.includes_marsa()
-        || (!view.external_inventory.is_empty()
-            && (!view.query.is_empty() || view.filter != StatusFilter::All))
-    {
-        if view.query.is_empty() && view.filter == StatusFilter::All {
-            states::TableState::Empty
-        } else {
-            states::TableState::NoMatches
-        }
-    } else {
-        local_status.unwrap_or(states::TableState::Empty)
-    };
-    let total = if grouped {
-        rows.iter()
-            .filter_map(|entry| match entry {
-                TableRow::Group { count, .. } => Some(count),
-                TableRow::Container(_) | TableRow::External(..) => None,
-            })
-            .sum::<usize>()
-    } else {
-        rows.len()
-    };
     let entity = cx.entity();
     let item_count = if mode == ViewMode::Cards {
         rows.len().div_ceil(card_columns)
     } else {
         rows.len()
     };
-    let rows = Arc::new(rows);
 
     let loaded = status == states::TableState::Rows;
     let toolbar = status.can_create().then(|| {
@@ -245,13 +369,6 @@ pub(super) fn render(
             .flex_wrap()
             .gap_2()
             .children(status.shows_view_modes().then(|| {
-                let groups: Vec<GroupKey> = rows
-                    .iter()
-                    .filter_map(|entry| match entry {
-                        TableRow::Group { key, .. } => Some(key.clone()),
-                        _ => None,
-                    })
-                    .collect();
                 let mode_view = entity.downgrade();
                 row(cx)
                     .gap_2()
@@ -346,7 +463,9 @@ pub(super) fn render(
         .gap_3()
         .child(header)
         .children(toolbar)
-        .children((loaded && !view.selected.is_empty()).then(|| bulk_toolbar(view, &screen, cx)));
+        .children(
+            (loaded && !view.selected.is_empty()).then(|| bulk_toolbar(view, summary, &screen, cx)),
+        );
 
     if !loaded {
         return body
@@ -361,8 +480,7 @@ pub(super) fn render(
     }
 
     let selected = view.selected.clone();
-    let all_selected =
-        !visible_ids.is_empty() && visible_ids.iter().all(|id| selected.contains(id));
+    let select_rows = rows.clone();
     let columns = cell_row(palette, cx)
         .flex_shrink_0()
         .bg(color(palette, ColorToken::BgSubtle))
@@ -370,21 +488,20 @@ pub(super) fn render(
         .child(
             div().w(px(28.)).child(
                 Checkbox::new("select-visible")
-                    .disabled(visible_ids.is_empty())
+                    .disabled(!has_local)
                     .accessibility_label(message(
                         screen.locale,
                         gui::GUI_DESKTOP_SELECT_VISIBLE_CONTAINERS,
                     ))
-                    .checked(all_selected)
-                    .indeterminate(
-                        !all_selected && visible_ids.iter().any(|id| selected.contains(id)),
-                    )
+                    .checked(summary.all)
+                    .indeterminate(summary.some)
                     .on_click(cx.listener(move |view, checked, _, cx| {
-                        for id in &visible_ids {
+                        let selected = Rc::make_mut(&mut view.selected);
+                        for id in select_rows.iter().filter_map(local_id) {
                             if *checked {
-                                view.selected.insert(id.clone());
+                                selected.insert(id.clone());
                             } else {
-                                view.selected.remove(id);
+                                selected.remove(id);
                             }
                         }
                         cx.notify();
@@ -442,6 +559,8 @@ pub(super) fn render(
     let busy = view.command_pending;
     let collapsed = view.collapsed.clone();
     let items = uniform_list("containers-table", item_count, move |range, _, cx| {
+        #[cfg(feature = "qualification")]
+        crate::screens::containers::qualification::count_rows(range.len());
         if mode == ViewMode::Cards {
             return range
                 .map(|index| {
@@ -526,13 +645,15 @@ pub(super) fn render(
 
 fn collect_rows(
     view: &ContainerView,
-    source: &BTreeMap<ContainerId, ContainerSummary>,
+    source: &Arc<BTreeMap<ContainerId, ContainerSummary>>,
     engine: Option<Arc<RowSource>>,
     images: &BTreeMap<String, marsa_client::docker::ImageSummary>,
 ) -> Vec<TableRow> {
     let mut projects: BTreeMap<Option<&str>, Vec<&ContainerSummary>> = BTreeMap::new();
+    let tags = (view.filter == StatusFilter::Updates)
+        .then(|| marsa_client::docker::image_tag_index(images.values()));
     for item in source.values() {
-        if matches_filter(view, item, images) {
+        if matches_filter(view, item, tags.as_ref()) {
             projects
                 .entry(item.compose_project())
                 .or_default()
@@ -568,9 +689,11 @@ fn collect_rows(
                 });
             }
             let engine = engine.clone();
-            let entries = items.into_iter().cloned().map(move |item| match &engine {
-                Some(engine) => TableRow::External(Box::new(item), engine.clone()),
-                None => TableRow::Container(Box::new(item)),
+            let entries = items.into_iter().map(move |item| match &engine {
+                Some(engine) => {
+                    TableRow::External(item.id.clone(), Arc::clone(source), engine.clone())
+                }
+                None => TableRow::Container(item.id.clone(), Arc::clone(source)),
             });
             heading.into_iter().chain(entries)
         })
@@ -580,21 +703,16 @@ fn collect_rows(
 fn matches_filter(
     view: &ContainerView,
     item: &ContainerSummary,
-    images: &BTreeMap<String, marsa_client::docker::ImageSummary>,
+    tags: Option<&BTreeMap<&str, &str>>,
 ) -> bool {
     let status_ok = match view.filter {
         StatusFilter::Updates => {
-            let images: Vec<_> = images.values().cloned().collect();
-            let tags = marsa_client::docker::image_tag_index(&images);
-            let local = marsa_client::docker::container_needs_update(
-                item,
-                &images,
-                &tags,
-                &Default::default(),
-            );
-            let from_overview = marsa_client::docker::normalize_image_ref(&item.image)
-                .is_some_and(|reference| view.overview_outdated_images.contains(&reference));
-            local || from_overview
+            // Remote digest comparisons are already in Overview. Local tag
+            // ownership only needs the borrowed index, once per endpoint.
+            let local = tags.is_some_and(|tags| {
+                marsa_client::docker::container_needs_update(item, &[], tags, &Default::default())
+            });
+            local || view.overview_outdated_containers.contains(&item.id)
         }
         filter => filter.accepts(item),
     };
@@ -625,19 +743,18 @@ fn render_entry(
     cx: &App,
 ) -> Option<AnyElement> {
     let (entry, source, local, target) = match row {
-        TableRow::Container(entry) => (
-            entry,
+        TableRow::Container(id, snapshot) => (
+            snapshot.get(id)?,
             local_source,
-            Some(selected.contains(&entry.id)),
-            ContainerTarget::Marsa(entry.id.clone()),
+            Some(selected.contains(id)),
+            ContainerTarget::Marsa(id.clone()),
         ),
-        TableRow::External(entry, engine) => (
-            entry,
-            // Same rule as Marsa rows: only when the list mixes environments.
+        TableRow::External(id, snapshot, engine) => (
+            snapshot.get(id)?,
             local_source.is_some().then_some(&engine.badge),
             None,
             ContainerTarget::External {
-                id: entry.id.clone(),
+                id: id.clone(),
                 endpoint: engine.endpoint.clone(),
             },
         ),
@@ -810,9 +927,9 @@ fn container_row(
         .on_click(move |selected, _, cx| {
             let _ = check_view.update(cx, |view, cx| {
                 if *selected {
-                    view.selected.insert(check_id.clone());
+                    Rc::make_mut(&mut view.selected).insert(check_id.clone());
                 } else {
-                    view.selected.remove(&check_id);
+                    Rc::make_mut(&mut view.selected).remove(&check_id);
                 }
                 cx.notify();
             });
@@ -911,7 +1028,7 @@ fn container_row(
                         .text_color(color(palette, ColorToken::StatusError))
                         .child(gui::GUI_DESKTOP_CONTAINERS_REMOVE_MENU.text(locale))
                 })
-                .icon(Icon::empty().path("icons/trash-2.svg"))
+                .icon(Icon::empty().path(REMOVE_ICON))
                 .disabled(busy)
                 .on_click(move |_, window, cx| {
                     let _ = remove_view.update(cx, |view, cx| {
@@ -1231,12 +1348,12 @@ fn fixed_column(width: f32, value: SharedString) -> Div {
 
 /// One icon that expands or collapses every project group (matches Images/Volumes tooling).
 fn group_toggle(
-    groups: Vec<GroupKey>,
+    groups: Rc<Vec<GroupKey>>,
     collapsed: &BTreeSet<GroupKey>,
     locale: Locale,
     cx: &Context<ContainerView>,
 ) -> Button {
-    let expand = groups.iter().any(|group| collapsed.contains(group));
+    let expand = !collapsed.is_empty() && groups.iter().any(|group| collapsed.contains(group));
     let (label, icon) = if expand {
         (
             gui::GUI_DESKTOP_EXPAND_ALL_GROUPS,
@@ -1258,7 +1375,7 @@ fn group_toggle(
         .tooltip(title)
         .on_click(cx.listener(move |view, _, _, cx| {
             if expand {
-                for group in &groups {
+                for group in groups.iter() {
                     view.collapsed.remove(group);
                 }
             } else {
@@ -1270,6 +1387,7 @@ fn group_toggle(
 
 fn bulk_toolbar(
     view: &ContainerView,
+    selection: SelectionSummary,
     screen: &ScreenContext<'_>,
     cx: &Context<ContainerView>,
 ) -> Div {
@@ -1309,17 +1427,8 @@ fn bulk_toolbar(
                 })),
         );
     }
-    for (action, icon) in [
-        (ContainerAction::Start, IconName::Play),
-        (ContainerAction::Stop, IconName::Square),
-        (ContainerAction::Restart, IconName::RefreshCw),
-    ] {
+    for ((action, icon), enabled) in BULK_ACTIONS.into_iter().zip(selection.enabled) {
         let (en, ar) = action_label(action);
-        let enabled = view.selected.iter().any(|id| {
-            view.state
-                .container(id)
-                .is_some_and(|entry| eligible(entry, action))
-        });
         if !enabled && action != ContainerAction::Restart {
             continue;
         }
@@ -1343,7 +1452,7 @@ fn bulk_toolbar(
                 .outline()
                 .size(px(36.))
                 .p_0()
-                .icon(Icon::default().path("icons/trash-2.svg"))
+                .icon(Icon::default().path(REMOVE_ICON))
                 .bg(color(screen.palette, ColorToken::StatusErrorBg))
                 .text_color(color(screen.palette, ColorToken::StatusError))
                 .accessibility_label(gui::GUI_DESKTOP_REMOVE.text(screen.locale))
@@ -1362,8 +1471,78 @@ fn bulk_toolbar(
                 .accessibility_label(gui::GUI_DESKTOP_CLEAR_SELECTION.text(screen.locale))
                 .tooltip(gui::GUI_DESKTOP_CLEAR_SELECTION.text(screen.locale))
                 .on_click(cx.listener(|view, _, _, cx| {
-                    view.selected.clear();
+                    view.selected = Rc::default();
                     cx.notify();
                 })),
         )
+}
+
+#[cfg(feature = "qualification")]
+pub(super) fn check_projection(view: &mut ContainerView, cx: &mut Context<ContainerView>) {
+    assert!(
+        cx.asset_source()
+            .load(REMOVE_ICON)
+            .is_ok_and(|data| data.is_some_and(|bytes| !bytes.is_empty())),
+        "missing container removal icon"
+    );
+    let environment = super::Environment::Marsa;
+    // An action can publish a refresh directly, outside the system observer.
+    // Exercise both shared and sole-owner Arc::make_mut paths.
+    let external = super::Environment::External {
+        name: "fixture".into(),
+        address: "unix:///fixture".into(),
+    };
+    for shared in [true, false] {
+        let _observer = shared.then(|| view.external_inventory.clone());
+        let previous = Projection::build(view, &external);
+        assert!(previous.matches(view, &external));
+        let _ = Arc::make_mut(&mut view.external_inventory);
+        assert!(
+            !previous.matches(view, &external),
+            "stale external ordering"
+        );
+    }
+    let mut original = Projection::build(view, &environment);
+    assert!(original.matches(view, &environment));
+    assert_eq!(original.total, 100);
+    view.selected = Rc::new(view.state.containers().keys().cloned().collect());
+    let all = original.selection_summary(view);
+    assert!(all.all && !all.some && all.enabled == [true; 3]);
+    let held = view.selected.clone();
+    Rc::make_mut(&mut view.selected).retain(|id| {
+        view.state
+            .container(id)
+            .is_some_and(|c| c.state == "running")
+    });
+    let running = original.selection_summary(view);
+    assert!(!running.all && running.some && running.enabled == [false, true, true]);
+    assert_eq!(held.len(), 100);
+    Rc::make_mut(&mut view.selected).clear();
+    let empty = original.selection_summary(view);
+    assert!(!empty.all && !empty.some && empty.enabled == [false; 3]);
+    view.selected = held;
+    view.descending = true;
+    assert!(!original.matches(view, &environment));
+    view.descending = false;
+    view.query = "worker-100".to_owned();
+    assert!(!original.matches(view, &environment));
+    let mut filtered = Projection::build(view, &environment);
+    assert_eq!(filtered.total, 1);
+    let one = filtered.selection_summary(view);
+    assert!(one.all && one.enabled == [true; 3]);
+    view.selected = Rc::default();
+    view.query.clear();
+    view.collapsed.extend(original.groups.iter().cloned());
+    assert!(!original.matches(view, &environment));
+    let collapsed = Projection::build(view, &environment);
+    assert!(collapsed.rows.iter().all(|row| local_id(row).is_none()));
+    assert_eq!(collapsed.total, 100);
+    view.collapsed.clear();
+    view.mode = ViewMode::List;
+    assert!(!original.matches(view, &environment));
+    view.mode = ViewMode::Table;
+    view.filter = StatusFilter::Updates;
+    assert!(!original.matches(view, &environment));
+    assert_eq!(Projection::build(view, &environment).total, 0);
+    view.filter = StatusFilter::All;
 }

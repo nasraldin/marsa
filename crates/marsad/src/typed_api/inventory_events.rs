@@ -5,7 +5,7 @@ use std::{io, time::Duration};
 use http_body_util::BodyExt as _;
 use hyper::body::Incoming;
 use serde::Deserialize;
-use tokio::time::{MissedTickBehavior, interval, sleep};
+use tokio::time::{Instant, MissedTickBehavior, interval, sleep};
 
 use crate::{
     guest_control::docker_http,
@@ -50,17 +50,33 @@ async fn watch(supervisor: &Supervisor, bus: &Bus) {
                     return;
                 }
             }
-            result = follow(supervisor, bus) => {
-                if let Err(error) = result {
-                    tracing::debug!(%error, "Docker inventory observation interrupted");
-                }
-                sleep(RETRY).await;
-            }
+            () = follow_running(supervisor,bus) => return,
         }
     }
 }
 
-fn ready(snapshot: &Snapshot) -> bool {
+fn retry_delay(previous: Duration, connected: Duration) -> Duration {
+    if connected >= Duration::from_secs(30) {
+        RETRY
+    } else {
+        (previous * 2).clamp(RETRY, Duration::from_secs(30))
+    }
+}
+
+// Stop and shutdown cancel both the stream and its reconnect delay.
+async fn follow_running(supervisor: &Supervisor, bus: &Bus) {
+    let mut delay = Duration::ZERO;
+    loop {
+        let started = Instant::now();
+        if let Err(error) = follow(supervisor, bus).await {
+            tracing::debug!(%error,"Docker inventory observation interrupted");
+        }
+        delay = retry_delay(delay, started.elapsed());
+        sleep(delay).await;
+    }
+}
+
+pub(super) fn ready(snapshot: &Snapshot) -> bool {
     matches!(snapshot.state, State::Ready | State::Idle)
 }
 
@@ -165,6 +181,16 @@ impl EventRecords {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_disconnects_back_off_and_a_stable_stream_resets_delay() {
+        let mut delay = Duration::ZERO;
+        for expected in [1, 2, 4, 8, 16, 30, 30] {
+            delay = retry_delay(delay, Duration::ZERO);
+            assert_eq!(delay, Duration::from_secs(expected));
+        }
+        assert_eq!(retry_delay(delay, Duration::from_secs(30)), RETRY);
+    }
 
     #[test]
     fn inventory_records_skip_unsafe_lines_and_resume_at_a_newline() {

@@ -125,6 +125,7 @@ pub(crate) struct ResourcesView {
     volume_scan_failed: bool,
     volume_download: volume_files::DownloadState,
     images: images::ImagesTableState,
+    image_rows: images::ImageRows,
     image_detail: Option<image_detail::ImageDetailState>,
 }
 
@@ -181,6 +182,7 @@ impl ResourcesView {
             volume_scan_failed: false,
             volume_download: Default::default(),
             images: images::ImagesTableState::default(),
+            image_rows: Default::default(),
             image_detail: None,
         }
     }
@@ -245,7 +247,8 @@ impl ResourcesView {
     pub(crate) fn leave(&mut self) {
         self.close_details();
         self.pull = None;
-        self.images.selected.clear();
+        self.image_rows.clear();
+        self.images.selected = Default::default();
         self.volume_scan = None;
         self.volume_scanning = false;
     }
@@ -401,7 +404,14 @@ pub(crate) fn render(
         );
     }
     let columns = Columns::for_kind(screen, kind);
-    let mut resources = if context.includes_marsa() {
+    let local_list = kind == ResourceKind::Images
+        && context.includes_marsa()
+        && selected_workspaces.is_empty()
+        && data.selection.is_none();
+    if !local_list {
+        data.image_rows.clear();
+    }
+    let mut resources = if context.includes_marsa() && !local_list {
         rows::snapshot_rows(screen, kind, &data.volume_usage)
     } else {
         Vec::new()
@@ -433,14 +443,6 @@ pub(crate) fn render(
                 .iter()
                 .find(|row| row.selected(key) && row.endpoint() == data.selected_endpoint.as_ref())
         });
-    let rows = if kind == ResourceKind::Images {
-        images::filter_and_sort(&resources, &filter, data.images.usage, data.images.sort)
-    } else {
-        resources
-            .iter()
-            .filter(|row| row.matches(&filter))
-            .collect::<Vec<_>>()
-    };
     let mut content = div()
         .flex_1()
         .min_h_0()
@@ -533,18 +535,30 @@ pub(crate) fn render(
     // visible — the active context is already chosen in the environment menu.
     let show_sources = selected_workspaces.len() + usize::from(context.includes_marsa()) > 1;
     if kind == ResourceKind::Images {
+        let had_images = if local_list {
+            !screen.state.images().is_empty()
+        } else {
+            !resources.is_empty()
+        };
+        let resources = if local_list {
+            data.image_rows.local(screen, &filter, &data.images)
+        } else {
+            images::filter_and_sort(&mut resources, &filter, data.images.usage, data.images.sort);
+            std::rc::Rc::new(resources)
+        };
+        let empty = resources.is_empty();
         content = content.child(images::render_table(
             screen,
             view,
             data,
-            &rows,
+            resources,
             actions,
             show_sources,
         ));
-        if rows.is_empty() {
+        if empty {
             let filtered = (!filter.is_empty()
                 || data.images.usage != crate::screens::table::UsageFilter::All)
-                && !resources.is_empty();
+                && had_images;
             let instruction = if !available || (incomplete_external && !has_local_inventory) {
                 gui::GUI_ENVIRONMENT_OFFLINE
             } else if !has_local_inventory && active_source.is_none() {
@@ -568,7 +582,13 @@ pub(crate) fn render(
                     ),
             );
         }
-    } else if rows.is_empty() {
+        return content;
+    }
+    let rows = resources
+        .iter()
+        .filter(|row| row.matches(&filter))
+        .collect::<Vec<_>>();
+    if rows.is_empty() {
         let count = if filter.is_empty() {
             rows.len().to_string()
         } else {

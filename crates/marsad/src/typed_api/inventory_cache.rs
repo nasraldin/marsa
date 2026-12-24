@@ -3,9 +3,9 @@
 use std::{
     collections::BTreeMap,
     fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -14,6 +14,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub(super) const CACHE_SECTION_LIMIT: usize = 2 * 1024 * 1024;
+
+// Six 2 MiB byte arrays need at most 48 MiB plus keys in compact JSON.
+// A larger legacy checkpoint can be rebuilt from the running engine.
+const CHECKPOINT_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// Sections the daemon may retain between Docker round-trips.
 const CACHEABLE: &[DockerOverviewSection] = &[
@@ -32,15 +36,18 @@ pub(crate) struct CachedSection {
     pub(crate) observed_at_unix_millis: i64,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct StoreFile {
-    sections: BTreeMap<String, CachedSection>,
+    sections: BTreeMap<String, Arc<CachedSection>>,
+    #[serde(skip)]
+    dirty: bool,
 }
 
 /// File-backed inventory cache owned by `marsad`.
 pub(crate) struct InventoryCache {
     path: PathBuf,
     state: Mutex<StoreFile>,
+    writer: Arc<tokio::sync::Mutex<()>>,
 }
 
 #[derive(Debug, Error)]
@@ -63,19 +70,64 @@ impl InventoryCache {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let state = if path.exists() {
-            let bytes = fs::read(&path)?;
-            serde_json::from_slice(&bytes).unwrap_or_default()
-        } else {
-            StoreFile::default()
+        let state = match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_file() && meta.len() <= CHECKPOINT_LIMIT => {
+                use nix::fcntl::OFlag;
+                use std::os::unix::fs::OpenOptionsExt;
+                let file = fs::File::options()
+                    .read(true)
+                    .custom_flags((OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK).bits())
+                    .open(&path)?;
+                Self::restore(file, CHECKPOINT_LIMIT)
+            }
+            Ok(_) => StoreFile::default(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => StoreFile::default(),
+            Err(e) => return Err(e.into()),
         };
         Ok(Self {
             path,
             state: Mutex::new(state),
+            writer: Arc::default(),
         })
     }
 
-    /// Sections refreshed by the background loop (excludes live container stats).
+    fn restore(file: fs::File, limit: u64) -> StoreFile {
+        let mut reader = io::BufReader::new(file.take(limit + 1));
+        let mut state: StoreFile = serde_json::from_reader(&mut reader).unwrap_or_default();
+        if reader.get_ref().limit() == 0 {
+            return StoreFile::default();
+        }
+        state.sections.retain(|key, section| {
+            section.json.len() <= CACHE_SECTION_LIMIT
+                && CACHEABLE
+                    .iter()
+                    .any(|&s| section_key(s).ok() == Some(key.as_str()))
+        });
+        state
+    }
+
+    /// Fence cancelled checkpoints before resetting the container data disk.
+    pub(super) async fn clear(self: &Arc<Self>) -> io::Result<()> {
+        let permit = self.writer.clone().lock_owned().await;
+        let cache = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            match fs::remove_file(&cache.path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            *cache
+                .state
+                .lock()
+                .map_err(|_| io::Error::other("inventory lock poisoned"))? = StoreFile::default();
+            Ok(())
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+
+    /// Sections eligible for persistence, including on-demand disk usage.
     pub(crate) fn cacheable_sections() -> &'static [DockerOverviewSection] {
         CACHEABLE
     }
@@ -87,47 +139,88 @@ impl InventoryCache {
     pub(crate) fn get(
         &self,
         section: DockerOverviewSection,
-    ) -> Result<Option<CachedSection>, InventoryCacheError> {
+    ) -> Result<Option<Arc<CachedSection>>, InventoryCacheError> {
         let key = section_key(section)?;
-        let state = self.state.lock().expect("inventory cache lock");
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| io::Error::other("inventory lock poisoned"))?;
         Ok(state.sections.get(key).cloned())
     }
 
-    pub(crate) fn put(
+    /// Serialize checkpoints even when an RPC is cancelled during a file write.
+    pub(super) async fn record(
+        self: &Arc<Self>,
+        section: DockerOverviewSection,
+        json: hyper::body::Bytes,
+        observed: i64,
+    ) -> Result<(), InventoryCacheError> {
+        let permit = self.writer.clone().lock_owned().await;
+        let cache = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            cache.put(section, &json, observed)
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+
+    fn put(
         &self,
         section: DockerOverviewSection,
         json: &[u8],
         observed_at_unix_millis: i64,
     ) -> Result<(), InventoryCacheError> {
         let key = section_key(section)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| io::Error::other("inventory lock poisoned"))?;
         if json.len() > CACHE_SECTION_LIMIT {
-            return Err(InventoryCacheError::Io(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "overview section exceeds the 2 MiB cache limit",
-            )));
+            // The live list has outgrown the cache. Do not serve its old subset.
+            if state.sections.remove(key).is_none() && !state.dirty {
+                return Ok(());
+            }
+        } else if let Some(previous) = state.sections.get_mut(key)
+            && previous.json == json
+        {
+            Arc::make_mut(previous).observed_at_unix_millis = observed_at_unix_millis;
+            if !state.dirty {
+                return Ok(());
+            }
+        } else {
+            state.sections.insert(
+                key.to_owned(),
+                Arc::new(CachedSection {
+                    json: json.to_vec(),
+                    observed_at_unix_millis,
+                }),
+            );
         }
-        let mut state = self.state.lock().expect("inventory cache lock");
-        state.sections.insert(
-            key.to_owned(),
-            CachedSection {
-                json: json.to_vec(),
-                observed_at_unix_millis,
-            },
-        );
-        let encoded = serde_json::to_vec_pretty(&*state)?;
+        // Keep the last observation available after a failed checkpoint and retry
+        // on the next observation. Only the writer holds a snapshot during I/O.
+        state.dirty = true;
+        let snapshot = state.clone();
         drop(state);
-        atomic_write(&self.path, &encoded)?;
+        atomic_write(&self.path, &snapshot)?;
+        self.state
+            .lock()
+            .map_err(|_| io::Error::other("inventory lock poisoned"))?
+            .dirty = false;
         Ok(())
     }
 }
 
-fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+fn atomic_write(path: &Path, snapshot: &StoreFile) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "cache path has no parent"))?;
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    temp.write_all(bytes)?;
-    temp.flush()?;
+    {
+        let mut output = io::BufWriter::new(temp.as_file_mut());
+        serde_json::to_writer(&mut output, snapshot)?;
+        output.flush()?;
+    }
     temp.persist(path).map_err(|error| error.error)?;
     #[cfg(unix)]
     {
@@ -202,5 +295,181 @@ mod tests {
                 .put(DockerOverviewSection::ContainerStats, b"{}", 1)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn unchanged_payload_advances_memory_without_replacing_checkpoint() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("inventory.json");
+        let cache = InventoryCache::open(&path).unwrap();
+        let section = DockerOverviewSection::Containers;
+        cache.put(section, b"[]", 1).unwrap();
+        let original = fs::read(&path).unwrap();
+        #[cfg(unix)]
+        let pinned = fs::File::open(&path).unwrap();
+        for tick in 2..=61 {
+            cache.put(section, b"[]", tick).unwrap();
+        }
+        assert_eq!(
+            cache.get(section).unwrap().unwrap().observed_at_unix_millis,
+            61
+        );
+        assert_eq!(fs::read(&path).unwrap(), original);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            assert_eq!(
+                pinned.metadata().unwrap().ino(),
+                fs::metadata(&path).unwrap().ino()
+            );
+        }
+        cache.put(section, b"[{}]", 62).unwrap();
+        let reopened = InventoryCache::open(&path).unwrap();
+        assert_eq!(reopened.get(section).unwrap(), cache.get(section).unwrap());
+    }
+
+    #[test]
+    fn failed_checkpoint_retries_identical_payload() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("inventory.json");
+        let cache = InventoryCache::open(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        let section = DockerOverviewSection::Volumes;
+        assert!(cache.put(section, b"{}", 1).is_err());
+        fs::remove_dir(&path).unwrap();
+        cache.put(section, b"{}", 2).unwrap();
+        let reopened = InventoryCache::open(&path).unwrap();
+        assert_eq!(
+            reopened
+                .get(section)
+                .unwrap()
+                .unwrap()
+                .observed_at_unix_millis,
+            2
+        );
+    }
+
+    #[tokio::test]
+    async fn concurrent_sections_survive_reopen() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("inventory.json");
+        let cache = Arc::new(InventoryCache::open(&path).unwrap());
+        let mut writes = tokio::task::JoinSet::new();
+        for &section in InventoryCache::cacheable_sections() {
+            let cache = cache.clone();
+            writes.spawn(async move { cache.record(section, "[]".into(), 123).await });
+        }
+        while let Some(outcome) = writes.join_next().await {
+            outcome.unwrap().unwrap();
+        }
+        let reopened = InventoryCache::open(&path).unwrap();
+        for &section in InventoryCache::cacheable_sections() {
+            assert_eq!(
+                reopened
+                    .get(section)
+                    .unwrap()
+                    .unwrap()
+                    .observed_at_unix_millis,
+                123
+            );
+        }
+    }
+
+    #[test]
+    fn larger_live_result_invalidates_a_smaller_cached_section() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("inventory.json");
+        let cache = InventoryCache::open(&path).unwrap();
+        let section = DockerOverviewSection::Images;
+        cache.put(section, b"[]", 1).unwrap();
+        cache.put(DockerOverviewSection::Version, b"{}", 1).unwrap();
+        cache
+            .put(section, &vec![b' '; CACHE_SECTION_LIMIT + 1], 2)
+            .unwrap();
+        assert!(cache.get(section).unwrap().is_none());
+        let reopened = InventoryCache::open(&path).unwrap();
+        assert!(reopened.get(section).unwrap().is_none());
+        assert!(
+            reopened
+                .get(DockerOverviewSection::Version)
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn reads_legacy_byte_arrays_and_keeps_snapshots_stable() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("inventory.json");
+        fs::write(
+            &path,
+            br#"{
+            "sections": {"images": {"json": [91, 93], "observed_at_unix_millis": 5}}
+        }"#,
+        )
+        .unwrap();
+        let cache = InventoryCache::open(&path).unwrap();
+        let section = DockerOverviewSection::Images;
+        let reader = cache.get(section).unwrap().unwrap();
+        cache.put(section, b"[]", 9).unwrap();
+        assert_eq!(reader.json, b"[]");
+        assert_eq!(reader.observed_at_unix_millis, 5);
+        assert_eq!(
+            cache.get(section).unwrap().unwrap().observed_at_unix_millis,
+            9
+        );
+        assert_eq!(
+            InventoryCache::open(&path)
+                .unwrap()
+                .get(section)
+                .unwrap()
+                .unwrap()
+                .observed_at_unix_millis,
+            5
+        );
+    }
+
+    #[test]
+    fn reopen_discards_oversized_and_unknown_sections() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("inventory.json");
+        let mut state = StoreFile::default();
+        for (key, size) in [
+            ("images", CACHE_SECTION_LIMIT + 1),
+            ("containers", 2),
+            ("unknown", 1),
+        ] {
+            state.sections.insert(
+                key.to_owned(),
+                Arc::new(CachedSection {
+                    json: vec![0; size],
+                    observed_at_unix_millis: 1,
+                }),
+            );
+        }
+        atomic_write(&path, &state).unwrap();
+        let cache = InventoryCache::open(path).unwrap();
+        assert!(cache.get(DockerOverviewSection::Images).unwrap().is_none());
+        assert!(
+            cache
+                .get(DockerOverviewSection::Containers)
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(cache.state.lock().unwrap().sections.len(), 1);
+    }
+
+    #[test]
+    fn reopen_skips_oversized_checkpoint_even_with_valid_json() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("inventory.json");
+        fs::write(
+            &path,
+            br#"{"sections":{"images":{"json":[91,93],"observed_at_unix_millis":1}}}"#,
+        )
+        .unwrap();
+        let file = fs::File::open(path).unwrap();
+        let limit = file.metadata().unwrap().len() - 1;
+        assert!(InventoryCache::restore(file, limit).sections.is_empty());
     }
 }

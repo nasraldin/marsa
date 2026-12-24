@@ -111,41 +111,46 @@
       {
         "file": "AUTHORS",
         "kind": "upstream-notice",
-        "member": "apk-tools-v3.0.9/AUTHORS",
+        "member": "apk-tools-v3.0.15/AUTHORS",
         "sha256": "c238557e70557a79ea0ac30ea6d05342144f02b07ae4e9988171f70de3d66f2e",
-        "source": "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.14/apk-tools-v3.0.14.tar.gz"
+        "source": "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.15/apk-tools-v3.0.15.tar.gz"
       },
       {
         "file": "LICENSE",
         "kind": "upstream-notice",
-        "member": "apk-tools-v3.0.9/LICENSE",
+        "member": "apk-tools-v3.0.15/LICENSE",
         "sha256": "b3c87315aae4c9f276c37168f2655dd8bd990544d7a0bbfb929664155c7ab257",
-        "source": "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.14/apk-tools-v3.0.14.tar.gz"
+        "source": "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.15/apk-tools-v3.0.15.tar.gz"
       }
     ],
     "packages": [
       {
         "architecture": "aarch64",
-        "commit": "0c92661cfd78c1eb8b67e3318b94867f653ceb5a",
+        "commit": "1ab06b81452f9ddca1beed16552c2244afe2fac1",
         "license": "GPL-2.0-only",
         "name": "apk-tools",
-        "version": "3.0.14-r0"
+        "version": "3.0.15-r0"
       },
       {
         "architecture": "aarch64",
-        "commit": "0c92661cfd78c1eb8b67e3318b94867f653ceb5a",
+        "commit": "1ab06b81452f9ddca1beed16552c2244afe2fac1",
         "license": "GPL-2.0-only",
         "name": "libapk",
-        "version": "3.0.14-r0"
+        "version": "3.0.15-r0"
       }
     ],
-    "recipe_sha256": "8524a151b47e67850be39e1bb18b7b8faceb973755a89a78db63a46ff573eeba",
+    "recipe_sha256": "9508acff015060f74b6004c2406301bf12a0b68fae412944fa6e7c51eaebbcdb",
     "sources": [
       {
-        "mirror": "https://distfiles.alpinelinux.org/distfiles/v3.25/apk-tools-v3.0.14.tar.gz",
-        "name": "apk-tools-v3.0.14.tar.gz",
-        "sha512": "a2d43c36597bdb923f6ef0b911b839c8ba093c6d7553aab7b519582f7430ca4ae84e1c84b93415fb266e128b582aa14521cd6beaa118ad53c6daaa36f5d66435",
-        "url": "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.14/apk-tools-v3.0.14.tar.gz"
+        "mirror": "https://distfiles.alpinelinux.org/distfiles/v3.25/apk-tools-v3.0.15.tar.gz",
+        "name": "apk-tools-v3.0.15.tar.gz",
+        "sha512": "e9e386d41107cd06a4e43e5c5506f4b481a13a6fafbd41156c76e642a010bd8ebb50bfe2968261f9daf5dfd9bde9d2805382e422f48e759cbc1cf581b832b429",
+        "url": "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.15/apk-tools-v3.0.15.tar.gz"
+      },
+      {
+        "name": "repo-hash-sha1.patch",
+        "sha512": "6f6442d73d994964d78f06433a611902cbb066a457f3532544278b1422aa0aa276ccec1f2438ea7e93a8a048d3fdbf72ccd9a79d210f44870fda467bc43cb9fd",
+        "url": "https://raw.githubusercontent.com/alpinelinux/aports/1ab06b81452f9ddca1beed16552c2244afe2fac1/main/apk-tools/repo-hash-sha1.patch"
       }
     ]
   },

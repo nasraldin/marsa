@@ -1,17 +1,16 @@
 # 04 Virtualization on macOS
 
-Marsa runs one shared Linux VM on Apple silicon. Two backends implement the same [`Hypervisor` trait](03-host-daemon.md#the-hypervisor-trait).
+Marsa runs one shared Linux VM on Apple silicon. The packaged runtime implements the [`Hypervisor` trait](03-host-daemon.md#the-hypervisor-trait).
 
 | Backend | Built on | Role | Status |
 |---|---|---|---|
 | `vz` | Apple Virtualization.framework | Default backend for version 1 | Decided |
-| `krun` | libkrun on Apple Hypervisor.framework | Second backend, benchmarked against `vz`; becomes default only if it wins | Decided |
+| `krun` | libkrun on Apple Hypervisor.framework | Experimental spike only | Blocked on host share isolation |
 
 ## Why two backends
 
-- **Virtualization.framework** is the official, supported, lowest-risk path. It gives near-native CPU, virtiofs file sharing, vsock and NAT networking with little code.
-- Its known weak point, found during planning research, is returning freed guest memory to macOS. The fastest products on the Mac (OrbStack, Docker's own VMM) moved to custom virtual machine monitors on Hypervisor.framework to control memory and file sharing.
-- **libkrun** is an open-source Rust VMM (Apache-2.0) that runs on Hypervisor.framework and links directly into a Rust process. It is the base for that faster design, but research also found a report of stock libkrun being slower than Virtualization.framework on a database workload. So it must earn its place by measurement.
+- The signed runtime uses Virtualization.framework. Measure memory return using the [packaged fixture](spikes/M9-04-memory.md). The [M3 Max rerun](spikes/M4-29-apple-silicon.md) records daemon, VZ and helper footprints separately. The guest working set already contributes to VZ footprint.
+- The [libkrun crate](../crates/marsa-vm-krun/src/lib.rs) reserves a dependency edge. The spike does not provide a selectable production backend. Require isolation parity before comparing performance.
 - The VZ backend exposes the macOS Intel Linux translator to the guest. A replacement default backend must qualify native arm64 and translated amd64 workloads (D-039).
 
 ## Architecture
@@ -27,7 +26,7 @@ flowchart TB
         vzf["Virtualization.framework"]
     end
 
-    subgraph krb["marsa-vm-krun"]
+    subgraph krb["Blocked proposal · marsa-vm-krun"]
         krrs["Rust backend"]
         libkrun["libkrun"]
         hvf["Hypervisor.framework"]
@@ -37,7 +36,7 @@ flowchart TB
 
     sup --> tr
     tr --> vzrs --> bridge --> vzf --> guest
-    tr --> krrs --> libkrun --> hvf --> guest
+    tr -.-> krrs -.-> libkrun -.-> hvf -.-> guest
 ```
 
 ## The `vz` backend
@@ -158,7 +157,7 @@ Boot-time budget (**Proposed**, measured by the agent handshake timings): kernel
 
 ## The `krun` backend
 
-- Links libkrun into `marsad` (or a small helper process if isolation of the VMM proves necessary).
+- Proposed only. Links libkrun into `marsad` (or a small helper process if isolation of the VMM proves necessary).
 - Libkrun 1.19.8 booted Marsa’s stock arm64 kernel and read-only EROFS image directly without its firmware package. The release’s generic arm64 macOS backend requires macOS 14 or newer.
 - Maps the same `VmSpec`: virtio block for disks, virtiofs for shares, vsock for control, virtio-net for networking.
 - Needs the `com.apple.security.hypervisor` entitlement.

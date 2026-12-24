@@ -406,7 +406,7 @@ MACOSX_DEPLOYMENT_TARGET=27.0 cargo test --locked -p marsad --test packaged_runt
 - **Status:** done
 - **Depends on:** M3-08
 - **Docs:** [03 Responsibilities](../03-host-daemon.md#responsibilities), [08 Data flow](../08-gui.md#data-flow), [D-034](../15-decisions.md#d-034-cache-docker-inventory-in-the-daemon)
-- **Do:** Persist last-known Docker overview sections (containers, images, volumes, networks, version, disk) under the daemon state directory. Refresh them in the background while the VM is ready. Extend `Stats.DockerOverview` with `prefer_cache` and `observed_at_unix_millis` (host API minor 14). Live section reads update the cache; container stats stay live-only. Use an owner-only JSON file until SQLite fits the dependency graph (D-034).
+- **Do:** Persist last-known Docker overview sections (containers, images, volumes, networks, version, disk) under the daemon state directory. Refresh collections while the VM is ready. M4-29 makes disk scans demand-driven and limits successful background version reads to one per running session. Extend `Stats.DockerOverview` with `prefer_cache` and `observed_at_unix_millis` (host API minor 14). Live section reads update the cache; container stats stay live-only. Use an owner-only JSON file until SQLite fits the dependency graph (D-034).
 - **Deliver:** `marsad` inventory cache module, proto and PROTOCOL notes, client support for cached reads, unit tests with a disposable state directory.
 - **Accept when:**
   - A second `prefer_cache` read returns the stored JSON and timestamp without contacting Docker when the cache is warm.
@@ -438,3 +438,13 @@ MACOSX_DEPLOYMENT_TARGET=27.0 cargo test --locked -p marsad --test packaged_runt
   - A clean installation exposes no runtime agent. A build grant ends with its session. A runtime grant lets the chosen development container authenticate without storing key material in the container or image.
   - Revoking the grant closes existing connections. Container removal, replacement, VM stop and daemon restart leave new requests denied until reauthorized. Other workloads receive only the access permitted by the approved threat model.
   - The release compatibility matrix links each supported workflow to a passing test and identifies provider limitations.
+
+### M4-29 Audit the container runtime and bound inventory persistence
+
+- **Status:** done
+- **Depends on:** M4-26
+- **Docs:** [Overview](../02-architecture-overview.md), [Daemon](../03-host-daemon.md), [Ports](../14-future-platforms.md)
+- **Do:** Trace a Desktop-free Docker request, reconcile the platform boundaries and eliminate redundant inventory writes in the running daemon.
+- **Deliver:** Runtime diagrams, host qualification checks and daemon regression tests.
+- **Accept when:** Document shipped versus proposed paths, activation and recovery, and a repeatable verification procedure. Unchanged reads advance in-memory observation time without replacing the file. Changed sections survive reopen. Failed writes can retry. Slow refreshes do not queue catch-up polls. Bound background engine calls, startup cache reads and concurrent observation work. Keep the future VM manager separate from container ownership. Extend the resource audit through GPUI, indexed container and image views, and bounded log filtering. Exercise large inventories and rolling log windows. At the owner’s request, extend this audit on PR #168 with isolated Apple silicon release measurements, a reproducible 72-hour harness, paired regression evidence and explicit gaps. Leave M4-14, M9-10 and M11 qualification gates independent.
+- **Evidence:** The Linux run passed 72 typed API tests (two ignored) and 43 supervisor tests. Paused time covers a quiet five-minute window and a burst of 1,000 changes. Oversized restores and factory reset failed before the fixes and passed afterwards. Eight Linux GUI library tests passed including 10,000 image associations and 100,000 streamed lines. The [desktop stress checks](../13-testing-and-benchmarks.md#desktop-inventory-and-streaming-stress) separate these fixtures from the [M3 Max report](../spikes/M4-29-apple-silicon.md). On macOS 27.3.1 the workspace passed 614 tests with 48 ignored after the Manta integration. Nine selected packaged tests passed separately. Release GPUI draws, Metal traces, 45-second and 12-minute workloads from the [72-hour harness](../../tests/bench/README.md), real VZ activation and GUI reconnection are recorded with raw results and limitations. This audit does not close M4-14 or qualify a host port.
