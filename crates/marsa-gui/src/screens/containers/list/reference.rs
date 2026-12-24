@@ -50,20 +50,7 @@ pub(super) fn status(entry: &ContainerSummary, presentation: &RowPresentation, c
         ..
     } = *presentation;
     let state = entry.state();
-    let (en, ar) = state_label(state);
-    let label = match state {
-        "dead" => gui::GUI_WORKSPACE_DEAD.text(locale),
-        "exited" => gui::GUI_WORKSPACE_EXITED.text(locale),
-        "restarting" => gui::GUI_OVERVIEW_RESTARTING.text(locale),
-        _ => copy(locale, en, ar),
-    };
-    let tint = match state {
-        "running" => ColorToken::StatusRunning,
-        "paused" => ColorToken::StatusPaused,
-        "restarting" => ColorToken::StatusStarting,
-        "dead" => ColorToken::StatusError,
-        _ => ColorToken::StatusStopped,
-    };
+    let (label, tint) = crate::screens::containers::lifecycle_status(state, locale);
     let health = match entry.health() {
         Some("healthy") => Some((gui::GUI_OVERVIEW_HEALTHY, ColorToken::TextMuted)),
         Some("unhealthy") => Some((gui::GUI_OVERVIEW_UNHEALTHY, ColorToken::StatusError)),

@@ -83,9 +83,19 @@ impl EnvironmentReport {
         volume_count: Option<usize>,
         network_count: Option<usize>,
     ) -> Self {
+        Self::from_rows(containers, image_count, volume_count, network_count)
+    }
+
+    /// Project borrowed summaries without first cloning the full inventory.
+    pub fn from_rows<'a>(
+        containers: impl IntoIterator<Item = &'a ContainerSummary>,
+        image_count: usize,
+        volume_count: Option<usize>,
+        network_count: Option<usize>,
+    ) -> Self {
         Self {
             containers: containers
-                .iter()
+                .into_iter()
                 .map(|container| {
                     let name = container
                         .names

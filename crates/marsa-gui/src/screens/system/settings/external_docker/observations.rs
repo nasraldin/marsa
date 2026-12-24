@@ -1,16 +1,23 @@
 //! Read current events and inventory for the active environment.
 
-use crate::screens::workspace::controls::ActionIcon;
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Weak},
+};
+
+use crate::screens::{containers::lifecycle_status, workspace::controls::ActionIcon};
 use marsa_client::{
     api::{DiskCategory, EngineState, PrunePreviewRequest, PrunePreviewResponse},
-    docker::{DockerActivity, EnvironmentReport, ExternalEndpoint},
+    docker::{ContainerId, ContainerSummary, DockerActivity, EnvironmentReport, ExternalEndpoint},
 };
 use marsa_ui::{
     ColorToken, TextKey,
+    direction::LogicalStyle as _,
     gpui::{
-        ClipboardItem, Context, Div, ParentElement as _, SharedString, Styled as _, Task, div, px,
+        ClipboardItem, Context, Div, ParentElement as _, SharedString, Styled as _, Task,
+        UniformListScrollHandle, div, px, uniform_list,
     },
-    gpui_component::{Disableable as _, IconName, button::Button},
+    gpui_component::{Disableable as _, IconName, button::Button, scroll::ScrollableElement as _},
     gui_keys as gui,
     tokens::typography::Role,
 };
@@ -28,6 +35,9 @@ pub(in crate::screens::system) struct Observations {
     generation: u64,
     reading: Load<ResultPage>,
     task: Option<Task<()>>,
+    report_scroll: UniformListScrollHandle,
+    managed_rows: Weak<BTreeMap<ContainerId, ContainerSummary>>,
+    managed_epoch: u64,
 }
 
 #[derive(Default)]
@@ -54,11 +64,49 @@ enum Page {
 
 enum ResultPage {
     Activity(Vec<DockerActivity>),
-    Report(EnvironmentReport),
+    Report(Arc<EnvironmentReport>),
     Disk(PrunePreviewResponse),
 }
 
+fn ordered_report(mut report: EnvironmentReport) -> Arc<EnvironmentReport> {
+    report.containers.sort_by(|a, b| a.name.cmp(&b.name));
+    Arc::new(report)
+}
+
 impl Observations {
+    fn managed_report(&mut self, state: &crate::store::AppState) -> Arc<EnvironmentReport> {
+        self.select(Some(Target::Marsa), Some(Page::Report));
+        // The store replaces its immutable container index on a real change.
+        // Keep only its identity, never a retired inventory or its labels.
+        let rows = state.containers();
+        let source = Arc::downgrade(&rows);
+        let images = state.images().len();
+        let volumes = Some(state.volumes().len());
+        let networks = Some(state.networks().len());
+        if self.managed_rows.ptr_eq(&source)
+            && self.managed_epoch == state.docker_epoch()
+            && let Load::Ready(ResultPage::Report(snapshot)) = &self.reading
+            && (
+                snapshot.image_count,
+                snapshot.volume_count,
+                snapshot.network_count,
+            ) == (images, volumes, networks)
+        {
+            return Arc::clone(snapshot);
+        }
+
+        let snapshot = ordered_report(EnvironmentReport::from_rows(
+            rows.values(),
+            images,
+            volumes,
+            networks,
+        ));
+        self.managed_rows = source;
+        self.managed_epoch = state.docker_epoch();
+        self.reading = Load::Ready(ResultPage::Report(Arc::clone(&snapshot)));
+        snapshot
+    }
+
     fn select(&mut self, target: Option<Target>, page: Option<Page>) {
         if self.target != target || self.page != page {
             *self = Self {
@@ -89,21 +137,19 @@ impl SystemView {
         cx: &mut Context<Self>,
     ) -> Div {
         if local {
-            self.environment_observations.clear();
             let ready = screen.state.engine().is_some_and(|engine| {
                 matches!(engine.state(), EngineState::Ready | EngineState::Idle)
             });
             return if ready {
-                let containers = screen.state.containers();
-                let entries: Vec<_> = containers.values().cloned().collect();
-                let snapshot = EnvironmentReport::from_inventory(
-                    &entries,
-                    screen.state.images().len(),
-                    Some(screen.state.volumes().len()),
-                    Some(screen.state.networks().len()),
-                );
-                report_body(screen, div().flex().flex_col().gap_4(), &snapshot)
+                let snapshot = self.environment_observations.managed_report(screen.state);
+                report_body(
+                    screen,
+                    div().flex().flex_col().gap_4(),
+                    &snapshot,
+                    &self.environment_observations.report_scroll,
+                )
             } else {
+                self.environment_observations.clear();
                 settings_text(
                     screen,
                     Role::Small,
@@ -286,11 +332,13 @@ impl SystemView {
                                 let volumes = docker.volumes().await.ok().map(|items| items.len());
                                 let networks =
                                     docker.networks().await.ok().map(|items| items.len());
-                                Ok(ResultPage::Report(EnvironmentReport::from_inventory(
-                                    &containers,
-                                    images.len(),
-                                    volumes,
-                                    networks,
+                                Ok(ResultPage::Report(ordered_report(
+                                    EnvironmentReport::from_inventory(
+                                        &containers,
+                                        images.len(),
+                                        volumes,
+                                        networks,
+                                    ),
                                 )))
                             })
                             .result()
@@ -397,7 +445,12 @@ impl SystemView {
             cx,
         );
         if let Load::Ready(ResultPage::Report(snapshot)) = page {
-            body = report_body(screen, body, snapshot);
+            body = report_body(
+                screen,
+                body,
+                snapshot,
+                &self.environment_observations.report_scroll,
+            );
         }
         body.children(status(screen, page, false, gui::GUI_ENVIRONMENT_NO_EVENTS))
     }
@@ -444,7 +497,29 @@ impl SystemView {
     }
 }
 
-fn report_body(screen: &ScreenContext<'_>, body: Div, snapshot: &EnvironmentReport) -> Div {
+fn report_text(counts: &[(&str, String)], snapshot: &EnvironmentReport) -> String {
+    let mut clipboard = counts
+        .iter()
+        .map(|(label, value)| format!("{label}  {value}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for container in &snapshot.containers {
+        use std::fmt::Write as _;
+        let _ = write!(
+            clipboard,
+            "\n{}\t{}\t{}",
+            container.name, container.image, container.state
+        );
+    }
+    clipboard
+}
+
+fn report_body(
+    screen: &ScreenContext<'_>,
+    body: Div,
+    snapshot: &Arc<EnvironmentReport>,
+    scroll: &UniformListScrollHandle,
+) -> Div {
     let locale = screen.locale;
     let counts = [
         (gui::GUI_DESKTOP_CONTAINERS, Some(snapshot.containers.len())),
@@ -459,110 +534,142 @@ fn report_body(screen: &ScreenContext<'_>, body: Div, snapshot: &EnvironmentRepo
         );
         (key.text(locale), value)
     });
-    let mut clipboard = counts
-        .iter()
-        .map(|(label, value)| format!("{label}  {value}"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let mut containers = snapshot.containers.iter().collect::<Vec<_>>();
-    containers.sort_by(|first, second| first.name.cmp(&second.name));
-    for container in &containers {
-        use std::fmt::Write as _;
-        let _ = write!(
-            clipboard,
-            "\n{}\t{}\t{}",
-            container.name, container.image, container.state
-        );
-    }
-
-    body.child(
-        panel(screen)
-            .child(
-                row(locale)
-                    .gap_3()
-                    .flex_wrap()
-                    .justify_between()
-                    .child(settings_text(
+    let copy = Arc::clone(snapshot);
+    let copy_counts = counts.clone();
+    body.flex_1()
+        .min_h_0()
+        .child(
+            panel(screen)
+                .flex_shrink_0()
+                .child(
+                    row(locale)
+                        .gap_3()
+                        .flex_wrap()
+                        .justify_between()
+                        .child(settings_text(
+                            screen,
+                            Role::Lead,
+                            gui::GUI_ENVIRONMENT_REPORT_SUMMARY.text(locale),
+                            ColorToken::TextPrimary,
+                        ))
+                        .child(
+                            ActionIcon::Copy
+                                .button("copy-environment-report")
+                                .outline()
+                                .label(gui::GUI_ENVIRONMENT_REPORT_COPY.text(locale))
+                                .on_click(move |_, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(report_text(
+                                        &copy_counts,
+                                        &copy,
+                                    )))
+                                }),
+                        ),
+                )
+                .child(
+                    row(locale)
+                        .gap_3()
+                        .flex_wrap()
+                        .children(counts.map(|(label, value)| {
+                            div()
+                                .min_w(px(120.))
+                                .flex_1()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .py_2()
+                                .border_t_1()
+                                .border_color(color(screen.palette, ColorToken::BorderSubtle))
+                                .child(settings_text(
+                                    screen,
+                                    Role::Small,
+                                    label,
+                                    ColorToken::TextMuted,
+                                ))
+                                .child(settings_text(
+                                    screen,
+                                    Role::Title,
+                                    value,
+                                    ColorToken::TextPrimary,
+                                ))
+                        })),
+                ),
+        )
+        .child(
+            panel(screen)
+                .gap_2()
+                .flex_1()
+                .min_h_0()
+                .overflow_hidden()
+                .child(
+                    settings_text(
                         screen,
                         Role::Lead,
-                        gui::GUI_ENVIRONMENT_REPORT_SUMMARY.text(locale),
+                        gui::GUI_DESKTOP_CONTAINERS.text(locale),
                         ColorToken::TextPrimary,
-                    ))
-                    .child(
-                        ActionIcon::Copy
-                            .button("copy-environment-report")
-                            .outline()
-                            .label(gui::GUI_ENVIRONMENT_REPORT_COPY.text(locale))
-                            .on_click(move |_, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(clipboard.clone()))
-                            }),
-                    ),
-            )
-            .child(
-                row(locale)
-                    .gap_3()
-                    .flex_wrap()
-                    .children(counts.map(|(label, value)| {
-                        div()
-                            .min_w(px(120.))
-                            .flex_1()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .py_2()
-                            .border_t_1()
-                            .border_color(color(screen.palette, ColorToken::BorderSubtle))
-                            .child(settings_text(
-                                screen,
-                                Role::Small,
-                                label,
-                                ColorToken::TextMuted,
-                            ))
-                            .child(settings_text(
-                                screen,
-                                Role::Title,
-                                value,
-                                ColorToken::TextPrimary,
-                            ))
-                    })),
-            ),
-    )
-    .child(
-        panel(screen)
-            .gap_2()
-            .child(settings_text(
-                screen,
-                Role::Lead,
-                gui::GUI_DESKTOP_CONTAINERS.text(locale),
-                ColorToken::TextPrimary,
-            ))
-            .children(containers.is_empty().then(|| {
-                settings_text(
-                    screen,
-                    Role::Small,
-                    gui::GUI_ENVIRONMENT_REPORT_NO_CONTAINERS.text(locale),
-                    ColorToken::TextMuted,
+                    )
+                    .flex_shrink_0(),
                 )
-            }))
-            .children(containers.into_iter().map(|container| {
-                let (label, tone) = match container.state.as_str() {
-                    "running" => (
-                        gui::GUI_DESKTOP_RUNNING.text(locale).into(),
-                        ColorToken::StatusRunning,
-                    ),
-                    "exited" | "dead" => (
-                        gui::GUI_DESKTOP_STOPPED.text(locale).into(),
+                .child(if snapshot.containers.is_empty() {
+                    settings_text(
+                        screen,
+                        Role::Small,
+                        gui::GUI_ENVIRONMENT_REPORT_NO_CONTAINERS.text(locale),
                         ColorToken::TextMuted,
-                    ),
-                    "paused" => (
-                        gui::GUI_DESKTOP_PAUSED.text(locale).into(),
-                        ColorToken::StatusWarning,
-                    ),
-                    _ => (technical(&container.state), ColorToken::TextMuted),
-                };
-                detail(screen, &container.name, &container.image, label, tone)
-            })),
+                    )
+                } else {
+                    report_rows(screen, Arc::clone(snapshot), scroll)
+                }),
+        )
+}
+
+fn report_rows(
+    screen: &ScreenContext<'_>,
+    snapshot: Arc<EnvironmentReport>,
+    scroll: &UniformListScrollHandle,
+) -> Div {
+    let (locale, palette, display) = (screen.locale, screen.palette, screen.display);
+    let state = screen.state.clone();
+    let list = uniform_list(
+        "environment-report-rows",
+        snapshot.containers.len(),
+        move |range, _, cx| {
+            #[cfg(feature = "qualification")]
+            crate::screens::containers::qualification::count_rows(range.len());
+            let screen = ScreenContext {
+                locale,
+                palette,
+                display,
+                state: &state,
+                services: None,
+            };
+            range
+                .map(|index| {
+                    let container = &snapshot.containers[index];
+                    let (label, tone) = lifecycle_status(&container.state, locale);
+                    detail(
+                        &screen,
+                        &container.name,
+                        &container.image,
+                        label.into(),
+                        tone,
+                    )
+                    .w_full()
+                    .padding_end(px(14.), cx)
+                })
+                .collect()
+        },
     )
+    .track_scroll(scroll)
+    .flex_1()
+    .min_h_0();
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .child(list)
+        .vertical_scrollbar(scroll)
 }
 
 fn detail(
@@ -631,6 +738,56 @@ fn status<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_reuse_one_sorted_projection_until_the_inventory_changes() {
+        use crate::store::{AppState, ResourceSnapshot};
+        use marsa_ui::Locale;
+
+        let summary = |id: u8, name: &str, state: &str| {
+            serde_json::from_value(serde_json::json!({
+                "Id": format!("{id:064x}"),
+                "Names": [format!("/{name}")],
+                "Image": "example/service:stable",
+                "ImageID": "sha256:abc",
+                "State": state,
+                "Status": state,
+                "Created": 1
+            }))
+            .unwrap()
+        };
+        let mut state = AppState::index_resources(ResourceSnapshot {
+            containers: vec![summary(1, "z", "created"), summary(2, "a", "restarting")],
+            ..Default::default()
+        });
+        let mut observations = Observations::default();
+        let first = observations.managed_report(&state);
+        assert_eq!(
+            report_text(&[("Containers", "2".into())], &first),
+            "Containers  2\na\texample/service:stable\trestarting\nz\texample/service:stable\tcreated"
+        );
+        assert_eq!(
+            lifecycle_status(&first.containers[0].state, Locale::Arabic).0,
+            gui::GUI_OVERVIEW_RESTARTING.text(Locale::Arabic)
+        );
+        assert_eq!(
+            lifecycle_status(&first.containers[1].state, Locale::Arabic).0,
+            "أُنشئت"
+        );
+        for _ in 0..100 {
+            assert!(Arc::ptr_eq(&first, &observations.managed_report(&state)));
+        }
+
+        state.replace_containers(vec![summary(1, "z", "created"), summary(2, "a", "running")]);
+        assert!(observations.managed_rows.upgrade().is_none());
+        let second = observations.managed_report(&state);
+        assert!(!Arc::ptr_eq(&first, &second));
+        assert_eq!(second.containers[0].state, "running");
+        let retained = Arc::downgrade(&second);
+        drop(second);
+        observations.clear();
+        assert!(retained.upgrade().is_none());
+    }
 
     #[test]
     fn leaving_and_returning_rejects_an_earlier_read_of_the_same_page() {

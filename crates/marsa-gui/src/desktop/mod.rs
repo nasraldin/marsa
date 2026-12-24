@@ -764,6 +764,7 @@ impl Render for Desktop {
                 view.failed_engine(&screen, cx).into_any_element()
             })
         } else if route == Route::Reports || (route == Route::Activity && !local) {
+            owns_scroll = route == Route::Reports;
             let endpoint = self
                 .active_workspace(cx)
                 .map(|workspace| workspace.endpoint.clone());

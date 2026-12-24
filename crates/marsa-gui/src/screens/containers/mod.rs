@@ -980,6 +980,27 @@ fn name(entry: &ContainerSummary) -> &str {
         .map_or(entry.id.as_str(), |name| name.trim_start_matches('/'))
 }
 
+/// Share the localized lifecycle vocabulary between the inventory and reports.
+pub(crate) fn lifecycle_status(state: &str, locale: Locale) -> (&'static str, ColorToken) {
+    let label = match state {
+        "dead" => gui::GUI_WORKSPACE_DEAD.text(locale),
+        "exited" => gui::GUI_WORKSPACE_EXITED.text(locale),
+        "restarting" => gui::GUI_OVERVIEW_RESTARTING.text(locale),
+        _ => {
+            let (en, ar) = state_label(state);
+            super::common::copy(locale, en, ar)
+        }
+    };
+    let tone = match state {
+        "running" => ColorToken::StatusRunning,
+        "paused" => ColorToken::StatusPaused,
+        "restarting" => ColorToken::StatusStarting,
+        "dead" => ColorToken::StatusError,
+        _ => ColorToken::StatusStopped,
+    };
+    (label, tone)
+}
+
 fn state_label(state: &str) -> (&'static str, &'static str) {
     match state {
         "running" => ("Running", "قيد التشغيل"),
