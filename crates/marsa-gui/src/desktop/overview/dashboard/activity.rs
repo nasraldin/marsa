@@ -1,0 +1,152 @@
+//! Project retained engine events once per refresh. A burst of routine
+//! Docker exec probes should not push lifecycle events out of the preview.
+use super::*;
+use marsa_client::docker::DockerActivity;
+use marsa_ui::Locale;
+
+#[derive(Default, PartialEq)]
+pub(in crate::desktop::overview) struct Activity {
+    pub(super) rows: Vec<Event>,
+    pub(in crate::desktop::overview) limited: bool,
+    pub(super) repeated: bool,
+    pub(super) failed: bool,
+}
+#[derive(PartialEq)]
+pub(super) struct Event {
+    pub(super) route: Route,
+    pub(super) warning: bool,
+    action: String,
+    subject: String,
+    timestamp: i64,
+    probes: usize,
+}
+impl Event {
+    pub(super) fn label(&self, l: Locale) -> SharedString {
+        crate::desktop::notifications::action_label(&self.action, l)
+    }
+    pub(super) fn subject(&self, l: Locale) -> SharedString {
+        if self.probes > 0 {
+            format!("{} · {}", Route::Containers.name(l), self.probes).into()
+        } else {
+            technical(&self.subject)
+        }
+    }
+    pub(super) fn age(&self, l: Locale) -> String {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        if self.timestamp <= 0 {
+            return "—".into();
+        }
+        match now.saturating_sub(self.timestamp as u64) / 60 {
+            0 => gui::GUI_DASHBOARD_NOW.text(l).to_owned(),
+            mins => format!("{mins} {}", gui::GUI_DASHBOARD_MINUTE.text(l)),
+        }
+    }
+}
+
+fn restart_loop(times: &mut Vec<i64>) -> bool {
+    times.sort_unstable();
+    times.dedup();
+    times
+        .windows(3)
+        .any(|t| t[0].abs_diff(t[2]) <= 120_000_000_000)
+}
+
+impl Activity {
+    pub(in crate::desktop::overview) fn project<'a>(
+        events: impl Iterator<Item = &'a DockerActivity>,
+    ) -> Self {
+        let mut result = Self::default();
+        let mut probes = 0;
+        let mut last = 0;
+        let mut restarts = BTreeMap::<(String, String), Vec<i64>>::new();
+        for e in events {
+            let failed = matches!(e.action.as_str(), "failed" | "error" | "fail");
+            result.failed |= failed;
+            if e.kind == "container" {
+                if e.action.starts_with("exec_") {
+                    probes += 1;
+                    last = last.max(e.timestamp);
+                    continue;
+                }
+                if matches!(e.action.as_str(), "restart" | "die")
+                    && !e.subject.is_empty()
+                    && e.timestamp > 0
+                {
+                    restarts
+                        .entry((e.subject.clone(), e.action.clone()))
+                        .or_default()
+                        .push(e.timestamp_nanos());
+                }
+            }
+            if result.rows.len() < 5 {
+                let route = match e.kind.as_str() {
+                    "container" => Route::Containers,
+                    "image" => Route::Images,
+                    "volume" => Route::Volumes,
+                    "network" => Route::Networks,
+                    "daemon" => Route::Machine,
+                    _ => Route::Activity,
+                };
+                result.rows.push(Event {
+                    route,
+                    warning: e.is_unhealthy() || failed,
+                    action: e.action.clone(),
+                    subject: e.subject.clone(),
+                    timestamp: e.timestamp,
+                    probes: 0,
+                });
+            }
+        }
+        result.repeated = restarts.values_mut().any(restart_loop);
+        if probes > 0 && result.rows.len() < 5 {
+            result.rows.push(Event {
+                route: Route::Containers,
+                warning: false,
+                action: "exec".into(),
+                subject: String::new(),
+                timestamp: last,
+                probes,
+            });
+        }
+        result
+    }
+
+    #[cfg(feature = "qualification")]
+    pub(in crate::desktop::overview) fn fixture() -> Self {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+        Self {
+            rows: [
+                (Route::Containers, "restart", "observatory-collector-1", 1),
+                (Route::Containers, "start", "atlas-api-1", 4),
+                (Route::Images, "pull", "redis:7.4-alpine", 12),
+            ]
+            .map(|(route, action, subject, age)| Event {
+                route,
+                warning: false,
+                action: action.into(),
+                subject: subject.into(),
+                timestamp: now - age * 60,
+                probes: 0,
+            })
+            .into(),
+            ..Default::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn restart_loops_require_distinct_timestamps_within_two_minutes() {
+        assert!(!restart_loop(&mut vec![5, 5, 5]));
+        assert!(restart_loop(&mut vec![120_000_000_001, 1, 20]));
+        assert!(!restart_loop(&mut vec![1, 20, 120_000_000_002]));
+    }
+}

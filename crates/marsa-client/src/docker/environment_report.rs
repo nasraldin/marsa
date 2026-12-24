@@ -15,7 +15,9 @@ use super::{
     ContainerId, ContainerSummary, DockerClient, DockerError, REQUEST_TIMEOUT, SNAPSHOT_LIMIT,
 };
 
-const ACTIVITY_LIMIT: usize = 256;
+const ACTIVITY_API_MINOR: u32 = 16;
+/// Maximum number of recent Docker activity entries returned to a client.
+pub const ACTIVITY_LIMIT: usize = 256;
 const EVENT_QUERY: &str = "/events?since=";
 
 /// A recent event supplied by the selected Docker engine.
@@ -82,9 +84,19 @@ impl EnvironmentReport {
         volume_count: Option<usize>,
         network_count: Option<usize>,
     ) -> Self {
+        Self::from_rows(containers, image_count, volume_count, network_count)
+    }
+
+    /// Project borrowed summaries without first cloning the full inventory.
+    pub fn from_rows<'a>(
+        containers: impl IntoIterator<Item = &'a ContainerSummary>,
+        image_count: usize,
+        volume_count: Option<usize>,
+        network_count: Option<usize>,
+    ) -> Self {
         Self {
             containers: containers
-                .iter()
+                .into_iter()
                 .map(|container| {
                     let name = container
                         .names
@@ -140,6 +152,12 @@ impl MarsaClient {
         &self,
         hours: u32,
     ) -> Result<Vec<DockerActivity>, DockerError> {
+        if self.api_minor() < ACTIVITY_API_MINOR {
+            return Err(ClientError::from(tonic::Status::unimplemented(
+                "passive Docker activity requires owner API minor 16",
+            ))
+            .into());
+        }
         let mut request = tonic::Request::new(DockerOverviewRequest {
             section: DockerOverviewSection::Activity.into(),
             activity_hours: Some(hours),
@@ -157,13 +175,31 @@ impl MarsaClient {
 }
 
 fn activity_records(bytes: &[u8]) -> Result<Vec<DockerActivity>, DockerError> {
-    let mut events = serde_json::Deserializer::from_slice(bytes)
-        .into_iter::<EngineEvent>()
-        .collect::<Result<Vec<_>, _>>()?;
-    events.reverse();
-    events.sort_by_key(|event| std::cmp::Reverse((event.time, event.time_nano)));
-    events.truncate(ACTIVITY_LIMIT);
-    Ok(events.into_iter().map(EngineEvent::project).collect())
+    // Limit transient retention too. A byte-limited reply can contain far
+    // more than 256 small records. Break equal timestamps newest input first.
+    let mut events = std::collections::VecDeque::with_capacity(ACTIVITY_LIMIT);
+    let time = |e: &EngineEvent| (e.time, e.time_nano);
+    for event in serde_json::Deserializer::from_slice(bytes).into_iter::<EngineEvent>() {
+        let event = event?;
+        if events.len() == ACTIVITY_LIMIT {
+            if events
+                .front()
+                .is_some_and(|first| time(&event) < time(first))
+            {
+                continue;
+            }
+            events.pop_front();
+        }
+        // Append chronological feeds in constant time. Only disordered
+        // replies need a search and a shift within the retained window.
+        if events.back().is_none_or(|last| time(last) <= time(&event)) {
+            events.push_back(event);
+        } else {
+            let index = events.partition_point(|e| time(e) <= time(&event));
+            events.insert(index, event);
+        }
+    }
+    Ok(events.into_iter().rev().map(EngineEvent::project).collect())
 }
 
 pub(super) fn finite_activity_route(path: &str) -> bool {
@@ -266,6 +302,50 @@ mod tests {
         },
         platform,
     };
+
+    #[test]
+    fn large_event_bursts_retain_the_latest_records_in_stable_order() {
+        let mut data = String::new();
+        for n in (1..=10_000).rev() {
+            use std::fmt::Write as _;
+            writeln!(
+                data,
+                r#"{{"Type":"container","Action":"start","Actor":{{"ID":"{n}"}},"time":{n}}}"#
+            )
+            .unwrap();
+        }
+        let events = super::activity_records(data.as_bytes()).unwrap();
+        assert_eq!(events.len(), 256);
+        assert_eq!(
+            (events[0].timestamp, events[255].timestamp),
+            (10_000, 9_745)
+        );
+        data.push('{');
+        assert!(super::activity_records(data.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn out_of_order_events_match_a_full_stable_sort_across_ring_wraps() {
+        use std::fmt::Write as _;
+        let mut data = String::new();
+        let mut expected = Vec::new();
+        for id in 0..2_000 {
+            let second = id / 10;
+            let nano = (id * 7) % 3;
+            writeln!(data, r#"{{"Type":"container","Action":"start","Actor":{{"ID":"{id}"}},"time":{second},"timeNano":{nano}}}"#).unwrap();
+            expected.push((second, nano, id));
+        }
+        expected.sort_unstable();
+        let events = super::activity_records(data.as_bytes()).unwrap();
+        let actual: Vec<_> = events.iter().map(|e| e.subject.clone()).collect();
+        let expected: Vec<_> = expected
+            .into_iter()
+            .rev()
+            .take(256)
+            .map(|(_, _, id)| id.to_string())
+            .collect();
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn external_policy_allows_a_finite_read_only_events_query() {

@@ -1,5 +1,6 @@
 //! Storage accounting, exact cleanup inventory and explicit space reclaim.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::tokens::typography::ui_size;
 
 use marsa_client::api::{
@@ -9,11 +10,7 @@ use marsa_client::api::{
 use marsa_ui::{
     ColorToken, Locale, Palette,
     gpui::{App, Context, Div, FontWeight, ParentElement, Styled, Window, div, px},
-    gpui_component::{
-        Disableable, Sizable, WindowExt,
-        button::{Button, ButtonVariants},
-        checkbox::Checkbox,
-    },
+    gpui_component::{Disableable, Sizable, WindowExt, button::ButtonVariants, checkbox::Checkbox},
     gui_keys as gui,
 };
 
@@ -241,7 +238,8 @@ impl SystemView {
                                     )),
                             )
                             .children((ready && inventory.is_none()).then(|| {
-                                Button::new("reload-disk-inventory")
+                                ActionIcon::Refresh
+                                    .button("reload-disk-inventory")
                                     .outline()
                                     .small()
                                     .disabled(self.route_load.is_some())
@@ -351,7 +349,8 @@ impl SystemView {
                                 selected_bytes,
                             ))
                             .child(
-                                Button::new("preview-cleanup")
+                                ActionIcon::Inspect
+                                    .button("preview-cleanup")
                                     .primary()
                                     .disabled(self.busy() || !ready || selected_count == 0)
                                     .label(gui::GUI_DESKTOP_PREVIEW_CLEANUP.text(locale))
@@ -382,7 +381,8 @@ impl SystemView {
                                     )),
                             )
                             .child(
-                                Button::new("reclaim-space")
+                                ActionIcon::Clean
+                                    .button("reclaim-space")
                                     .outline()
                                     .disabled(self.busy() || !ready)
                                     .label(gui::GUI_DESKTOP_RECLAIM_SPACE.text(locale))
@@ -456,7 +456,8 @@ pub(super) fn external_cleanup(
             gui::GUI_DESKTOP_CLEANUP_APPLY_ENGINE_UNSUPPORTED.text(locale),
         ))
         .child(
-            Button::new("review-external-cleanup")
+            ActionIcon::Inspect
+                .button("review-external-cleanup")
                 .outline()
                 .label(gui::GUI_SYSTEM_DISK_REVIEW.text(locale))
                 .disabled(reviewed.is_empty())
@@ -566,7 +567,8 @@ pub(super) fn show_cleanup_review(
             )
             .footer(
                 dialog_actions(locale, palette).child(
-                    Button::new("close-cleanup-review")
+                    ActionIcon::Close
+                        .button("close-cleanup-review")
                         .outline()
                         .small()
                         .label(gui::GUI_DESKTOP_CLOSE.text(locale))

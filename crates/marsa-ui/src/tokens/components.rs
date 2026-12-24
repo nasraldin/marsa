@@ -1,4 +1,4 @@
-//! Resolve GPUI Component control states from the Figma semantic palette.
+//! Resolve GPUI Component control states from the semantic palette.
 
 use gpui::{App, Hsla, px};
 use gpui_component::{Theme, ThemeMode};
@@ -108,6 +108,27 @@ impl Palette {
                 .into();
             theme.font_size = px(rem_size(display.ui_font_size));
             theme.mono_font_family = Family::Mono.name().into();
+        });
+    }
+}
+
+impl Palette {
+    /// Preview-only control surfaces. Retain focus rings and semantic status colours.
+    pub fn apply_workspace_controls(self, cx: &mut App) {
+        let [face, ink] = self.workspace_action().map(Hsla::from);
+        Theme::update(cx, |theme| {
+            theme.radius = px(super::workspace::CONTROL_RADIUS);
+            let c = &mut theme.colors;
+            c.button_primary = face;
+            c.button_primary_foreground = ink;
+            c.button_primary_hover = self.color(ColorToken::AccentHover).into();
+            c.button_primary_active = self.color(ColorToken::AccentPressed).into();
+            c.button = self.color(ColorToken::WorkspaceRail).into();
+            c.button_secondary = c.button;
+            // The thumb stays legible on both the neutral track and the
+            // active accent, including in the dark Appearance panel.
+            c.switch = self.color(ColorToken::BorderControl).into();
+            c.switch_thumb = ink;
         });
     }
 }

@@ -1,5 +1,6 @@
 //! Explicit confirmation for stopped and running container removal.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 
 use marsa_ui::{gui_keys as gui, tokens::typography::ui_size};
@@ -11,9 +12,7 @@ use marsa_ui::{
     direction::{LogicalStyle as _, isolate_technical_text, row},
     gpui::{Context, InteractiveElement as _, ParentElement as _, Styled as _, Window, div, px},
     gpui_component::{
-        Disableable as _, WindowExt as _,
-        button::{Button, ButtonVariants as _},
-        checkbox::Checkbox,
+        Disableable as _, WindowExt as _, button::ButtonVariants as _, checkbox::Checkbox,
     },
 };
 
@@ -41,9 +40,10 @@ pub(super) fn open(
     window: &mut Window,
     cx: &mut Context<ContainerView>,
 ) {
-    let Some(services) = view.services.clone() else {
+    let services = view.services.clone();
+    if services.is_none() && !cfg!(feature = "qualification") {
         return;
-    };
+    }
     if view.command_pending || window.has_active_dialog(cx) {
         return;
     }
@@ -104,6 +104,19 @@ pub(super) fn open(
             if force_required && !force_for_action.get() {
                 return false;
             }
+            let Some(services) = &services else {
+                #[cfg(all(feature = "qualification", feature = "design-preview"))]
+                if endpoint.is_none() {
+                    let ids = targets_for_action
+                        .iter()
+                        .map(|t| t.id.clone())
+                        .collect::<Vec<_>>();
+                    return pending_view
+                        .update(cx, |view, cx| view.edit_fixture(&ids, None, cx))
+                        .unwrap_or(false);
+                }
+                return false;
+            };
             pending_view
                 .update(cx, |view, cx| {
                     if view.command_pending {
@@ -185,6 +198,19 @@ pub(super) fn open(
                 )
                 .child(list::state_pill(&target.state, palette, locale, cx))
             }));
+        let blocked = force_required && !force.get();
+        let confirm = ActionIcon::Remove
+            .button("confirm-container-removal")
+            .danger();
+        let confirm = if blocked {
+            confirm.accessibility_label(action.clone()).child(
+                div()
+                    .text_color(color(palette, ColorToken::TextPrimary))
+                    .child(action.clone()),
+            )
+        } else {
+            confirm.label(action.clone())
+        };
         let description = if force_required {
             gui::GUI_DESKTOP_SOME_CONTAINERS_ARE_RUNNING_REVIEW_THE_LIST_BEFORE_YOU_CONTINU
                 .text(locale)
@@ -247,22 +273,17 @@ pub(super) fn open(
             .footer(
                 dialog_actions(locale, palette)
                     .child(
-                        Button::new("cancel-container-removal")
+                        ActionIcon::Close
+                            .button("cancel-container-removal")
                             .outline()
                             .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
-                    .child(
-                        Button::new("confirm-container-removal")
-                            .danger()
-                            .label(action.clone())
-                            .disabled(force_required && !force.get())
-                            .on_click(move |_, window, cx| {
-                                if click_submit(cx) {
-                                    window.close_dialog(cx);
-                                }
-                            }),
-                    ),
+                    .child(confirm.disabled(blocked).on_click(move |_, window, cx| {
+                        if click_submit(cx) {
+                            window.close_dialog(cx);
+                        }
+                    })),
             )
     });
 }

@@ -1,5 +1,6 @@
 //! Machine settings for the exact Lima instance that owns a Docker socket.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::docker::{
     LimaInstance, LimaSettings, LimaSettingsError, LimaSettingsUpdate, ManagedEndpointTransport,
 };
@@ -286,28 +287,32 @@ impl SystemView {
     ) -> Button {
         let vm = self.lima_vm(VmScope::Machine);
         let editing = vm.is_some_and(|vm| vm.editing);
-        Button::new("edit-lima-machine-resources")
-            .outline()
-            .disabled(vm.is_none_or(|vm| {
-                vm.task.is_some()
-                    || (!editing && vm.original.is_none_or(|settings| !settings.stopped))
-            }))
-            .label(if editing {
-                gui::GUI_DESKTOP_CANCEL.text(locale)
-            } else {
-                gui::GUI_DESKTOP_EDIT_RESOURCES.text(locale)
-            })
-            .on_click(cx.listener(|this, _, window, cx| {
-                if let Some(vm) = this.lima_vm_mut(VmScope::Machine) {
-                    vm.editing = !vm.editing;
-                    if !vm.editing
-                        && let Some(settings) = vm.original
-                    {
-                        vm.show(settings, window, cx);
-                    }
-                    cx.notify();
+        (if editing {
+            ActionIcon::Close
+        } else {
+            ActionIcon::Edit
+        })
+        .button("edit-lima-machine-resources")
+        .outline()
+        .disabled(vm.is_none_or(|vm| {
+            vm.task.is_some() || (!editing && vm.original.is_none_or(|settings| !settings.stopped))
+        }))
+        .label(if editing {
+            gui::GUI_DESKTOP_CANCEL.text(locale)
+        } else {
+            gui::GUI_DESKTOP_EDIT_RESOURCES.text(locale)
+        })
+        .on_click(cx.listener(|this, _, window, cx| {
+            if let Some(vm) = this.lima_vm_mut(VmScope::Machine) {
+                vm.editing = !vm.editing;
+                if !vm.editing
+                    && let Some(settings) = vm.original
+                {
+                    vm.show(settings, window, cx);
                 }
-            }))
+                cx.notify();
+            }
+        }))
     }
 
     pub(in crate::screens::system) fn lima_machine_editor(
@@ -774,7 +779,8 @@ impl SystemView {
         }
         body.child(
             row(locale).child(
-                Button::new("apply-lima-settings")
+                ActionIcon::Confirm
+                    .button("apply-lima-settings")
                     .primary()
                     .label(gui::GUI_ENVIRONMENT_LIMA_APPLY.text(locale))
                     .disabled(disabled || shrinks || !changed)

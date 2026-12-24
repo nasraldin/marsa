@@ -1,12 +1,18 @@
 //! Native workspace, window commands and screen routing.
 
+use crate::screens::workspace::{self, PREVIEW};
+use marsa_ui::gpui::prelude::FluentBuilder as _;
+mod appearance;
 mod background;
 mod environment;
 mod environment_health;
 mod overview;
+#[cfg(feature = "qualification")]
+pub(crate) mod review;
 
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 mod navigation;
+mod notifications;
 mod onboarding;
 mod palette;
 mod session;
@@ -40,17 +46,28 @@ use crate::{
         containers::ContainerView,
         external_inventory::{Environment, ExternalWorkspace, Workspaces},
         resources::{self, ResourceKind, ResourcesView},
-        system::{OpenRoute, SelectContext, SystemView},
+        system::{OpenRoute, SelectContext, SetupRequired, SystemView},
     },
     services::{EngineAction, Services},
     store::AppState,
 };
 pub(crate) use navigation::Route;
 
+/// View controls send only presentation values. The shell merges these into
+/// the active draft so stale menu state cannot change the environment or theme.
+#[derive(Clone, Debug, PartialEq, gpui::Action)]
+#[action(no_json)]
+pub(crate) struct ChangeResourceView(pub marsa_ui::preferences::WorkspacePreferences);
+
 actions!(
     marsa,
     [
         OpenCommandPalette,
+        EditAppearance,
+        ChooseWorkspace,
+        EditOverview,
+        FindContainers,
+        ToggleSidebar,
         CloseCommandPalette,
         StartEngineFromScreen,
         NavigateToContainers,
@@ -60,6 +77,14 @@ actions!(
 );
 
 pub(crate) fn bind_keys(cx: &mut App) {
+    if PREVIEW {
+        cx.bind_keys([
+            KeyBinding::new("cmd-alt-s", ChooseWorkspace, Some("MarsaDesktop")),
+            KeyBinding::new("cmd-alt-a", EditAppearance, Some("MarsaDesktop")),
+            KeyBinding::new("cmd-f", FindContainers, Some("MarsaDesktop")),
+            KeyBinding::new("cmd-b", ToggleSidebar, Some("MarsaDesktop")),
+        ]);
+    }
     cx.bind_keys([
         KeyBinding::new("cmd-k", OpenCommandPalette, Some("MarsaDesktop")),
         KeyBinding::new("escape", CloseCommandPalette, Some("MarsaDesktop")),
@@ -73,8 +98,13 @@ pub(crate) struct Desktop {
     route: Route,
     overview: overview::Overview,
     health_alerts: environment_health::HealthAlerts,
+    notifications: notifications::Notifications,
     focus: FocusHandle,
     collapsed: bool,
+    intro: Option<status::Intro>,
+    options: marsa_ui::preferences::WorkspacePreferences,
+    editor: Option<appearance::Editor>,
+    profile_notice: Option<marsa_ui::TextKey>,
     locale: Locale,
     system_locale: Locale,
     palette: Palette,
@@ -86,6 +116,8 @@ pub(crate) struct Desktop {
     display: DisplaySettings,
     state: AppState,
     external_inventory: Workspaces,
+    #[cfg(all(feature = "qualification", feature = "design-preview"))]
+    initial_socket: Option<String>,
     environment: Entity<Environment>,
     _context_subscription: Subscription,
     _context_picker_subscription: Subscription,
@@ -97,6 +129,8 @@ pub(crate) struct Desktop {
     system: Entity<SystemView>,
     query: Entity<InputState>,
     palette_open: bool,
+    bell_focus: FocusHandle,
+    picker_focus: FocusHandle,
     palette_focus: FocusHandle,
     palette_previous_focus: Option<WeakFocusHandle>,
     palette_index: usize,
@@ -106,13 +140,9 @@ pub(crate) struct Desktop {
     _resource_subscription: marsa_ui::gpui::Subscription,
     _route_subscription: Subscription,
     _store: Option<Task<()>>,
-    setup_probe: Option<Task<()>>,
     _inventory_refresh: Option<Task<()>>,
-    auto_start_task: Option<Task<()>>,
     onboarding: Option<onboarding::Setup>,
     setup_task: Option<Task<()>>,
-    setup_complete: bool,
-    auto_start_pending: bool,
 }
 
 impl Desktop {
@@ -120,9 +150,48 @@ impl Desktop {
         let focus = cx.focus_handle();
         let initial_focus = focus.clone();
         window.on_next_frame(move |window, cx| initial_focus.focus(window, cx));
+        #[cfg(all(feature = "qualification", feature = "design-preview"))]
+        if review::live() {
+            return review::external(window, locale, focus, cx);
+        }
         let services = session::attach(window, locale, cx);
+        Self::compose(window, locale, services, focus, cx)
+    }
+
+    fn compose(
+        window: &mut Window,
+        locale: Locale,
+        services: Option<Arc<Services>>,
+        focus: FocusHandle,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let accent = AccentColor::default();
         let palette = palette_for(window, Theme::System).with_accent(accent);
+        let intro = if PREVIEW {
+            status::Intro::claim(cx)
+        } else {
+            None
+        };
+        if intro.is_some() {
+            cx.observe_window_activation(window, |this, window, cx| {
+                this.update_intro(window, cx);
+            })
+            .detach();
+            cx.observe_window_visibility(window, |this, _, window, cx| {
+                this.update_intro(window, cx);
+            })
+            .detach();
+        }
+        if PREVIEW && services.is_some() {
+            cx.observe_window_visibility(window, |this, visible, _, cx| {
+                if !visible.is_visible() {
+                    this.suspend_overview(cx);
+                    this.monitor_environment_health(false, cx);
+                }
+                cx.notify();
+            })
+            .detach();
+        }
         let _appearance_subscription = cx.observe_window_appearance(window, |this, window, cx| {
             if this.appearance_preference == Theme::System {
                 this.sync_appearance(window, cx);
@@ -130,9 +199,24 @@ impl Desktop {
                 cx.notify();
             }
         });
-        let environment = cx.new(|_| Environment::load());
-        let _context_subscription = cx.observe(&environment, |this, environment, cx| {
-            environment.read(cx).save();
+        #[cfg(all(feature = "qualification", feature = "design-preview"))]
+        let isolated = review::live();
+        #[cfg(not(all(feature = "qualification", feature = "design-preview")))]
+        let isolated = false;
+        let environment = cx.new(|_| {
+            if isolated {
+                Environment::Marsa
+            } else {
+                Environment::load()
+            }
+        });
+        let _context_subscription = cx.observe(&environment, move |this, environment, cx| {
+            if !isolated {
+                environment.read(cx).save();
+            }
+            this.notifications = Default::default();
+            // Cancel old requests at selection time, even before the next draw.
+            this.overview = overview::Overview::default();
             let selection = environment.read(cx).clone();
             this.resources
                 .update(cx, |view, _| view.switch_environment());
@@ -155,6 +239,10 @@ impl Desktop {
         .detach();
         let selection = environment.read(cx).clone();
         let system = cx.new(|cx| SystemView::new(services.clone(), selection, window, cx));
+        cx.subscribe(&system, |this, _, _: &SetupRequired, cx| {
+            this.begin_setup(cx)
+        })
+        .detach();
         let _context_picker_subscription =
             cx.subscribe(&system, |this, _, SelectContext(selection), cx| {
                 this.select_environment(selection.clone(), cx);
@@ -170,9 +258,11 @@ impl Desktop {
         let _route_subscription = cx.subscribe(&system, |this, _, OpenRoute(route), cx| {
             this.navigate(*route, cx);
         });
-        let _subscription = cx.observe(&system, |this, system, cx| {
+        let _subscription = cx.observe(&system, move |this, system, cx| {
             let preferences = system.read(cx).preferences();
-            this.accent = system.read(cx).accent();
+            if !PREVIEW {
+                this.accent = system.read(cx).accent();
+            }
             this.display = system.read(cx).display_settings();
             let log_settings = system.read(cx).log_settings();
             this.containers.update(cx, |view, cx| {
@@ -190,6 +280,15 @@ impl Desktop {
             let inventory = system.read(cx).external_inventory();
             if !Arc::ptr_eq(&this.external_inventory, inventory) {
                 this.external_inventory = inventory.clone();
+                #[cfg(all(feature = "qualification", feature = "design-preview"))]
+                if this.environment.read(cx).includes_marsa()
+                    && let Some(item) =
+                        review::initial_match(&mut this.initial_socket, inventory.iter(), |w| {
+                            w.endpoint.socket()
+                        })
+                {
+                    this.select_environment(Environment::from(item.as_ref()), cx);
+                }
                 this.containers.update(cx, |view, cx| {
                     view.set_external_inventory(this.external_inventory.clone(), cx);
                 });
@@ -263,8 +362,13 @@ impl Desktop {
             route: Route::Overview,
             overview: overview::Overview::default(),
             health_alerts: environment_health::HealthAlerts::default(),
+            notifications: Default::default(),
             focus,
             collapsed: false,
+            intro,
+            options: Default::default(),
+            editor: None,
+            profile_notice: None,
             locale,
             system_locale: locale,
             palette,
@@ -276,6 +380,8 @@ impl Desktop {
             display: DisplaySettings::default(),
             state,
             external_inventory: Arc::from([]),
+            #[cfg(all(feature = "qualification", feature = "design-preview"))]
+            initial_socket: None,
             environment,
             _context_subscription,
             _context_picker_subscription,
@@ -287,6 +393,8 @@ impl Desktop {
             system,
             query,
             palette_open: false,
+            bell_focus: cx.focus_handle(),
+            picker_focus: cx.focus_handle(),
             palette_focus: cx.focus_handle(),
             palette_previous_focus: None,
             palette_index: 0,
@@ -296,58 +404,48 @@ impl Desktop {
             _resource_subscription,
             _route_subscription,
             _store: store,
-            setup_probe: None,
             _inventory_refresh: None,
-            auto_start_task: None,
             onboarding: None,
             setup_task: None,
-            setup_complete: false,
-            auto_start_pending: true,
         }
+    }
+
+    fn update_intro(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(intro) = &self.intro else { return };
+        // A window may be inactive while being created. Once playback has
+        // begun, losing visibility or focus retires it for this app session.
+        if matches!(intro, status::Intro::Playing { .. })
+            && !(window.is_visible() && window.is_window_active())
+        {
+            self.intro = None;
+        }
+        cx.notify();
+    }
+
+    fn navigation_constrained(&self, window: &Window) -> bool {
+        PREVIEW
+            && workspace::layouts::layout(self.options.design).icons_only(
+                f32::from(window.viewport_size().width),
+                self.display.ui_font_size != marsa_ui::preferences::UiFontSize::Default,
+                Route::WORKSPACE.len() + Route::SYSTEM.len(),
+            )
+    }
+
+    fn toggle_navigation(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.navigation_constrained(window) || (PREVIEW && self.editor_saving()) {
+            return;
+        }
+        self.collapsed = !self.collapsed;
+        if PREVIEW {
+            self.options.set_collapsed(self.collapsed);
+            workspace::set_columns(self.options, cx);
+            self.save_display(cx);
+        }
+        cx.notify();
     }
 
     fn engine(&self) -> Option<EngineState> {
         self.state.engine().map(|engine| engine.state())
-    }
-
-    fn prepare_auto_start(&mut self, cx: &mut Context<Self>) {
-        if self.state.daemon().is_none() {
-            self.setup_probe = None;
-            return;
-        }
-        if !self.setup_complete && self.setup_probe.is_none() {
-            self.setup_probe = self
-                .services
-                .as_deref()
-                .map(|services| onboarding::probe(services, cx));
-        }
-        if !self.auto_start_pending || !self.setup_complete || self.onboarding.is_some() {
-            return;
-        }
-        let Some(state) = self
-            .engine()
-            .filter(|state| *state != EngineState::Unspecified)
-        else {
-            return;
-        };
-        self.auto_start_pending = false;
-        if state != EngineState::Stopped || !self.environment.read(cx).includes_marsa() {
-            return;
-        }
-        let Some(services) = &self.services else {
-            return;
-        };
-        let Ok(request_id) = marsa_client::request_id() else {
-            return;
-        };
-        let mut pending = services.dispatch(crate::services::Command::Engine {
-            action: EngineAction::Start,
-            request_id,
-        });
-        self.auto_start_task = Some(cx.spawn(async move |desktop, cx| {
-            let _ = pending.result().await;
-            let _ = desktop.update(cx, |desktop, _| desktop.auto_start_task = None);
-        }));
     }
 
     fn active_workspace(&self, cx: &App) -> Option<&ExternalWorkspace> {
@@ -361,6 +459,14 @@ impl Desktop {
     fn context_engine(&self, cx: &App) -> Option<EngineState> {
         if self.environment.read(cx).includes_marsa() {
             return self.engine();
+        }
+        if PREVIEW && self.route == Route::Overview {
+            if self.overview.disconnected() {
+                return Some(EngineState::Failed);
+            }
+            if self.overview.checking_connection() {
+                return Some(EngineState::Starting);
+            }
         }
         Some(if self.active_workspace(cx).is_some() {
             EngineState::Ready
@@ -407,6 +513,7 @@ impl Desktop {
         ) {
             self.resources.update(cx, |view, _| view.leave());
         }
+        self.notifications.open = false;
         self.route = route;
         self._inventory_refresh = self
             .services
@@ -461,7 +568,6 @@ impl Desktop {
         if !self.environment.read(cx).includes_marsa() {
             return;
         }
-        self.auto_start_pending = false;
         self.palette_open = false;
         self.palette_previous_focus = None;
         self.system.update(cx, |view, cx| {
@@ -471,12 +577,18 @@ impl Desktop {
     }
 
     fn sync_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let palette = palette_for(window, self.appearance_preference).with_accent(self.accent);
+        let mut palette = palette_for(window, self.appearance_preference).with_accent(self.accent);
+        if PREVIEW && let Some(raw) = self.options.custom_accent {
+            palette = palette.with_custom_accent(raw);
+        }
         if self.themed_palette != Some((palette, self.locale, self.display)) {
             self.themed_palette = Some((palette, self.locale, self.display));
             self.resources
                 .update(cx, |view, cx| view.set_locale(self.locale, window, cx));
             palette.apply_to_components(self.locale, self.display, cx);
+            if PREVIEW {
+                palette.apply_workspace_controls(cx);
+            }
         }
         if palette != self.palette || self.container_locale != self.locale {
             self.palette = palette;
@@ -486,6 +598,30 @@ impl Desktop {
             });
         }
     }
+}
+
+/// Move the native scroll track into the existing logical page inset.
+/// GPUI overlays a 16 px hit target. The extra viewport width and content
+/// padding cancel exactly, so controls line up with the fixed header.
+fn inset_scroll(id: &'static str, content: impl IntoElement, inset: f32, cx: &App) -> gpui::Div {
+    use marsa_ui::direction::LogicalStyle as _;
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .margin_end(px(-inset), cx)
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .padding_end(px(inset), cx)
+                .child(content)
+                .overflow_y_scrollbar()
+                .id(id),
+        )
 }
 
 impl Render for Desktop {
@@ -498,16 +634,32 @@ impl Render for Desktop {
         window.set_rem_size(px(rem_size(self.display.ui_font_size)));
         self.sync_appearance(window, cx);
         let palette = self.palette;
-        self.prepare_auto_start(cx);
-        self.prepare_overview(cx);
-        self.monitor_environment_health(cx);
-        let screen = ScreenContext {
-            locale: self.locale,
-            palette,
-            display: self.display,
-            state: &self.state,
-            services: self.services.as_ref(),
-        };
+        if PREVIEW && let Some(selector) = self.style_selector(window, cx) {
+            self.intro = None;
+            self.suspend_overview(cx);
+            self.notifications.open = false;
+            self.monitor_environment_health(false, cx);
+            return div()
+                .id("style-preview")
+                .size_full()
+                .text_color(color(palette, ColorToken::TextPrimary))
+                .bg(appearance::background(palette, self.options))
+                .key_context("MarsaDesktop")
+                .on_action(cx.listener(|this, _: &CloseCommandPalette, window, cx| {
+                    this.dismiss_editor(false, window, cx);
+                }))
+                .child(workspace::controls::reveal(
+                    div().size_full().child(selector),
+                    "style-picker",
+                ))
+                .into_any_element();
+        }
+        if PREVIEW && self.services.is_some() && !window.is_visible() {
+            self.suspend_overview(cx);
+        } else {
+            self.prepare_overview(cx);
+        }
+        self.monitor_environment_health(window.is_visible(), cx);
         let route = self.route;
         let local = self.environment.read(cx).includes_marsa();
         let failed = local
@@ -527,7 +679,24 @@ impl Render for Desktop {
                 system.prepare_lima_machine(lima, window, cx)
             });
         }
-        let sidebar = sidebar::render(self, cx);
+        if PREVIEW && self.collapsed != self.options.collapsed {
+            self.options.set_collapsed(self.collapsed);
+            workspace::set_columns(self.options, cx);
+        }
+        let (top, sidebar) = sidebar::render(self, window, cx);
+        let screen = ScreenContext {
+            locale: self.locale,
+            palette,
+            display: self.display,
+            state: &self.state,
+            services: self.services.as_ref(),
+        };
+        let layout = workspace::layouts::layout(self.options.design);
+        let panel = self.appearance_panel(window, cx);
+        let docked = panel.is_some() && window.viewport_size().width >= px(1350.);
+        if PREVIEW {
+            workspace::set_docked(docked, cx);
+        }
         let header = row(self.locale)
             .justify_between()
             .gap_3()
@@ -579,6 +748,21 @@ impl Render for Desktop {
                     .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx))),
             );
 
+        let header = if PREVIEW {
+            let title = if failed {
+                gui::GUI_SYSTEM_ENGINE_FAILED_TITLE.text(self.locale)
+            } else {
+                route.name(self.locale)
+            };
+            let actions = if route == Route::Overview {
+                self.overview_actions(&screen, cx)
+            } else {
+                div()
+            };
+            workspace::page_header(&screen, title, None, actions)
+        } else {
+            header
+        };
         let mut owns_scroll = false;
         let view = if route == Route::Overview {
             self.overview_screen(&screen, window, cx).into_any_element()
@@ -587,6 +771,7 @@ impl Render for Desktop {
                 view.failed_engine(&screen, cx).into_any_element()
             })
         } else if route == Route::Reports || (route == Route::Activity && !local) {
+            owns_scroll = route == Route::Reports;
             let endpoint = self
                 .active_workspace(cx)
                 .map(|workspace| workspace.endpoint.clone());
@@ -665,6 +850,14 @@ impl Render for Desktop {
             .child(view);
         let content = if owns_scroll {
             content.overflow_hidden().into_any_element()
+        } else if PREVIEW && route == Route::Overview {
+            inset_scroll(
+                "overview-scroll",
+                content.flex_none(),
+                workspace::density(cx).inset(),
+                cx,
+            )
+            .into_any_element()
         } else {
             content.overflow_y_scrollbar().into_any_element()
         };
@@ -679,6 +872,16 @@ impl Render for Desktop {
             .pt(px(20.))
             .px_4()
             .pb_4()
+            .when(PREVIEW, |main| {
+                main.px(px(workspace::density(cx).inset()))
+                    .pt(px(18.))
+                    .when(layout.page.dense_header, |el| el.pt_2().pb_1())
+                    .rounded(px(marsa_ui::tokens::workspace::page_radius(
+                        self.options.corners,
+                    )))
+                    .overflow_hidden()
+                    .bg(color(palette, ColorToken::Workspace))
+            })
             .children((route != Route::Containers || failed).then_some(header))
             .child(content);
         screen
@@ -687,13 +890,73 @@ impl Render for Desktop {
             .track_focus(&self.focus)
             .key_context("MarsaDesktop")
             .tab_group()
+            .when(PREVIEW, |page| {
+                page.on_action(
+                    cx.listener(|this, _: &EditOverview, window, cx| {
+                        this.edit_overview(window, cx)
+                    }),
+                )
+                .on_action(cx.listener(|this, _: &ChooseWorkspace, window, cx| {
+                    this.select_style(false, window, cx)
+                }))
+                .on_action(
+                    cx.listener(|this, change: &ChangeResourceView, window, cx| {
+                        use marsa_ui::gpui_component::WindowExt as _;
+                        if this.route != Route::Containers
+                            || this.palette_open
+                            || this.editor_saving()
+                            || this.onboarding.is_some()
+                            || window.has_active_dialog(cx)
+                        {
+                            return;
+                        }
+                        let mut next = this.current_options(cx);
+                        next.containers = change.0.containers;
+                        next.compact = change.0.compact;
+                        next.show_id = change.0.show_id;
+                        next.show_age = change.0.show_age;
+                        next.show_ports = change.0.show_ports;
+                        this.apply_options(next, window, cx);
+                        this.save_display(cx);
+                    }),
+                )
+                .on_action(cx.listener(|this, _: &EditAppearance, window, cx| {
+                    this.edit_appearance(window, cx)
+                }))
+                .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
+                    use marsa_ui::gpui_component::WindowExt as _;
+                    if !this.palette_open
+                        && this.onboarding.is_none()
+                        && !window.has_active_dialog(cx)
+                    {
+                        this.toggle_navigation(window, cx);
+                    }
+                }))
+            })
+            .when(PREVIEW, |page| {
+                page.on_action(cx.listener(|this, _: &FindContainers, window, cx| {
+                    use marsa_ui::gpui_component::WindowExt as _;
+                    if this.route == Route::Containers
+                        && !this.palette_open
+                        && !window.has_active_dialog(cx)
+                        && this.onboarding.is_none()
+                    {
+                        this.containers
+                            .update(cx, |view, cx| view.focus_search(window, cx));
+                    } else {
+                        cx.propagate();
+                    }
+                }))
+            })
             .on_action(cx.listener(|this, _: &OpenCommandPalette, window, cx| {
                 if this.onboarding.is_none() {
                     this.open_palette(window, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &CloseCommandPalette, window, cx| {
-                if this.onboarding.is_some() {
+                if this.editor.is_some() && !this.palette_open {
+                    this.dismiss_editor(false, window, cx);
+                } else if this.onboarding.is_some() {
                     this.dismiss_setup(cx);
                 } else {
                     this.close_palette(window, cx);
@@ -704,33 +967,90 @@ impl Render for Desktop {
             }))
             .on_action(cx.listener(|this, _: &NavigateToContainers, window, cx| {
                 this.close_palette(window, cx);
+                if PREVIEW {
+                    this.focus.focus(window, cx);
+                }
                 this.navigate(Route::Containers, cx);
             }))
             .on_action(cx.listener(|this, _: &NavigateToDisk, window, cx| {
                 this.close_palette(window, cx);
+                if PREVIEW {
+                    this.focus.focus(window, cx);
+                }
                 this.navigate(Route::Disk, cx);
             }))
             .on_action(cx.listener(|this, _: &NavigateToSettings, window, cx| {
                 this.close_palette(window, cx);
+                if PREVIEW {
+                    this.focus.focus(window, cx);
+                }
                 this.navigate(Route::Settings, cx);
             }))
             .size_full()
             .relative()
             .bg(color(palette, ColorToken::BgCanvas))
-            .child(background::render(palette, self.accent))
+            .when(!PREVIEW, |page| {
+                page.child(background::render(palette, self.accent))
+            })
+            .when(PREVIEW, |page| {
+                page.bg(appearance::background(palette, self.options))
+                    .children(appearance::wave(palette, self.options, 1.))
+            })
             .text_color(color(palette, ColorToken::TextPrimary))
             .child(if self.onboarding.is_some() {
                 self.setup_view(cx).into_any_element()
             } else {
-                row(self.locale)
+                div()
                     .size_full()
+                    .flex()
+                    .flex_col()
                     .p_2()
-                    .child(sidebar)
-                    .child(main)
+                    .children(top)
+                    .child(
+                        row(self.locale)
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .items_start()
+                            .children(sidebar)
+                            .child(main)
+                            .children(panel.map(|p| {
+                                use marsa_ui::direction::LogicalStyle as _;
+                                let p = p.when(!docked, |p| {
+                                    p.absolute()
+                                        .inset_end(px(8.), cx)
+                                        .top_0()
+                                        .bottom_0()
+                                        .shadow_lg()
+                                        .border_1()
+                                        .border_color(color(palette, ColorToken::BorderSubtle))
+                                        .occlude()
+                                });
+                                workspace::controls::reveal(p, "appearance-panel")
+                            })),
+                    )
                     .into_any_element()
             })
             .children(self.onboarding.is_none().then_some(toast).flatten())
             .children(self.palette_open.then(|| self.command_palette(cx)))
+            .children(self.profile_notice.map(|key| {
+                toast::render(
+                    "preview-profile",
+                    self.locale,
+                    self.palette,
+                    toast::Tone::Warning,
+                    key.text(self.locale),
+                    Some(
+                        toast::dismiss_button("dismiss-profile", self.locale, self.palette)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.profile_notice = None;
+                                cx.notify();
+                            })),
+                    ),
+                    cx,
+                )
+            }))
+            .into_any_element()
     }
 }
 

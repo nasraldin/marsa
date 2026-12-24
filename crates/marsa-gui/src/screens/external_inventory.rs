@@ -261,3 +261,82 @@ mod tests {
         assert!(Environment::decode(&"a".repeat(8193)).includes_marsa());
     }
 }
+
+pub(crate) fn workspace_mark(
+    workspace: &ExternalWorkspace,
+    name: &str,
+    icon: marsa_ui::preferences::EnvironmentIcon,
+) -> &'static str {
+    let virtualized = workspace.endpoint.managed_id().is_none()
+        && (workspace.endpoint.lima_instance().is_some()
+            || workspace.source.starts_with("Colima · "));
+    provider_mark(
+        name,
+        Some(&workspace.source),
+        virtualized,
+        super::system::environment_icon_path(icon),
+    )
+}
+
+pub(crate) fn provider_mark(
+    name: &str,
+    source: Option<&str>,
+    virtualized: bool,
+    fallback: &'static str,
+) -> &'static str {
+    source
+        .and_then(marsa_ui::brand_mark_for_source)
+        .or_else(|| marsa_ui::brand_mark_for_source(name))
+        .unwrap_or(if virtualized {
+            "icons/laptop.svg"
+        } else {
+            fallback
+        })
+}
+
+/// Render a context glyph. Brand SVGs/PNGs use `img` so theme tinting cannot recolor them.
+pub(crate) fn engine_mark(
+    path: &'static str,
+    size: f32,
+    tint: Option<marsa_ui::gpui::Hsla>,
+) -> marsa_ui::gpui::AnyElement {
+    use marsa_ui::{
+        gpui::{IntoElement as _, img, svg},
+        is_brand_mark,
+    };
+    if is_brand_mark(path) {
+        img(path).size(px(size)).flex_shrink_0().into_any_element()
+    } else {
+        let mut glyph = svg().path(path).size(px(size));
+        if let Some(tint) = tint {
+            glyph = glyph.text_color(tint);
+        }
+        glyph.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::provider_mark;
+    #[test]
+    fn a_provider_keeps_its_artwork_across_rename_and_disconnect() {
+        let mark = provider_mark("Lima · docker", None, true, "icons/server.svg");
+        assert_eq!(mark, "marsa/docker.svg");
+        assert_eq!(
+            provider_mark("Dev", Some("Lima · docker"), true, "icons/server.svg"),
+            mark
+        );
+        assert_eq!(
+            provider_mark("Podman", None, false, "icons/server.svg"),
+            "marsa/podman.svg"
+        );
+        assert_eq!(
+            provider_mark("My VM", None, true, "icons/server.svg"),
+            "icons/laptop.svg"
+        );
+        assert_eq!(
+            provider_mark("Custom", None, false, "icons/globe.svg"),
+            "icons/globe.svg"
+        );
+    }
+}

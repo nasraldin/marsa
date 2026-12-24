@@ -55,7 +55,7 @@ pub(super) use resources::ResourceInputs;
 pub(super) use update::UpdatePanel;
 
 /// A destination in the Settings workspace.
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SettingsTab {
     General,
     Sharing,

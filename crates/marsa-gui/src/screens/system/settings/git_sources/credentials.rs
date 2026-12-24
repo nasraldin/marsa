@@ -1,5 +1,6 @@
 //! Keep the selected Git source visible while editing its Keychain credential.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::{
     ColorToken, Locale, Palette,
     gpui::{
@@ -8,7 +9,7 @@ use marsa_ui::{
     },
     gpui_component::{
         Disableable as _, WindowExt as _,
-        button::{Button, ButtonVariants as _},
+        button::ButtonVariants as _,
         input::{InputEvent, InputState},
     },
 };
@@ -76,13 +77,15 @@ impl SystemView {
                 .footer(
                     dialog_actions(locale, palette)
                         .child(
-                            Button::new("cancel-git-credential")
+                            ActionIcon::Close
+                                .button("cancel-git-credential")
                                 .outline()
                                 .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(
-                            Button::new("save-git-credential")
+                            ActionIcon::Save
+                                .button("save-git-credential")
                                 .primary()
                                 .label(gui::GUI_GIT_CREDENTIAL_SAVE.text(locale))
                                 .disabled(disabled)

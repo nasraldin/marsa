@@ -32,6 +32,12 @@ pub(crate) fn count_rows(count: usize) {
     ROWS.set(ROWS.get() + count);
 }
 
+/// Drain the fixture's per-thread row counter around one forced draw.
+#[cfg(feature = "design-preview")]
+pub(crate) fn take_row_count() -> usize {
+    ROWS.replace(0)
+}
+
 struct Images {
     state: AppState,
     view: Entity<ResourcesView>,
@@ -169,12 +175,16 @@ impl Fixture {
 }
 
 fn ready(data: DockerInventory) -> AppState {
+    snapshot(data, EngineState::Ready)
+}
+
+pub(crate) fn snapshot(data: DockerInventory, engine: EngineState) -> AppState {
     let store = Store::default();
     store.apply(
         DaemonEvent {
             body: Some(Body::Snapshot(DaemonSnapshot {
                 engine: Some(EngineStatus {
-                    state: EngineState::Ready.into(),
+                    state: engine.into(),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -188,6 +198,48 @@ fn ready(data: DockerInventory) -> AppState {
 }
 
 async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> Result<(), String> {
+    if std::env::var_os("MARSA_REVIEW").is_some() {
+        // A synchronous run otherwise finishes before GPUI can publish its first PNG.
+        use marsa_ui::gpui::{ImgResourceLoader, Resource};
+        let mut marks = vec![marsa_ui::MARSA_MARK];
+        if crate::screens::workspace::PREVIEW {
+            // Snapshot windows can close before the first async decode. Warm
+            // the actual separate layers used in the passive sidebar mark.
+            // The ordinary desktop still loads only the artwork it displays.
+            marks.extend([
+                "marsa/status/name/en-light.svg",
+                "marsa/status/name/en-dark.svg",
+                "marsa/status/name/ar-light.svg",
+                "marsa/status/name/ar-dark.svg",
+                "marsa/status/expanded/manta-rest.png",
+                "marsa/status/expanded/manta-stopped.png",
+                "marsa/status/compact/manta-rest.png",
+                "marsa/status/compact/manta-stopped.png",
+            ]);
+            for locale in [Locale::EnglishUs, Locale::Arabic] {
+                for palette in [Palette::Light, Palette::Dark] {
+                    marks.push(marsa_ui::workspace_logo(locale, palette.is_dark()));
+                }
+            }
+        }
+        for mark in marks {
+            let source = Resource::Embedded(mark.into());
+            let start = Instant::now();
+            loop {
+                if let Some(result) = cx.update(|cx| cx.fetch_asset::<ImgResourceLoader>(&source)) {
+                    result.map_err(|e| e.to_string())?;
+                    break;
+                }
+                if start.elapsed() > Duration::from_secs(5) {
+                    return Err("brand asset did not load".into());
+                }
+                cx.background_executor()
+                    .timer(Duration::from_millis(5))
+                    .await;
+            }
+        }
+        return crate::desktop::review::capture(cx, generate).await;
+    }
     let timer = cx.background_executor().clone();
     if std::env::var_os("MARSA_BENCH_VISIBLE").is_some() {
         return visible(cx, ready(generate(50_000))).await;
@@ -228,6 +280,26 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
                     fixture.frame(cx, &format!("{page}-{name}"), 0, Instant::now())?;
                     if !images {
                         assert!((1..120).contains(&ROWS.get()));
+                        fixture.containers.read(cx).logs.scroll_wrapped_history()?;
+                        fixture.frame(cx, "anchor", 1, Instant::now())?;
+                        let before = fixture
+                            .containers
+                            .read(cx)
+                            .logs
+                            .wrapped_anchor()
+                            .ok_or("missing log anchor")?;
+                        assert!((510..900).contains(&before));
+                        for step in 2..=5 {
+                            fixture.containers.update(cx, |view, cx| {
+                                view.logs.roll_wrapped_history();
+                                cx.notify();
+                            });
+                            fixture.frame(cx, "anchor", step, Instant::now())?;
+                            assert_eq!(
+                                fixture.containers.read(cx).logs.wrapped_anchor(),
+                                Some(before)
+                            );
+                        }
                     }
                     fixture.close(cx)
                 })?;
@@ -356,54 +428,7 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
     let state = ready(generate(100));
     for rate in [1_000, 10_000, 50_000, 100_000] {
         for sources in [1, 32] {
-            let case = format!("logs-{rate}-{sources}");
-            let runtime = Background::new().map_err(|e| e.to_string())?;
-            let fixture = cx.update(|cx| {
-                Fixture::open(cx, state.clone(), Locale::Arabic, Palette::Dark, false)
-            })?;
-            let start = Instant::now();
-            fixture.containers.update(cx, |view, cx| {
-                view.focused = view
-                    .state
-                    .containers()
-                    .keys()
-                    .next()
-                    .cloned()
-                    .map(ContainerTarget::Marsa);
-                view.set_tab(Tab::Logs, cx);
-                view.logs.set_stream_count(sources);
-                for i in 0..sources {
-                    view.stream_tasks.push(logs::follow(
-                        stream(&runtime, start, rate, i, sources),
-                        format!("svc-{i}").into(),
-                        cx,
-                    ));
-                }
-            });
-            for step in 0.. {
-                if start.elapsed() > Duration::from_secs(30) {
-                    return Err(format!("{case} timed out"));
-                }
-                let finished = cx.update(|cx| {
-                    let input = Instant::now();
-                    fixture
-                        .containers
-                        .update(cx, |view, cx| view.logs.exercise(step, cx));
-                    fixture.frame(cx, &case, step, input)?;
-                    Ok::<_, String>(step >= 14 && fixture.containers.read(cx).logs.finished(rate))
-                })?;
-                if finished {
-                    break;
-                }
-                timer.timer(Duration::from_millis(12)).await;
-            }
-            println!("delivery,{case},{}", start.elapsed().as_micros());
-            fixture.containers.update(cx, |view, cx| {
-                assert_eq!(view.stream_tasks.len(), sources);
-                view.close_detail(cx);
-                assert!(view.stream_tasks.is_empty());
-            });
-            cx.update(|cx| fixture.close(cx))?;
+            exercise_logs(cx, &state, rate, sources).await?;
         }
     }
     for i in 0..100 {
@@ -420,6 +445,64 @@ async fn run(cx: &mut AsyncApp, generate: impl Fn(usize) -> DockerInventory) -> 
         assert!(weak.upgrade().is_none(), "retained container view {i}");
         println!("close,{i},{}", start.elapsed().as_micros());
     }
+    Ok(())
+}
+
+/// Exercise the bounded service and view queues without a real engine.
+pub(crate) async fn exercise_logs(
+    cx: &mut AsyncApp,
+    state: &AppState,
+    rate: usize,
+    sources: usize,
+) -> Result<(), String> {
+    let timer = cx.background_executor().clone();
+    let case = format!("logs-{rate}-{sources}");
+    let runtime = Background::new().map_err(|e| e.to_string())?;
+    let fixture =
+        cx.update(|cx| Fixture::open(cx, state.clone(), Locale::Arabic, Palette::Dark, false))?;
+    let start = Instant::now();
+    fixture.containers.update(cx, |view, cx| {
+        view.focused = view
+            .state
+            .containers()
+            .keys()
+            .next()
+            .cloned()
+            .map(ContainerTarget::Marsa);
+        view.set_tab(Tab::Logs, cx);
+        view.logs.set_stream_count(sources);
+        for i in 0..sources {
+            view.stream_tasks.push(logs::follow(
+                stream(&runtime, start, rate, i, sources),
+                format!("svc-{i}").into(),
+                cx,
+            ));
+        }
+    });
+    for step in 0.. {
+        if start.elapsed() > Duration::from_secs(30) {
+            return Err(format!("{case} timed out"));
+        }
+        let finished = cx.update(|cx| {
+            let input = Instant::now();
+            fixture
+                .containers
+                .update(cx, |view, cx| view.logs.exercise(step, cx));
+            fixture.frame(cx, &case, step, input)?;
+            Ok::<_, String>(step >= 14 && fixture.containers.read(cx).logs.finished(rate))
+        })?;
+        if finished {
+            break;
+        }
+        timer.timer(Duration::from_millis(12)).await;
+    }
+    println!("delivery,{case},{}", start.elapsed().as_micros());
+    fixture.containers.update(cx, |view, cx| {
+        assert_eq!(view.stream_tasks.len(), sources);
+        view.close_detail(cx);
+        assert!(view.stream_tasks.is_empty());
+    });
+    cx.update(|cx| fixture.close(cx))?;
     Ok(())
 }
 
@@ -548,6 +631,17 @@ fn scroll_frame(
 
 /// Measure production views, injected log streams and window lifetimes without contacting Docker.
 pub fn qualify(generate: impl Fn(usize) -> DockerInventory + 'static) {
+    if std::env::var("MARSA_REVIEW").as_deref() == Ok("interactive") {
+        let _ = marsa_ui::run(move |window, cx, _| {
+            let state = if std::env::var_os("MARSA_REVIEW_STOPPED").is_some() {
+                snapshot(generate(0), EngineState::Stopped)
+            } else {
+                ready(generate(10))
+            };
+            crate::desktop::review::workspace(window, cx, state)
+        });
+        return;
+    }
     marsa_ui::run_qualification(move |cx| {
         cx.spawn(async move |cx| {
             if let Err(error) = run(cx, generate).await {
@@ -558,4 +652,275 @@ pub fn qualify(generate: impl Fn(usize) -> DockerInventory + 'static) {
         })
         .detach();
     });
+}
+
+impl ContainerView {
+    pub(crate) fn review_state(
+        &mut self,
+        state: AppState,
+        case: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.replace_snapshot(state, cx);
+        self.prepare_search(window, cx);
+        if case == "clear" {
+            self.set_status_filter(StatusFilter::All, cx);
+            self.query.clear();
+            if let Some(i) = &self.input {
+                i.update(cx, |v, cx| v.set_value("", window, cx));
+            }
+            self.review_scroll(0);
+        }
+        let ids = self.state.containers();
+        let n = match case {
+            "single" => 1,
+            "hidden" | "multi" | "confirm" | "pending" => 3,
+            "all" => ids.len(),
+            _ => 0,
+        };
+        self.selected = Rc::new(ids.keys().take(n).cloned().collect());
+        self.command_pending = case == "pending";
+        self.command_failed = case == "failure";
+        if case == "create" {
+            create::open(self, window, cx);
+        }
+        if case == "confirm" {
+            self.request_remove(self.selected.iter().cloned().collect(), window, cx);
+        }
+        for (name, tab) in [
+            ("detail", Tab::Overview),
+            ("logs", Tab::Logs),
+            ("stats", Tab::Stats),
+            ("inspect", Tab::Inspect),
+            ("terminal", Tab::Terminal),
+            ("files", Tab::Files),
+        ] {
+            if case == name
+                && let Some(id) = ids.keys().next()
+            {
+                self.open_detail(ContainerTarget::Marsa(id.clone()), cx);
+                self.set_tab(tab, cx);
+            }
+        }
+        if !super::super::workspace::PREVIEW {
+            self.mode = match case {
+                "cards" => list::ViewMode::Cards,
+                "tree" => list::ViewMode::Tree,
+                "list" | "calm" => list::ViewMode::List,
+                _ => list::ViewMode::Table,
+            };
+        } else if case.split('-').any(|part| part == "cards") {
+            self.mode = list::ViewMode::Cards;
+        } else if matches!(case, "list" | "calm") {
+            self.mode = list::ViewMode::Table;
+            self.flat = true;
+        } else if case == "tree" {
+            self.mode = list::ViewMode::Table;
+            self.flat = false;
+        }
+        if case == "project" {
+            self.project = Some("observatory".into());
+        }
+        if case == "mixed" {
+            Rc::make_mut(&mut self.collapsed).insert((None, Some("observatory".into())));
+        }
+        if case == "hidden" {
+            self.set_status_filter(StatusFilter::Unhealthy, cx);
+        }
+        if case == "filter" {
+            self.set_status_filter(StatusFilter::Running, cx);
+        }
+        if matches!(case, "search" | "none" | "focus" | "matching")
+            && let Some(input) = &self.input
+        {
+            let text = match case {
+                "search" => "atlas",
+                "matching" => "observatory-grafana-1",
+                "none" => "not-deployed",
+                _ => "",
+            };
+            input.update(cx, |input, cx| {
+                input.set_value(text, window, cx);
+                input.focus(window, cx);
+            });
+            self.query = text.into();
+        }
+    }
+
+    pub(crate) fn review_edit(&mut self, case: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match case {
+            "diagnose" => {
+                self.prepare_search(window, cx);
+                self.query = "observatory".into();
+                if let Some(input) = &self.input {
+                    input.update(cx, |v, cx| v.set_value("observatory", window, cx));
+                }
+            }
+            "inspector" => {
+                if let Some(id) = self.state.containers().keys().next().cloned() {
+                    self.open_detail(ContainerTarget::Marsa(id), cx);
+                    self.set_tab(Tab::Inspect, cx);
+                }
+            }
+            "close-inspector" => self.close_detail(cx),
+            "search" => self.query = "worker-20".into(),
+            "filter" => {
+                self.query.clear();
+                self.set_status_filter(StatusFilter::Running, cx);
+            }
+            "single" => {
+                self.selected = Rc::new(self.state.containers().keys().take(1).cloned().collect())
+            }
+            "all" => self.selected = Rc::new(self.state.containers().keys().cloned().collect()),
+            _ => self.prepare_search(window, cx),
+        }
+        cx.notify();
+    }
+    pub(crate) fn review_range(&mut self, cx: &mut Context<Self>) {
+        let state = self.state.containers();
+        let ids = state.keys().take(3).cloned().collect::<Vec<_>>();
+        self.select_row(ids[0].clone(), true, false);
+        self.select_row(ids[2].clone(), true, true);
+        assert_eq!(self.selected.len(), 3);
+        assert!(self.selected.contains(&ids[1]));
+        self.set_status_filter(StatusFilter::Unhealthy, cx);
+    }
+
+    pub(crate) fn assert_context(&self) {
+        assert_eq!(self.selected.len(), 3);
+        assert!(self.filter == StatusFilter::Unhealthy);
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn review_predicate(
+        &mut self,
+        search: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = if search { "observatory" } else { "" };
+        self.prepare_search(window, cx);
+        if let Some(input) = &self.input {
+            input.update(cx, |i, cx| i.replace_all(text, window, cx));
+        }
+        self.set_status_filter(
+            if search {
+                StatusFilter::All
+            } else {
+                StatusFilter::Running
+            },
+            cx,
+        );
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn assert_predicate(&self, search: bool) {
+        if search {
+            assert_eq!(self.query, "observatory");
+            assert!(self.filter == StatusFilter::All);
+            assert!(self.review_visual_rows() > 0);
+        } else {
+            assert!(self.query.is_empty());
+            self.assert_running_filter();
+        }
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn assert_diagnosis(&self) {
+        assert_eq!(self.query, "observatory");
+        assert!(
+            self.state
+                .containers()
+                .keys()
+                .take(3)
+                .all(|id| self.selected.contains(id))
+        );
+        self.assert_context();
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn assert_idle_tasks(&self) -> bool {
+        assert!(self.services.is_none() && self._store_task.is_none());
+        assert!(self.file_operation.is_none() && self.reveal_task.is_none());
+        assert!(self.stream_tasks.is_empty() && !self.command_pending);
+        assert!(self.input_subscription.is_some());
+        !self._connection_timer.is_ready()
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn assert_inspector(&self, open: bool) {
+        assert_eq!(self.focused.is_some(), open);
+        assert_eq!(self.tab == Tab::Inspect, open);
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn assert_cards(&self, cards: bool) {
+        assert_eq!(self.mode == list::ViewMode::Cards, cards);
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn review_visual_rows(&self) -> usize {
+        self.viewport.rows
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn review_list_focus(&self) -> marsa_ui::gpui::FocusHandle {
+        self.list_focus.clone()
+    }
+
+    #[cfg(feature = "design-preview")]
+    pub(crate) fn review_offset(&self) -> f32 {
+        -f32::from(self.list_scroll.0.borrow().base_handle.offset().y)
+    }
+
+    pub(crate) fn review_scroll(&self, index: usize) {
+        self.list_scroll
+            .scroll_to_item_strict(index, ScrollStrategy::Top);
+    }
+}
+
+#[cfg(feature = "design-preview")]
+impl ContainerView {
+    // Only the explicit review fixture may change synthetic in-memory rows.
+    // Connected views always submit through the normal service.
+    pub(super) fn edit_fixture(
+        &mut self,
+        ids: &[ContainerId],
+        action: Option<ContainerAction>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.services.is_some()
+            || self.command_pending
+            || ids.is_empty()
+            || std::env::var("MARSA_REVIEW").as_deref() != Ok("interactive")
+        {
+            return false;
+        }
+        let mut state = self.state.clone();
+        let mut rows = Vec::new();
+        for (id, entry) in state.containers().iter() {
+            let mut row = entry.clone();
+            if ids.contains(id) {
+                let Some(action) = action else {
+                    continue;
+                };
+                row.state = match action {
+                    ContainerAction::Stop => "exited",
+                    ContainerAction::Pause => "paused",
+                    ContainerAction::Start
+                    | ContainerAction::Restart
+                    | ContainerAction::Unpause => "running",
+                }
+                .into();
+                if !matches!(action, ContainerAction::Unpause | ContainerAction::Pause) {
+                    row.status.clone_from(&row.state);
+                }
+            }
+            rows.push(row);
+        }
+        state.replace_containers(rows);
+        self.replace_snapshot(state, cx);
+        true
+    }
 }

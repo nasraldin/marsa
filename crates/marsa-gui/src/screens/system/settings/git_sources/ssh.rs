@@ -1,12 +1,13 @@
 //! Review independent SSH host trust and an explicitly chosen owner key.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::path::PathBuf;
 
 use marsa_client::git_sources::{git_ssh_host_key_fingerprint, review_git_ssh_identity};
 use marsa_ui::{
     ColorToken, Locale,
     gpui::{Context, Div, EntityId, ParentElement, PathPromptOptions, Styled, div},
-    gpui_component::{Disableable as _, button::Button},
+    gpui_component::Disableable as _,
     tokens::typography::Role,
 };
 
@@ -67,7 +68,8 @@ impl SystemView {
                     .flex_wrap()
                     .gap_2()
                     .child(
-                        Button::new("git-choose-ssh-identity")
+                        ActionIcon::Browse
+                            .button("git-choose-ssh-identity")
                             .outline()
                             .label(gui::GUI_GIT_SSH_CHOOSE_KEY.text(locale))
                             .disabled(busy)

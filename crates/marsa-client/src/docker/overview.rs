@@ -49,6 +49,12 @@ impl MarsaClient {
         container: Option<&ContainerId>,
         prefer_cache: bool,
     ) -> Result<T, DockerError> {
+        if self.api_minor() < OVERVIEW_API_MINOR {
+            return Err(ClientError::from(tonic::Status::unimplemented(
+                "passive Docker snapshots require owner API minor 13",
+            ))
+            .into());
+        }
         let prefer_cache = prefer_cache && self.api_minor() >= CACHE_API_MINOR;
         let mut request = tonic::Request::new(DockerOverviewRequest {
             section: section.into(),
@@ -94,18 +100,35 @@ impl OverviewClient {
 
     /// Read live observations, optionally comparing installed image tags with registry digests.
     pub async fn sample_with_image_checks(&self, check: bool) -> OverviewSample {
-        self.sample_with_cache(false, check).await
+        self.sample_with_cache(false, check, true, 0).await
     }
 
     /// Prefer the daemon inventory cache for a fast first frame (Marsa only).
     pub async fn sample_cached(&self) -> OverviewSample {
-        self.sample_with_cache(true, false).await
+        self.sample_with_cache(true, false, false, 0).await
+    }
+
+    /// Skip the per-container stats fan-out when only inventory is visible.
+    pub async fn dashboard_sample(&self, checks: bool, metrics: bool) -> OverviewSample {
+        self.dashboard_sample_from(checks, metrics, 0).await
+    }
+
+    /// Start at a running-row offset scoped to the caller's selected engine.
+    pub async fn dashboard_sample_from(
+        &self,
+        checks: bool,
+        metrics: bool,
+        offset: usize,
+    ) -> OverviewSample {
+        self.sample_with_cache(false, checks, metrics, offset).await
     }
 
     async fn sample_with_cache(
         &self,
         prefer_cache: bool,
         check_image_updates: bool,
+        metrics: bool,
+        offset: usize,
     ) -> OverviewSample {
         let containers = async {
             let rows: Vec<ContainerSummary> =
@@ -115,13 +138,15 @@ impl OverviewClient {
                 .filter_map(ContainerSummary::compose_project)
                 .collect::<BTreeSet<_>>()
                 .len();
-            let utilization = if prefer_cache {
+            let utilization = if !metrics {
                 OverviewUtilization {
+                    attempted: 0,
                     running: rows.iter().filter(|row| row.state == "running").count(),
                     usage: Vec::new(),
                 }
             } else {
-                self.container_utilization(&rows).await
+                self.measure(&OverviewWorkloads::from_offset(&rows, offset))
+                    .await
             };
             Some((rows, stacks, utilization))
         };
@@ -132,7 +157,7 @@ impl OverviewClient {
         let (containers, images, volumes, networks, version) =
             tokio::join!(containers, images, volumes, networks, version);
         let updates_checked = check_image_updates && containers.is_some() && images.is_some();
-        let (containers, stacks, utilization, updates) = match containers {
+        let (containers, stacks, utilization, updates, rows) = match containers {
             Some((rows, stacks, utilization)) => {
                 let updates = if let Some(images) = images.as_ref().filter(|_| check_image_updates)
                 {
@@ -145,11 +170,18 @@ impl OverviewClient {
                 };
                 let mut counts = ContainerCounts::from_rows(&rows);
                 counts.updates = updates.containers.len();
-                (Some(counts), Some(stacks), Some(utilization), updates)
+                (
+                    Some(counts),
+                    Some(stacks),
+                    Some(utilization),
+                    updates,
+                    Some(rows),
+                )
             }
-            None => (None, None, None, ImageUpdates::default()),
+            None => (None, None, None, ImageUpdates::default(), None),
         };
         OverviewSample {
+            rows,
             containers,
             stacks,
             images: images.map(|rows| rows.len()),
@@ -303,13 +335,17 @@ impl OverviewClient {
         &self,
         rows: impl IntoIterator<Item = &'a ContainerSummary, IntoIter: Clone + Send> + Send,
     ) -> OverviewUtilization {
-        let mut rows = rows.into_iter().filter(|row| row.state == "running");
-        let running = rows.clone().count();
+        self.measure(&OverviewWorkloads::from_rows(rows)).await
+    }
+
+    /// Repeat a bounded reading without iterating over the full inventory again.
+    pub async fn measure(&self, workloads: &OverviewWorkloads) -> OverviewUtilization {
+        let mut attempted = 0;
         let mut samples = JoinSet::new();
         let mut usage = Vec::new();
         let deadline = sleep(SAMPLE_BUDGET);
         tokio::pin!(deadline);
-        for _ in 0..SAMPLE_LIMIT.min(running) {
+        for (id, name) in &workloads.targets {
             if samples.len() >= SAMPLE_CONCURRENCY {
                 tokio::select! {
                     biased;
@@ -317,17 +353,9 @@ impl OverviewClient {
                     result = samples.join_next() => push_usage(&mut usage, result),
                 }
             }
-            let Some(row) = rows.next() else {
-                break;
-            };
-            let id = row.id.clone();
-            let name = row
-                .names
-                .first()
-                .map(|name| name.trim_start_matches('/'))
-                .filter(|name| !name.is_empty())
-                .unwrap_or(&id.as_str()[..12]);
-            let name = display_value(name, 255);
+            attempted += 1;
+            let id = id.clone();
+            let name = name.clone();
             let client = self.clone();
             samples.spawn(async move {
                 let stats: StatsSample = client
@@ -351,6 +379,7 @@ impl OverviewClient {
                     cpu_percent,
                     memory_bytes,
                     memory_limit,
+                    network_bytes: (!stats.networks.is_empty()).then(|| stats.network_bytes()),
                     online_cpus,
                 })
             });
@@ -362,7 +391,11 @@ impl OverviewClient {
                 result = samples.join_next() => push_usage(&mut usage, result),
             }
         }
-        OverviewUtilization { running, usage }
+        OverviewUtilization {
+            running: workloads.running,
+            attempted,
+            usage,
+        }
     }
 
     async fn read<T: DeserializeOwned>(
@@ -411,6 +444,8 @@ fn push_usage(
 /// Independent observations from a single selected Docker engine.
 #[derive(Clone, Debug, Default)]
 pub struct OverviewSample {
+    /// Same container snapshot as the counts, to project project health without another read.
+    pub rows: Option<Vec<ContainerSummary>>,
     /// Lifecycle and health counts, or no counts when inventory could not be read.
     pub containers: Option<ContainerCounts>,
     /// Number of distinct Compose projects labelled on containers.
@@ -581,6 +616,12 @@ mod outdated_tests {
             .len()
     }
 
+    #[test]
+    fn reclaimable_is_only_reported_when_present_and_within_its_category() {
+        let raw = r#"{"ImageUsage":{"TotalSize":90,"Reclaimable":42},"VolumeUsage":{"TotalSize":11,"Reclaimable":20},"ContainerUsage":{"TotalSize":30,"Reclaimable":-1}}"#;
+        let disk: EngineDiskUsage = serde_json::from_str(raw).unwrap();
+        assert_eq!(disk.project().reclaimable, [Some(42), None, None, None]);
+    }
     #[test]
     fn counts_containers_whose_tag_moved() {
         let containers: Vec<ContainerSummary> = serde_json::from_value(serde_json::json!([
@@ -827,11 +868,87 @@ fn image_ids_match(left: &str, right: &str) -> bool {
     left == right || left.starts_with(right) || right.starts_with(left)
 }
 
+/// One bounded cohort in provider order. Never retain the listing for stats.
+#[derive(Default)]
+pub struct OverviewWorkloads {
+    running: usize,
+    targets: Vec<(ContainerId, String)>,
+}
+
+impl OverviewWorkloads {
+    /// Project the initial cohort from an observed listing.
+    pub fn from_rows<'a>(rows: impl IntoIterator<Item = &'a ContainerSummary>) -> Self {
+        let mut plan = Self::default();
+        for row in rows.into_iter().filter(|row| row.state == "running") {
+            plan.running += 1;
+            if plan.targets.len() < SAMPLE_LIMIT {
+                plan.push(row);
+            }
+        }
+        plan
+    }
+
+    /// Rotate at inventory boundaries. Index only eligible rows and wrap once.
+    pub fn from_offset<'a>(
+        rows: impl IntoIterator<Item = &'a ContainerSummary, IntoIter: Clone>,
+        offset: usize,
+    ) -> Self {
+        if offset == 0 {
+            return Self::from_rows(rows);
+        }
+        let eligible = rows.into_iter().filter(|row| row.state == "running");
+        let running = eligible.clone().count();
+        let mut plan = Self {
+            running,
+            targets: Vec::with_capacity(running.min(SAMPLE_LIMIT)),
+        };
+        if running != 0 {
+            for row in eligible
+                .cycle()
+                .skip(offset % running)
+                .take(running.min(SAMPLE_LIMIT))
+            {
+                plan.push(row);
+            }
+        }
+        plan
+    }
+
+    fn push(&mut self, row: &ContainerSummary) {
+        let id = row.id.as_str();
+        let name = row
+            .names
+            .first()
+            .map(|name| name.trim_start_matches('/'))
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| id.get(..12).unwrap_or(id));
+        self.targets
+            .push((row.id.clone(), display_value(name, 255)));
+    }
+}
+
+// The trailing wave can be cancelled by the shared deadline. Retry that
+// portion first instead of skipping the same tail every cycle. Advance even
+// when the very first wave stalls. Never retain failure IDs or old values.
+fn next_offset(offset: usize, running: usize, attempted: usize, measured: usize) -> usize {
+    if running == 0 || measured == running {
+        return 0;
+    }
+    let advance = if measured < attempted {
+        attempted.saturating_sub(SAMPLE_CONCURRENCY).max(1)
+    } else {
+        attempted.max(1)
+    };
+    (offset % running).wrapping_add(advance) % running
+}
+
 /// Sample coverage for the currently running containers.
 #[derive(Clone, Debug)]
 pub struct OverviewUtilization {
     /// Number of containers eligible for sampling.
     pub running: usize,
+    /// Requests issued before the shared deadline, including failed and timed-out reads.
+    pub attempted: usize,
     /// Containers with at least one measurement, in no particular order.
     pub usage: Vec<ContainerUtilization>,
 }
@@ -851,9 +968,16 @@ pub struct ContainerUtilization {
     pub memory_limit: Option<u64>,
     /// Online logical CPUs reported with the sample.
     pub online_cpus: Option<u32>,
+    /// Cumulative interface bytes (received, transmitted), absent without interface data.
+    pub network_bytes: Option<(u64, u64)>,
 }
 
 impl OverviewUtilization {
+    /// Offset for the next cohort on this engine, accounting for incomplete waves.
+    pub fn next_offset(&self, current: usize) -> usize {
+        next_offset(current, self.running, self.attempted, self.usage.len())
+    }
+
     /// Strongest memory limit reported with the sampled containers.
     pub fn memory_limit(&self) -> Option<u64> {
         self.usage.iter().filter_map(|row| row.memory_limit).max()
@@ -866,7 +990,7 @@ impl OverviewUtilization {
 }
 
 /// Docker Engine version and platform.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase")]
 pub struct EngineVersion {
     /// Docker Engine version.
@@ -887,8 +1011,11 @@ impl EngineVersion {
 }
 
 /// Engine-reported category sizes, which may share underlying storage.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct DiskBreakdown {
+    /// Per-category estimates in images, containers, volumes, build cache order.
+    /// Never sum them. The categories may share layers.
+    pub reclaimable: [Option<u64>; 4],
     /// Writable container layers.
     pub containers: Option<u64>,
     /// Image layers reported by the engine.
@@ -921,6 +1048,19 @@ struct EngineDiskUsage {
 
 impl EngineDiskUsage {
     fn project(self) -> DiskBreakdown {
+        let reclaimable = [
+            self.image_usage,
+            self.container_usage,
+            self.volume_usage,
+            self.build_cache_usage,
+        ]
+        .map(|usage| {
+            let usage = usage?;
+            let bytes = usage.reclaimable?;
+            (bytes <= usage.total_size)
+                .then(|| u64::try_from(bytes).ok())
+                .flatten()
+        });
         let size = |usage: Usage| u64::try_from(usage.total_size).ok();
         let containers = self
             .container_usage
@@ -934,6 +1074,7 @@ impl EngineDiskUsage {
         );
         // Legacy BuildCache arrays can contain shared records without a bounded aggregate.
         DiskBreakdown {
+            reclaimable,
             containers,
             images,
             volumes,
@@ -942,9 +1083,10 @@ impl EngineDiskUsage {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Usage {
+    reclaimable: Option<i64>,
     // Moby omits zero totals inside a present category.
     #[serde(default)]
     total_size: i64,
@@ -1044,6 +1186,40 @@ mod tests {
         assert_eq!(usage.containers, Some(3072));
         assert_eq!(usage.volumes, None);
         assert_eq!(usage.build_cache, None);
+    }
+
+    #[test]
+    fn rotate_only_running_rows_with_wraparound_and_a_partial_last_wave() {
+        let rows: Vec<ContainerSummary> = (0..66)
+            .map(|i| {
+                serde_json::from_value(serde_json::json!({
+                    "Id": format!("{i:064x}"), "Names": [format!("/job-{i}")],
+                    "Image":"busybox", "ImageID":"sha256:abc", "Created":0,
+                    "State": if i == 1 || i == 64 { "paused" } else { "running" }, "Status":""
+                }))
+                .unwrap()
+            })
+            .collect();
+        let mut measured = BTreeSet::new();
+        let mut offset = 0;
+        for _ in 0..2 {
+            let plan = OverviewWorkloads::from_offset(&rows, offset);
+            assert_eq!((plan.running, plan.targets.len()), (64, 48));
+            measured.extend(plan.targets.iter().take(32).map(|p| p.0.clone()));
+            offset = next_offset(offset, 64, 40, 32);
+        }
+        assert_eq!(measured.len(), 64);
+        let wrapped = OverviewWorkloads::from_offset(&rows, 63);
+        assert_eq!(wrapped.targets[0].1, "job-65");
+        assert_eq!(wrapped.targets[1].1, "job-0");
+        assert_eq!(next_offset(0, 64, 48, 48), 48);
+        assert_eq!(next_offset(0, 64, 8, 0), 1);
+        assert_eq!(next_offset(25, 2, 2, 2), 0);
+        assert!(
+            OverviewWorkloads::from_offset(&rows[..0], 63)
+                .targets
+                .is_empty()
+        );
     }
 
     #[tokio::test]
@@ -1192,10 +1368,16 @@ mod tests {
             distribution_requests.load(std::sync::atomic::Ordering::Relaxed),
             1
         );
+        for n in [0, 1, 10, 48, 49, 1000, 50_000] {
+            let plan = OverviewWorkloads::from_rows(std::iter::repeat_n(&reported, n));
+            assert_eq!(plan.running, n);
+            assert_eq!(plan.targets.len(), n.min(48));
+        }
         received.try_iter().for_each(drop);
         for _ in 0..2 {
             let repeated = client.container_utilization([&reported]).await;
             assert_eq!(repeated.running, 1);
+            assert_eq!(repeated.attempted, 1);
             assert_eq!(repeated.usage[0].memory_bytes, Some(3072));
         }
         assert_eq!(

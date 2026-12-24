@@ -3,6 +3,7 @@
 mod credentials;
 mod ssh;
 
+use crate::screens::workspace::controls::ActionIcon;
 use ssh::IdentityReview;
 
 use std::{future::Future, path::PathBuf};
@@ -318,7 +319,8 @@ impl SystemView {
                 gui::GUI_GIT_SOURCE_HELP.text(locale),
             ))
             .child(
-                Button::new("add-git-source")
+                ActionIcon::Add
+                    .button("add-git-source")
                     .primary()
                     .label(gui::GUI_GIT_ADD.text(locale))
                     .disabled(busy || panel.editor.is_some())
@@ -415,7 +417,8 @@ impl SystemView {
                     .justify_between()
                     .gap_2()
                     .child(
-                        Button::new("git-editor-test")
+                        ActionIcon::Test
+                            .button("git-editor-test")
                             .outline()
                             .label(gui::GUI_GIT_TEST.text(locale))
                             .disabled(busy)
@@ -426,7 +429,8 @@ impl SystemView {
                             .flex_wrap()
                             .gap_2()
                             .child(
-                                Button::new("git-editor-cancel")
+                                ActionIcon::Close
+                                    .button("git-editor-cancel")
                                     .ghost()
                                     .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                                     .disabled(busy)
@@ -437,7 +441,8 @@ impl SystemView {
                                     })),
                             )
                             .child(
-                                Button::new("git-editor-save")
+                                ActionIcon::Save
+                                    .button("git-editor-save")
                                     .primary()
                                     .label(gui::GUI_GIT_SAVE.text(locale))
                                     .disabled(busy)

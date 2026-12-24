@@ -1,5 +1,6 @@
 //! Multi-step Pull image dialog: Configure → Pull layers → Keep or Remove.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::Arc,
@@ -118,7 +119,7 @@ pub(super) struct PullState {
 
 impl ResourcesView {
     /// Open the Configure → Pull wizard for the pinned environment.
-    pub(super) fn open_pull(
+    pub(crate) fn open_pull(
         &mut self,
         source: Option<ResourceSource>,
         appearance: (Locale, Palette, marsa_ui::preferences::DisplaySettings),
@@ -1247,7 +1248,8 @@ fn configure_footer(
     let ready = ImageReference::parse(reference).is_ok();
     dialog_actions(locale, screen.palette)
         .child(
-            Button::new("cancel-pull-configure")
+            ActionIcon::Close
+                .button("cancel-pull-configure")
                 .outline()
                 .h(px(Space::S36.pixels()))
                 .rounded(px(Radius::R8.pixels()))
@@ -1279,7 +1281,8 @@ fn pulling_footer(screen: &ScreenContext<'_>, view: &Entity<ResourcesView>, acti
     let locale = screen.locale;
     let cancel = view.downgrade();
     dialog_actions(locale, screen.palette).child(
-        Button::new("cancel-image-pull")
+        ActionIcon::Close
+            .button("cancel-image-pull")
             .outline()
             .h(px(Space::S36.pixels()))
             .rounded(px(Radius::R8.pixels()))

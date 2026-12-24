@@ -1,6 +1,7 @@
 //! Docker integration and Keychain settings.
 
 use crate::screens::common::message;
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::api::{
     EnableRegistryKeychainRequest, EnsureDockerContextRequest, GetDockerEndpointRequest,
 };
@@ -67,7 +68,8 @@ impl SystemView {
                             })),
                     )
                     .child(
-                        Button::new("copy-docker-endpoint")
+                        ActionIcon::Copy
+                            .button("copy-docker-endpoint")
                             .outline()
                             .label(message(
                                 screen.locale,
@@ -121,7 +123,8 @@ impl SystemView {
                     .gap_2()
                     .flex_wrap()
                     .child(
-                        Button::new("install-docker-socket-link")
+                        ActionIcon::Attach
+                            .button("install-docker-socket-link")
                             .outline()
                             .label(gui::GUI_DOCKER_SOCKET_INSTALL.text(locale))
                             .disabled(disabled)
@@ -135,7 +138,8 @@ impl SystemView {
                             })),
                     )
                     .child(
-                        Button::new("remove-docker-socket-link")
+                        ActionIcon::Remove
+                            .button("remove-docker-socket-link")
                             .outline()
                             .label(gui::GUI_DOCKER_SOCKET_REMOVE.text(locale))
                             .disabled(disabled)

@@ -1,5 +1,6 @@
 //! Edit the YAML used by the new stack dialog.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::compose::DEFAULT_TEMPLATE;
 use marsa_ui::{
     ColorToken, Locale, Palette,
@@ -9,7 +10,7 @@ use marsa_ui::{
     },
     gpui_component::{
         Disableable, WindowExt,
-        button::{Button, ButtonVariants},
+        button::ButtonVariants,
         input::{Editor, EditorState, InputEvent},
     },
     gui_keys as gui,
@@ -56,7 +57,8 @@ impl SystemView {
                             .flex_wrap()
                             .gap_2()
                             .child(
-                                Button::new("edit-compose-template")
+                                ActionIcon::Edit
+                                    .button("edit-compose-template")
                                     .primary()
                                     .label(gui::GUI_COMPOSE_TEMPLATE_EDIT.text(locale))
                                     .disabled(busy)
@@ -65,7 +67,8 @@ impl SystemView {
                                     })),
                             )
                             .child(
-                                Button::new("restore-compose-template")
+                                ActionIcon::Restore
+                                    .button("restore-compose-template")
                                     .outline()
                                     .label(gui::GUI_COMPOSE_TEMPLATE_RESTORE.text(locale))
                                     .disabled(busy || !custom)
@@ -145,13 +148,15 @@ impl SystemView {
                         .child(
                             dialog_actions(locale, palette)
                                 .child(
-                                    Button::new("cancel-compose-template-edit")
+                                    ActionIcon::Close
+                                        .button("cancel-compose-template-edit")
                                         .outline()
                                         .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                                         .on_click(|_, window, cx| window.close_dialog(cx)),
                                 )
                                 .child(
-                                    Button::new("save-compose-template")
+                                    ActionIcon::Save
+                                        .button("save-compose-template")
                                         .primary()
                                         .label(gui::GUI_COMPOSE_TEMPLATE_SAVE.text(locale))
                                         .disabled(!valid || template.as_ref() == original)

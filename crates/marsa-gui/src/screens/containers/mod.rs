@@ -5,6 +5,7 @@ mod create;
 mod detail;
 mod files;
 mod list;
+pub(crate) use list::{lifecycle_ring, project_meter};
 mod logs;
 mod removal;
 mod states;
@@ -102,6 +103,17 @@ pub(crate) enum StatusFilter {
     HealthStarting,
     NoHealth,
     UnknownHealth,
+    FailedExit,
+}
+
+pub(crate) fn bad_exit(state: &str, status: &str) -> bool {
+    state == "dead"
+        || (state == "exited"
+            && status
+                .strip_prefix("Exited (")
+                .and_then(|s| s.split_once(')'))
+                .and_then(|(code, _)| code.parse::<u8>().ok())
+                .is_some_and(|v| v != 0))
 }
 
 impl StatusFilter {
@@ -127,6 +139,7 @@ impl StatusFilter {
             Self::Paused => gui::GUI_DESKTOP_PAUSED,
             Self::Stopped => gui::GUI_DESKTOP_STOPPED,
             Self::Restarting => gui::GUI_OVERVIEW_RESTARTING,
+            Self::FailedExit => gui::GUI_DASHBOARD_EXIT,
             Self::Other => gui::GUI_OVERVIEW_OTHER,
             Self::Updates => gui::GUI_OVERVIEW_UPDATES,
             Self::Healthy => gui::GUI_OVERVIEW_HEALTHY,
@@ -145,6 +158,7 @@ impl StatusFilter {
             Self::Paused => ("icons/pause.svg", ColorToken::StatusPaused),
             Self::Stopped => ("icons/square-stop.svg", ColorToken::StatusStopped),
             Self::Restarting => ("icons/rotate-cw.svg", ColorToken::StatusStarting),
+            Self::FailedExit => ("icons/triangle-alert.svg", ColorToken::StatusWarning),
             Self::Other => ("icons/circle.svg", ColorToken::TextMuted),
             Self::Updates => ("icons/arrow-up-from-line.svg", ColorToken::TextMuted),
             Self::Healthy => ("icons/circle-check.svg", ColorToken::StatusRunning),
@@ -163,6 +177,7 @@ impl StatusFilter {
             Self::Paused => state == "paused",
             Self::Stopped => matches!(state, "created" | "exited" | "dead"),
             Self::Restarting => state == "restarting",
+            Self::FailedExit => bad_exit(state, &summary.status),
             Self::Other => !matches!(
                 state,
                 "created" | "exited" | "dead" | "running" | "paused" | "restarting"
@@ -198,15 +213,21 @@ pub(crate) struct ContainerView {
     input: Option<Entity<InputState>>,
     query: String,
     filter: StatusFilter,
+    project: Option<String>,
     /// Container IDs Overview marked outdated (includes registry digest checks).
     overview_outdated_containers: BTreeSet<ContainerId>,
     selected: Rc<BTreeSet<ContainerId>>,
+    selection_anchor: Option<ContainerId>,
+    recent: Vec<ContainerTarget>,
     focused: Option<ContainerTarget>,
     tab: Tab,
     descending: bool,
     mode: list::ViewMode,
-    collapsed: BTreeSet<list::GroupKey>,
+    flat: bool,
+    viewport: list::Viewport,
+    collapsed: Rc<BTreeSet<list::GroupKey>>,
     projection: Option<list::Projection>,
+    list_focus: marsa_ui::gpui::FocusHandle,
     list_scroll: marsa_ui::gpui::UniformListScrollHandle,
     command_pending: bool,
     connection_waited: bool,
@@ -237,6 +258,11 @@ impl ContainerView {
             .detach();
         let _context_subscription = cx.observe(&environment, |view, _, cx| {
             view.selected = Rc::default();
+            view.selection_anchor = None;
+            view.project = None;
+            if crate::screens::workspace::PREVIEW {
+                Rc::make_mut(&mut view.collapsed).clear();
+            }
             view.projection = None;
             view.overview_outdated_containers.clear();
             view.close_detail(cx);
@@ -263,8 +289,15 @@ impl ContainerView {
         let connection_timer = cx.spawn(async move |view, cx| {
             clock.await;
             let _ = view.update(cx, |view, cx| {
+                let pending = states::TableState::awaiting_snapshot(
+                    view.state.engine().map(|engine| engine.state()),
+                    view.services.is_some(),
+                    view.connection_waited,
+                );
                 view.connection_waited = true;
-                cx.notify();
+                if pending || !super::workspace::PREVIEW {
+                    cx.notify();
+                }
             });
         });
         Self {
@@ -282,14 +315,20 @@ impl ContainerView {
             environment,
             _context_subscription,
             filter: StatusFilter::All,
+            project: None,
             overview_outdated_containers: BTreeSet::new(),
             selected: Rc::default(),
+            selection_anchor: None,
+            recent: Vec::new(),
             focused: None,
             tab: Tab::Overview,
             descending: false,
             mode: list::ViewMode::default(),
-            collapsed: BTreeSet::new(),
+            flat: false,
+            viewport: list::Viewport::default(),
+            collapsed: Rc::default(),
             projection: None,
+            list_focus: cx.focus_handle(),
             list_scroll: marsa_ui::gpui::UniformListScrollHandle::new(),
             command_pending: false,
             connection_waited: false,
@@ -319,7 +358,12 @@ impl ContainerView {
         if let Some(input) = &self.input {
             super::common::update_input_placeholder(
                 input,
-                gui::GUI_DESKTOP_SEARCH_CONTAINERS.text(locale),
+                if crate::screens::workspace::PREVIEW {
+                    gui::GUI_WORKSPACE_SEARCH
+                } else {
+                    gui::GUI_DESKTOP_SEARCH_CONTAINERS
+                }
+                .text(locale),
                 window,
                 cx,
             );
@@ -338,6 +382,37 @@ impl ContainerView {
     }
 
     /// Open a filter from the Overview without retaining a previous search.
+    pub(crate) fn create_from_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        create::open(self, window, cx);
+    }
+
+    pub(crate) fn project_from_overview(
+        &mut self,
+        project: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.filter_from_overview(StatusFilter::All, Default::default(), window, cx);
+        self.project = Some(project);
+        self.projection = None;
+    }
+
+    pub(crate) fn terminal_from_overview(
+        &mut self,
+        id: ContainerId,
+        endpoint: Option<ExternalEndpoint>,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_container(id.clone(), endpoint, cx);
+        if self
+            .focused
+            .as_ref()
+            .is_some_and(|target| target.id() == &id)
+        {
+            self.set_tab(Tab::Terminal, cx);
+        }
+    }
+
     pub(crate) fn filter_from_overview(
         &mut self,
         filter: StatusFilter,
@@ -349,6 +424,7 @@ impl ContainerView {
             input.update(cx, |input, cx| input.set_value("", window, cx));
         }
         self.query.clear();
+        self.project = None;
         self.overview_outdated_containers = outdated_containers;
         self.set_status_filter(filter, cx);
     }
@@ -357,7 +433,11 @@ impl ContainerView {
         if filter != StatusFilter::Updates {
             self.overview_outdated_containers.clear();
         }
-        self.projection = None;
+        // A different predicate already invalidates the ordering. Keep its
+        // snapshot-local project counts available to the next projection.
+        if !super::workspace::PREVIEW || filter == StatusFilter::Updates {
+            self.projection = None;
+        }
         self.filter = filter;
         self.list_scroll
             .scroll_to_item_strict(0, marsa_ui::gpui::ScrollStrategy::Top);
@@ -388,15 +468,39 @@ impl ContainerView {
         ) {
             self.close_detail(cx);
         }
+        if self
+            .selection_anchor
+            .as_ref()
+            .is_some_and(|id| state.container(id).is_none())
+        {
+            self.selection_anchor = None;
+        }
         self.state = state;
         cx.notify();
+    }
+
+    pub(crate) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.focused.is_none()
+            && let Some(input) = &self.input
+            && self
+                .projection
+                .as_ref()
+                .is_some_and(list::Projection::has_search)
+        {
+            input.update(cx, |input, cx| input.focus(window, cx));
+        }
     }
 
     fn prepare_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.input.is_some() {
             return;
         }
-        let placeholder = gui::GUI_DESKTOP_SEARCH_CONTAINERS.text(self.locale);
+        let placeholder = if crate::screens::workspace::PREVIEW {
+            gui::GUI_WORKSPACE_SEARCH
+        } else {
+            gui::GUI_DESKTOP_SEARCH_CONTAINERS
+        }
+        .text(self.locale);
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
         self.input_subscription =
             Some(cx.subscribe(&input, |view, input, event: &InputEvent, cx| {
@@ -409,6 +513,20 @@ impl ContainerView {
     }
 
     /// Open an existing container from the desktop command palette.
+    pub(crate) fn recent_for(&self, endpoint: Option<&ExternalEndpoint>) -> Vec<ContainerId> {
+        self.recent
+            .iter()
+            .filter_map(|item| match item {
+                ContainerTarget::Marsa(id) if endpoint.is_none() => Some(id.clone()),
+                ContainerTarget::External {
+                    id,
+                    endpoint: source,
+                } if Some(source) == endpoint => Some(id.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub(crate) fn show_container(
         &mut self,
         id: ContainerId,
@@ -430,7 +548,17 @@ impl ContainerView {
         {
             return;
         }
-        self.projection = None;
+        // Inspecting an item doesn't change the inventory. Keep the one
+        // projection available for Back. Snapshot publication, endpoint
+        // changes and leaving the page still invalidate this cache.
+        if !super::workspace::PREVIEW {
+            self.projection = None;
+        }
+        if super::workspace::PREVIEW {
+            self.recent.retain(|item| item != &target);
+            self.recent.insert(0, target.clone());
+            self.recent.truncate(12);
+        }
         self.focused = Some(target);
         self.combined_logs = false;
         self.set_tab(Tab::Overview, cx);
@@ -598,6 +726,10 @@ impl ContainerView {
                 .container(id)
                 .is_some_and(|entry| eligible(entry, action))
         });
+        #[cfg(all(feature = "qualification", feature = "design-preview"))]
+        if self.services.is_none() && self.edit_fixture(&ids, Some(action), cx) {
+            return;
+        }
         if let Some(services) = self
             .services
             .clone()
@@ -768,6 +900,9 @@ impl ContainerView {
         cx.notify();
     }
 
+    pub(crate) fn operation_failed(&self) -> bool {
+        self.command_failed
+    }
     pub(crate) fn toast(&self, cx: &mut Context<Self>) -> Option<marsa_ui::gpui::AnyElement> {
         if !self.command_failed {
             return None;
@@ -845,6 +980,27 @@ fn name(entry: &ContainerSummary) -> &str {
         .names
         .first()
         .map_or(entry.id.as_str(), |name| name.trim_start_matches('/'))
+}
+
+/// Share the localized lifecycle vocabulary between the inventory and reports.
+pub(crate) fn lifecycle_status(state: &str, locale: Locale) -> (&'static str, ColorToken) {
+    let label = match state {
+        "dead" => gui::GUI_WORKSPACE_DEAD.text(locale),
+        "exited" => gui::GUI_WORKSPACE_EXITED.text(locale),
+        "restarting" => gui::GUI_OVERVIEW_RESTARTING.text(locale),
+        _ => {
+            let (en, ar) = state_label(state);
+            super::common::copy(locale, en, ar)
+        }
+    };
+    let tone = match state {
+        "running" => ColorToken::StatusRunning,
+        "paused" => ColorToken::StatusPaused,
+        "restarting" => ColorToken::StatusStarting,
+        "dead" => ColorToken::StatusError,
+        _ => ColorToken::StatusStopped,
+    };
+    (label, tone)
 }
 
 fn state_label(state: &str) -> (&'static str, &'static str) {

@@ -7,7 +7,13 @@ use marsa_ui::{
     gui_keys as gui,
     tokens::typography::{Family, ui_size},
 };
-use std::{cell::OnceCell, collections::VecDeque, io::Write as _, path::Path, sync::Arc};
+use std::{
+    cell::{Cell, OnceCell, RefCell},
+    collections::VecDeque,
+    io::Write as _,
+    path::Path,
+    sync::Arc,
+};
 
 use marsa_client::docker::{ContainerSummary, LogLine, LogSource};
 use marsa_ui::{
@@ -51,6 +57,9 @@ pub(super) struct LogsState {
     scroll: UniformListScrollHandle,
     wrap: bool,
     wrapped: OnceCell<ListState>,
+    wrapped_sequences: RefCell<Vec<u64>>,
+    first_visible_buffer: Cell<Option<u64>>,
+    resume_tail: Cell<bool>,
     failed: bool,
     source_limit: bool,
     open_streams: usize,
@@ -141,7 +150,21 @@ impl LogsState {
         self.search_input = Some(input);
     }
 
+    fn rebase_uniform(&self, lost: usize) {
+        if lost == 0 || self.wrap {
+            return;
+        }
+        let state = self.scroll.0.borrow();
+        if let Some(size) = state.last_item_size {
+            let mut offset = state.base_handle.offset();
+            offset.y = (offset.y + size.item.height * lost as f32).min(px(0.));
+            state.base_handle.set_offset(offset);
+        }
+    }
+
     fn refilter(&mut self, cx: &mut Context<ContainerView>) {
+        self.first_visible_buffer.set(None);
+        self.wrapped_sequences.get_mut().clear();
         self.search_task = None;
         self.indexed_rows = Arc::default();
         self.matching = Arc::new(Vec::new());
@@ -182,8 +205,17 @@ impl LogsState {
         self.search_task = Some(cx.spawn(async move |view, cx| {
             let (rows, matches) = scan.await;
             let _ = view.update(cx, |view, cx| {
-                view.logs.match_cursor =
-                    view.logs.match_cursor.min(matches.len().saturating_sub(1));
+                let lost = rows.front().map_or(view.logs.matching.len(), |first| {
+                    view.logs
+                        .matching
+                        .partition_point(|&i| view.logs.indexed_rows[i].sequence < first.sequence)
+                });
+                view.logs.rebase_uniform(lost);
+                view.logs.match_cursor = view
+                    .logs
+                    .match_cursor
+                    .saturating_sub(lost)
+                    .min(matches.len().saturating_sub(1));
                 view.logs.indexed_rows = rows;
                 view.logs.matching = Arc::new(matches);
                 view.logs.search_task = None;
@@ -373,8 +405,11 @@ pub(super) fn render(
                 .selected(log.paused.is_none())
                 .label(gui::GUI_DESKTOP_CONTAINERS_LOG_FOLLOW_LIVE.text(locale))
                 .on_click(cx.listener(|view, _, _, cx| {
+                    view.logs.resume_tail.set(true);
                     if view.logs.paused.take().is_some() {
                         view.logs.refilter(cx);
+                    } else {
+                        cx.notify();
                     }
                 })),
         )
@@ -392,6 +427,7 @@ pub(super) fn render(
                     gui::GUI_DESKTOP_PAUSE.text(locale)
                 })
                 .on_click(cx.listener(|view, _, _, cx| {
+                    view.logs.resume_tail.set(view.logs.paused.is_some());
                     view.logs.paused = view.logs.paused.is_none().then(|| view.logs.rows.clone());
                     view.logs.refilter(cx);
                 })),
@@ -452,9 +488,17 @@ pub(super) fn render(
         log.settings.local_timestamps,
     ));
 
-    if log.paused.is_none() && !filtering && row_count > 0 {
-        log.scroll
-            .scroll_to_item(row_count - 1, ScrollStrategy::Nearest);
+    let live = log.paused.is_none() && !filtering && row_count > 0;
+    let resume = live && log.resume_tail.replace(false);
+    if live && !wrap {
+        let first = snapshot.front().map_or(0, |line| line.sequence);
+        let previous = log.first_visible_buffer.replace(Some(first));
+        if resume || previous.is_none() || log.scroll.is_scrolled_to_end() != Some(false) {
+            log.scroll
+                .scroll_to_item(row_count - 1, ScrollStrategy::Nearest);
+        } else if let Some(old) = previous {
+            log.rebase_uniform(first.saturating_sub(old) as usize);
+        }
     }
 
     let output = div()
@@ -486,6 +530,7 @@ pub(super) fn render(
                         })
                         .on_click(cx.listener(|view, _, _, cx| {
                             view.logs.wrap = !view.logs.wrap;
+                            view.logs.resume_tail.set(true);
                             cx.notify();
                         })),
                 )
@@ -537,13 +582,27 @@ pub(super) fn render(
             ListState::new(range.len(), ListAlignment::Top, px(46.))
                 .with_uniform_item_height(px(28.))
         });
-        // Keep the scroll anchor while the filtered tail grows or rolls.
-        // Measurements are estimates until GPUI shapes a visible line.
+        // Only sequence numbers for the bounded wrapped tail survive a draw.
+        // A filtered tail can roll without changing its length.
+        let mut previous = log.wrapped_sequences.borrow_mut();
+        let follow =
+            live && (resume || previous.is_empty() || state.is_scrolled_to_end() == Some(true));
+        let sequence = |i: usize| snapshot[if filtering { indexes[i] } else { i }].sequence;
+        let lost = previous.partition_point(|&id| id < sequence(range.start));
+        previous.clear();
+        previous.extend(range.clone().map(sequence));
+        drop(previous);
+        if lost != 0 {
+            state.splice(0..lost.min(state.item_count()), 0);
+        }
         let common = state.item_count().min(range.len());
         if state.item_count() != range.len() {
             state.splice(common..state.item_count(), range.len() - common);
         }
         state.remeasure_items(0..common);
+        if follow {
+            state.scroll_to_end();
+        }
         let wrapped = list(state.clone(), move |offset, _, _| {
             #[cfg(feature = "qualification")]
             crate::screens::containers::qualification::count_rows(1);
@@ -640,20 +699,27 @@ pub(super) fn render(
             div()
                 .text_xs()
                 .text_color(color(palette, ColorToken::TextMuted))
-                .child(match screen.locale {
-                    marsa_ui::Locale::EnglishUs => format!(
-                        "{} lines in buffer",
-                        log.paused.as_ref().unwrap_or(&log.rows).len()
-                    ),
-                    marsa_ui::Locale::Arabic => {
-                        format!(
-                            "{} سطر في الذاكرة المؤقتة",
-                            log.paused.as_ref().unwrap_or(&log.rows).len()
-                        )
-                    }
-                }),
+                .child(buffer_status(
+                    screen.locale,
+                    log.paused.as_ref().unwrap_or(&log.rows),
+                )),
         )
         .into_any_element()
+}
+
+fn buffer_status(locale: Locale, rows: &VecDeque<Arc<Line>>) -> String {
+    let retained = rows.len();
+    let discarded = rows.front().map_or(0, |row| row.sequence);
+    match (locale, discarded) {
+        (Locale::EnglishUs, 0) => format!("{retained} lines in buffer"),
+        (Locale::Arabic, 0) => format!("{retained} سطر في الذاكرة المؤقتة"),
+        (Locale::EnglishUs, _) => {
+            format!("{retained} lines in buffer · {discarded} older lines discarded")
+        }
+        (Locale::Arabic, _) => {
+            format!("{retained} سطر في الذاكرة المؤقتة · أُزيل {discarded} سطر أقدم")
+        }
+    }
 }
 
 fn source_label(source: Option<LogSource>) -> marsa_ui::TextKey {
@@ -804,6 +870,30 @@ impl LogsState {
         self.wrap = true;
     }
 
+    pub(super) fn scroll_wrapped_history(&self) -> Result<(), String> {
+        let state = self.wrapped.get().ok_or("missing wrapped list")?;
+        state.scroll_to_reveal_item(80);
+        Ok(())
+    }
+
+    pub(super) fn wrapped_anchor(&self) -> Option<u64> {
+        let top = self.wrapped.get()?.logical_scroll_top().item_ix;
+        self.wrapped_sequences.borrow().get(top).copied()
+    }
+
+    pub(super) fn roll_wrapped_history(&mut self) {
+        self.append(
+            &Arc::from("worker"),
+            (0..10)
+                .map(|i| LogLine {
+                    source: LogSource::Stderr,
+                    text: format!("next {i}"),
+                    timestamp: None,
+                })
+                .collect(),
+        );
+    }
+
     pub(super) fn exercise(&mut self, step: usize, cx: &mut Context<ContainerView>) {
         match step {
             3 => {
@@ -903,6 +993,8 @@ mod tests {
         assert_eq!(logs.rows.len(), 500);
         assert_eq!(logs.rows.front().unwrap().content.text, "50");
         assert_eq!(logs.rows.back().unwrap().content.text, "549");
+        assert!(buffer_status(Locale::EnglishUs, &logs.rows).contains("50 older lines"));
+        assert!(buffer_status(Locale::Arabic, &logs.rows).contains("50 سطر أقدم"));
     }
 
     #[test]

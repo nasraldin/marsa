@@ -135,6 +135,7 @@ impl ResourcesView {
                 view.volume_scanning = false;
                 match result {
                     Some(Ok(usage)) => {
+                        view.row_cache.clear();
                         if let Some(endpoint) = endpoint {
                             view.external_volume_usage
                                 .retain(|(current, _)| current != &endpoint);
@@ -349,6 +350,7 @@ impl ResourcesView {
             let _ = view.update(cx, |view, cx| {
                 view.busy = None;
                 if kind == ResourceKind::Volumes && outcome.is_success() {
+                    view.row_cache.clear();
                     view.volume_usage.clear();
                     view.external_volume_usage.clear();
                 }
@@ -481,6 +483,19 @@ async fn dispatch(
 }
 
 impl ResourcesView {
+    pub(crate) fn operation_failed(&self) -> bool {
+        matches!(
+            self.outcome,
+            Some((
+                _,
+                Outcome::Rejected
+                    | Outcome::ComposeFileWriteFailed
+                    | Outcome::ComposeKeychainFailed
+                    | Outcome::UnsupportedImagePlatform
+                    | Outcome::Unavailable
+            ))
+        )
+    }
     pub(crate) fn toast(
         &self,
         screen: &ScreenContext<'_>,

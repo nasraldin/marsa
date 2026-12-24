@@ -8,3 +8,4 @@ pub(crate) mod resources;
 pub(crate) mod system;
 pub(crate) mod table;
 pub(crate) mod theme_picker;
+pub(crate) mod workspace;

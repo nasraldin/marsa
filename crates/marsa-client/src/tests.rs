@@ -245,6 +245,38 @@ impl events_server::Events for Fixture {
 }
 
 #[tokio::test]
+async fn persistent_socket_failures_back_off_without_relaunching() {
+    let attempts = Cell::new(0);
+    let launches = Cell::new(0);
+    let started = tokio::time::Instant::now();
+    let result = DaemonEndpoint::at("/unused/marsad.sock")
+        .connect_with(
+            || async {
+                launches.set(launches.get() + 1);
+                Ok(())
+            },
+            |_| async {
+                attempts.set(attempts.get() + 1);
+                let kind = if attempts.get() < 5 {
+                    std::io::ErrorKind::ConnectionRefused
+                } else {
+                    std::io::ErrorKind::PermissionDenied
+                };
+                Err(kind.into())
+            },
+        )
+        .await;
+
+    assert!(matches!(result, Err(ClientError::Socket(ref error))
+        if error.kind() == std::io::ErrorKind::PermissionDenied));
+    assert_eq!(launches.get(), 1);
+    assert_eq!(attempts.get(), 5);
+    // The first four waits are 100, 200, 400 and 800 ms. A busy host can
+    // delay any of them, so only assert a lower bound on elapsed time.
+    assert!(started.elapsed() >= Duration::from_millis(1_500));
+}
+
+#[tokio::test]
 async fn starts_once_and_connects_when_daemon_is_ready() {
     let directory = private_directory();
     let socket = directory.path().join("marsad.sock");

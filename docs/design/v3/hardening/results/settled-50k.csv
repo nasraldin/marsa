@@ -1,0 +1,9 @@
+layout,view,sample_seconds,footprint_MiB,rss_MiB,peak_MiB,threads,fds,last_10s_cpu_percent
+harbor,cards,20.9,186.4,207.8,386.8,5,7,0.0027
+harbor,table,20.9,187.5,208.9,387.9,4,7,0.0024
+lagoon,cards,20.9,184.7,206.4,385.1,7,7,0.0056
+lagoon,table,20.9,184.6,206.1,385.0,5,7,0.0015
+studio,cards,20.9,186.1,207.5,394.5,5,7,0.0044
+studio,table,20.8,186.4,207.8,386.8,4,7,0.0015
+tide,cards,20.9,186.1,207.4,386.4,5,7,0.0037
+tide,table,20.9,185.2,206.5,385.5,4,7,0.0033

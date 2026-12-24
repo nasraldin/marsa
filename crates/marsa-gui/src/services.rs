@@ -32,6 +32,8 @@ use crate::store::{ResourceSnapshot, Store};
 
 #[cfg(target_os = "macos")]
 mod metrics;
+#[cfg(target_os = "macos")]
+pub(crate) use metrics::VmUsage;
 
 pub use marsa_client::docker::ExecOutput as TerminalOutput;
 
@@ -145,6 +147,24 @@ impl Services {
         };
         Ok(Self {
             session: Session::start(clients, inventory)?,
+        })
+    }
+
+    /// Only for an explicit external Docker preview. Never launch the managed
+    /// engine, wait for its event stream or route the selected socket to it.
+    #[cfg(all(
+        target_os = "macos",
+        feature = "qualification",
+        feature = "design-preview"
+    ))]
+    pub(crate) fn external_preview() -> Result<Self, ServiceError> {
+        let socket = marsa_client::docker_socket_path()?;
+        let clients = LocalClients {
+            daemon: DaemonEndpoint::at(socket.with_extension("disabled")),
+            docker: DockerClient::at(socket),
+        };
+        Ok(Self {
+            session: Session::open(clients, None)?,
         })
     }
 
@@ -579,7 +599,7 @@ impl<T> Batches<T> {
 struct Session<B> {
     backend: Arc<B>,
     store: Store,
-    _daemon: Task,
+    _daemon: Option<Task>,
     inventory: Sender<Refresh>,
     _inventory: Task,
     runtime: Background,
@@ -587,6 +607,10 @@ struct Session<B> {
 
 impl<B: Clients> Session<B> {
     fn start(backend: B, watch_inventory: bool) -> Result<Self, ServiceError> {
+        Self::open(backend, Some(watch_inventory))
+    }
+
+    fn open(backend: B, watch: Option<bool>) -> Result<Self, ServiceError> {
         let runtime = Background::new().map_err(ServiceError::Runtime)?;
         let backend = Arc::new(backend);
         let store = Store::default();
@@ -596,11 +620,13 @@ impl<B: Clients> Session<B> {
             store.clone(),
             requests,
         ));
-        let daemon = runtime.spawn(watch_daemon(
-            Arc::clone(&backend),
-            store.clone(),
-            watch_inventory.then(|| inventory.clone()),
-        ));
+        let daemon = watch.map(|watch_inventory| {
+            runtime.spawn(watch_daemon(
+                Arc::clone(&backend),
+                store.clone(),
+                watch_inventory.then(|| inventory.clone()),
+            ))
+        });
         Ok(Self {
             backend,
             store,
@@ -906,15 +932,9 @@ impl Clients for LocalClients {
 
     async fn inventory(&self, prefer_cache: bool) -> Result<ResourceSnapshot, ServiceError> {
         let daemon = self.daemon.connect().await?;
-        // Older daemons lack the event contract and the full inventory response bounds.
-        if !prefer_cache && daemon.api_minor() < 15 {
-            return Ok(ResourceSnapshot {
-                containers: self.docker.containers().await?,
-                images: self.docker.images().await?,
-                volumes: self.docker.volumes().await?,
-                networks: self.docker.networks().await?,
-            });
-        }
+        // A ready event can race a stop. Never fall back to the public
+        // Docker socket here, even on older owner APIs: connecting starts
+        // the managed engine before the first HTTP request is read.
         Ok(daemon.docker_inventory(prefer_cache).await?)
     }
 

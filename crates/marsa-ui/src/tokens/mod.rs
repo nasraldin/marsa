@@ -9,6 +9,7 @@ pub mod scale;
 #[cfg(test)]
 mod tests;
 pub mod typography;
+pub mod workspace;
 
 pub use color::{ColorToken, DIALOG_ELEVATION, Elevation, Rgb, accent_swatch};
 
@@ -30,6 +31,8 @@ pub enum Palette {
     Dark,
     /// The current appearance with a chosen accent.
     Custom(Appearance, AccentColor),
+    /// Contrast-bounded custom accent stops, computed when the user edits a colour.
+    Personal(Appearance, [Rgb; 3]),
 }
 
 impl Palette {
@@ -62,12 +65,16 @@ impl Palette {
     pub const fn with_appearance(self, appearance: Appearance) -> Self {
         match self {
             Self::Custom(_, accent) => Self::Custom(appearance, accent),
+            Self::Personal(_, stops) => Self::Personal(appearance, stops),
             _ => Self::resolve(Theme::System, appearance),
         }
     }
 
     /// Return whether this palette uses the dark scheme.
     pub const fn is_dark(self) -> bool {
-        matches!(self, Self::Dark | Self::Custom(Appearance::Dark, _))
+        matches!(
+            self,
+            Self::Dark | Self::Custom(Appearance::Dark, _) | Self::Personal(Appearance::Dark, _)
+        )
     }
 }

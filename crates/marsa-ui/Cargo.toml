@@ -51,4 +51,5 @@ name = "component_snapshots"
 harness = false
 
 [features]
+design-preview = []
 qualification = ["gpui-macos/snapshot-support"]

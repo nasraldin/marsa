@@ -1,5 +1,6 @@
 //! Present authenticated update metadata and dispatch explicit owner actions.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::{
     ClientError,
     api::{
@@ -179,7 +180,8 @@ impl SystemView {
                     .gap_2()
                     .flex_wrap()
                     .child(
-                        Button::new("check-updates")
+                        ActionIcon::Refresh
+                            .button("check-updates")
                             .outline()
                             .label(gui::GUI_DESKTOP_CHECK_FOR_UPDATES.text(locale))
                             .disabled(!can_check)
@@ -188,7 +190,8 @@ impl SystemView {
                     .children(
                         (online && self.update_panel.availability == Availability::Failed).then(
                             || {
-                                Button::new("retry-updater-status")
+                                ActionIcon::Refresh
+                                    .button("retry-updater-status")
                                     .outline()
                                     .label(gui::GUI_DESKTOP_RETRY.text(locale))
                                     .on_click(
@@ -202,7 +205,8 @@ impl SystemView {
                             .filter(|_| phase == UpdatePhase::Available)
                             .map(|version| {
                                 let version = version.to_owned();
-                                Button::new("download-update")
+                                ActionIcon::Download
+                                    .button("download-update")
                                     .primary()
                                     .label(gui::GUI_DESKTOP_DOWNLOAD.text(locale))
                                     .disabled(self.busy() || !supported)
@@ -214,7 +218,8 @@ impl SystemView {
                     .children(version.filter(|_| phase == UpdatePhase::ReadyToApply).map(
                         |version| {
                             let version = version.to_owned();
-                            Button::new("install-update")
+                            ActionIcon::Install
+                                .button("install-update")
                                 .primary()
                                 .label(gui::GUI_UPDATE_INSTALL.text(locale))
                                 .disabled(self.busy() || !supported)

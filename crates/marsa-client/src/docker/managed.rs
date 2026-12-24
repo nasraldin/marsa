@@ -117,6 +117,12 @@ pub struct VerifiedEngine {
     /// Version reported by Docker Engine.
     #[serde(rename = "ServerVersion")]
     pub version: String,
+    /// Logical processors reported by the Docker runtime (not the macOS host).
+    #[serde(rename = "NCPU")]
+    pub cpus: Option<u32>,
+    /// Runtime memory capacity, independent of any container limit.
+    #[serde(rename = "MemTotal")]
+    pub memory: Option<u64>,
 }
 
 impl VerifiedEngine {

@@ -225,6 +225,32 @@ async fn verify_signature(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Read physical host capacity once per process, separately from engine and
+/// cgroup counters. A missing system tool should never prevent a connection.
+#[cfg(target_os = "macos")]
+pub async fn host_capacity() -> Option<(u32, u64)> {
+    static VALUE: tokio::sync::OnceCell<Option<(u32, u64)>> = tokio::sync::OnceCell::const_new();
+    *VALUE
+        .get_or_init(|| async {
+            let output = Command::new("/usr/sbin/sysctl")
+                .args(["-n", "hw.logicalcpu", "hw.memsize"])
+                .env_clear()
+                .stdin(Stdio::null())
+                .kill_on_drop(true)
+                .output()
+                .await
+                .ok()?;
+            if !output.status.success() {
+                return None;
+            }
+            let mut lines = std::str::from_utf8(&output.stdout).ok()?.lines();
+            let cpus = lines.next()?.parse::<u32>().ok()?;
+            let bytes = lines.next()?.parse::<u64>().ok()?;
+            (cpus > 0 && bytes > 0).then_some((cpus, bytes))
+        })
+        .await
+}
+
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;

@@ -2,6 +2,8 @@
 
 The Marsa GUI is a native window rendered on the GPU. It is a client of `marsad` and holds no logic the CLI could not also reach.
 
+See the [M6-17 workspace review](design/v3/README.md) and [composition contract](design/v3/architecture.md) for the isolated preview, audit and approval gate. The proposal does not replace the accepted defaults.
+
 ## Decisions
 
 | Item | Decision | Status |
@@ -129,7 +131,7 @@ Everything visual goes through `marsa-ui`. Screens never use raw colours, raw pi
 
 ### Product identity
 
-Use the [Manta guide](reference/brand.md) for source art, exports and four visual references. Render `marsa_ui::MARSA_MARK` through `img` in static square slots. For a full product logo use the supplied English or Arabic outlines, including in setup and About. Keep ordinary screen headings and environment names as localized text. Preserve each external provider’s mark. Historical Figma captures may show the previous Harbor icon or a blue accent. The current brand decision governs these two details.
+Use the [Manta guide](reference/brand.md) for source art, exports and four visual references. Render `marsa_ui::MARSA_MARK` through `img` in static square slots. For a full product logo use the supplied English or Arabic outlines, including in setup and About. Keep ordinary screen headings and environment names as localized text. Preserve each external provider’s mark. The owner rejected the historical Figma designs. Do not consult or adapt them for implementation. Judge proposals against the current identity, native behaviour, accessibility and measured performance.
 
 For a sidebar showing local engine status, follow the [two-image layout](../assets/brand/status/README.md#desktop). Place the ray at logical start, keep the name still and switch only the ray with engine state and motion preferences. Use the compact ray alone when space is limited. Keep the [state label and badge](../crates/marsa-gui/src/desktop/status.rs) available independently of animation or colour.
 
@@ -143,7 +145,7 @@ For a sidebar showing local engine status, follow the [two-image layout](../asse
 | Spacing | 4-point scale | Used for padding, gaps, row heights |
 | Radius, elevation, motion | Small fixed scales | Motion respects the system "reduce motion" setting |
 
-The Figma Foundations use IBM Plex Sans and IBM Plex Mono. Use the script-specific IBM Plex Sans Arabic face for Arabic text and mixed-script fallback. The [pinned font assets](../assets/fonts/README.md) include regular, medium and semibold Sans and Sans Arabic and regular Mono. The native files ship with their shared SIL Open Font License 1.1 notice. See [D-032](15-decisions.md#d-032-use-ibm-plex-for-desktop-typography).
+The shipped desktop bundles IBM Plex Sans and IBM Plex Mono. Use the script-specific IBM Plex Sans Arabic face for Arabic text and mixed-script fallback. The [pinned font assets](../assets/fonts/README.md) include regular, medium and semibold Sans and Sans Arabic and regular Mono. The native files ship with their shared SIL Open Font License 1.1 notice. See [D-032](15-decisions.md#d-032-use-ibm-plex-for-desktop-typography).
 
 Resolve the base appearance and call `with_accent` with the saved value or `AccentColor::default()`. The bare palettes retain the blue source used by the workspace glow and fixed gallery fixtures. The default Coral swatch supplies distinct light and dark control colours. Use `AccentDefault`, `AccentHover`, `AccentPressed`, `TextOnAccent`, `AccentFocus` and `AccentSubtle`. Keep status colours, chart series and ANSI blue independent of the accent.
 
@@ -364,9 +366,11 @@ selected engine while Overview is visible. A missing category or sample stays
 unavailable. Disk bars use the sum of reported category sizes as the shared
 scale; shared underlying storage can still appear in more than one category.
 The built-in environment uses the owner API to query an already running guest
-without starting it. When the desktop opens on the built-in environment after
-setup, it requests a start once if the daemon reports a stopped engine. The
-Overview card shows an icon-only Start or Stop button for the selected
+without starting it. Opening a window, finishing setup and selecting an
+environment leave a stopped engine stopped. If the owner API cannot
+provide a passive snapshot, show unavailable data. The managed Docker
+socket starts the engine on demand, so passive readers must avoid it.
+The Overview card shows an icon-only Start or Stop button for the selected
 built-in engine or verified local Lima VM. The button uses the same stop
 confirmation as Machine.
 [Moby 29.10.0 Engine API](https://github.com/moby/moby/blob/docker-v29.10.0/api/swagger.yaml),
@@ -496,7 +500,8 @@ The [store](../crates/marsa-gui/src/store.rs) rejects retired epochs both before
 | Path | Work performed | Invalidation and limits |
 |---|---|---|
 | [Containers](../crates/marsa-gui/src/screens/containers/list.rs) | Group and sort references. A row holds an ID and shared map. The Updates filter builds a borrowed tag index once per endpoint | Reuse one ordering for scroll and redraw. Share selected IDs and cache checkbox and bulk action states for that ordering and selection. The checkbox represents visible IDs. Lifecycle eligibility includes selected containers hidden by filters. Rebuild on a relevant inventory publication, environment, query, status, view mode, direction or group change. Weak workspace identity also catches direct action replies. Release on detail entry or navigation. Only the requested GPUI range creates row controls |
-| [Images](../crates/marsa-gui/src/screens/resources/images.rs) | Build reverse image and tag references once per endpoint. Both list and table use a uniform list with a tracked scrollbar. Select-all operates on the entire filtered set. Cache the visible count by weak selection and row identity. Prepare removal details on click from that selection and retain the confirmation step | Keep one local projection. Rebuild for new container or image maps, locale, query, usage, sort or after 60 seconds at the next render. Drop when leaving. External lists bypass this cache |
+| [Images](../crates/marsa-gui/src/screens/resources/images.rs) | Build reverse image and tag references once per endpoint. Both list and table use a uniform list with a tracked scrollbar. Select-all operates on the entire filtered set. Cache the visible count by weak selection and row identity. Prepare removal details on click from that selection and retain the confirmation step | Keep one local projection. Rebuild for new container or image maps, locale, query, usage, sort or after 60 seconds at the next render. Drop when leaving. External lists use the shared projection below with the same 60-second age limit |
+| [Volumes, Networks and Compose](../crates/marsa-gui/src/screens/resources/projection.rs) | Index attached containers in one pass, once per container and resource. Keep the full filtered count and build only the uniform list viewport and measurement rows. Detail lookup checks the source before filtering | Reuse the active projection while the relevant local maps, external workspaces, presentation and selection are unchanged. Clear on volume usage publication, successful volume action, engine switch or page exit |
 | [Container logs](../crates/marsa-gui/src/screens/containers/logs.rs) | Immutable lines are shared across live, paused and search snapshots. Search remaps surviving matches after eviction and scans only new lines when the filter is unchanged | Up to 32 sources. The live ring holds at most 500, 2,000 or 8,000 lines and 2 MiB of accounted payload. Pausing freezes the visible snapshot. Filter and source changes reset the index |
 | [Compose logs](../crates/marsa-gui/src/screens/resources/logs.rs) | Combine member batches into one pending view notification per 33 ms window. Combined streams in the container detail use 16 ms | Project output retains 64, 128 or 256 lines with a per-line cap of 1,024 bytes including timestamp accounting. Stream and timer tasks belong to the view |
 
@@ -509,7 +514,7 @@ The 2 MiB limit excludes queue storage, allocator overhead, source labels, match
 ## Accessibility
 
 - Full keyboard operation, visible focus, logical focus order in both directions.
-- Screen-reader support through the framework's accessibility tree. **Verify** the state of GPUI's AccessKit integration on macOS at implementation time; planning research found it only merged upstream in 2026.
+- The pinned [GPUI macOS window](../third-party/gpui/gpui-pre-macos-0.3.16/src/window.rs) installs an AccessKit subclassing adapter and updates active trees. [Native AX inspection](design/v3/README.md#accessibility-and-direction) verified named radio controls, row selection and operation roles in the isolated preview. V-11 still requires end-to-end screen reader and native editor qualification in the product window.
 - Respect system settings: reduce motion, increase contrast, text size where the framework allows.
 
 ## Framework version policy

@@ -2,13 +2,17 @@
 
 use crate::screens::common::message;
 use marsa_ui::gui_keys as gui;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use marsa_ui::{
     ColorToken, Locale,
     gpui::{
         Div, Entity, InteractiveElement, IntoElement, ParentElement, Role as AccessibleRole,
-        SharedString, StatefulInteractiveElement, Styled, div, px,
+        SharedString, StatefulInteractiveElement, Styled, div, px, uniform_list,
     },
     gpui_component::{Icon, IconName, scroll::ScrollableElement as _},
     locale_format::{self, SizeFormat},
@@ -229,10 +233,11 @@ fn external_key(source: &str, key: &str) -> String {
 pub(super) fn table(
     screen: &ScreenContext<'_>,
     kind: ResourceKind,
-    columns: &Columns,
-    rows: &[&ResourceRow],
+    columns: Columns,
+    rows: Rc<Vec<ResourceRow>>,
     view: &Entity<ResourcesView>,
     show_sources: bool,
+    scroll: &marsa_ui::gpui::UniformListScrollHandle,
 ) -> Div {
     let border = tone(screen, ColorToken::BorderSubtle);
     let header = logical_row(screen.locale)
@@ -264,138 +269,183 @@ pub(super) fn table(
         .overflow_hidden()
         .bg(tone(screen, ColorToken::BgElevated))
         .child(header);
-    let body = div().flex().flex_col().flex_1().min_h_0();
-    let body = body.children(rows.iter().enumerate().map(|(index, row)| {
-        let id = row.key().to_owned();
-        let entry = logical_row(screen.locale)
-            .items_center()
-            .min_h(px(Space::S40.pixels() + Space::S4.pixels()))
-            .flex_shrink_0()
-            .px(px(Space::S16.pixels()))
-            .gap(px(Space::S16.pixels()))
-            .border_color(border);
-        let entry = if index + 1 < rows.len() {
-            entry.border_b_1()
-        } else {
-            entry
-        };
-        let select = view.clone();
-        let click_key = id.clone();
-        let click_id = row.id.clone();
-        let click_service = screen.services.cloned();
-        let key_select = view.clone();
-        let key_id = row.id.clone();
-        let key_service = screen.services.cloned();
-        let entry = entry.id(SharedString::from(id.clone()));
-        let click_endpoint = row.endpoint().cloned();
-        let key_endpoint = click_endpoint.clone();
-        let entry = {
-            entry
-                .tab_stop(true)
-                .role(AccessibleRole::Button)
-                .aria_label(row.display_name().to_owned())
-                .aria_description(gui::GUI_DESKTOP_OPEN_DETAILS.text(screen.locale))
-                .cursor_pointer()
-                .hover(|style| style.bg(tone(screen, ColorToken::BgHover)))
-                .focus_visible(|style| {
-                    style
-                        .inset_0()
-                        .border_1()
-                        .border_color(tone(screen, ColorToken::AccentFocus))
+    let (locale, palette, display) = (screen.locale, screen.palette, screen.display);
+    let state = screen.state.clone();
+    let services = screen.services.cloned();
+    let view = view.clone();
+    let list = uniform_list(
+        ("resource-rows", kind as usize),
+        rows.len(),
+        move |range, _, _| {
+            #[cfg(feature = "qualification")]
+            crate::screens::containers::qualification::count_rows(range.len());
+            let screen = &ScreenContext {
+                locale,
+                palette,
+                display,
+                state: &state,
+                services: services.as_ref(),
+            };
+            range
+                .map(|index| {
+                    resource_row(
+                        screen,
+                        kind,
+                        &columns,
+                        &rows[index],
+                        &view,
+                        show_sources,
+                        index + 1 == rows.len(),
+                    )
                 })
-                .on_click(move |_, _, cx| {
-                    select.update(cx, |view, cx| {
+                .collect()
+        },
+    )
+    .track_scroll(scroll)
+    .flex_1()
+    .min_h_0();
+    table.child(
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(list)
+            .vertical_scrollbar(scroll),
+    )
+}
+
+fn resource_row(
+    screen: &ScreenContext<'_>,
+    kind: ResourceKind,
+    columns: &Columns,
+    row: &ResourceRow,
+    view: &Entity<ResourcesView>,
+    show_sources: bool,
+    last: bool,
+) -> impl IntoElement + use<> {
+    let border = tone(screen, ColorToken::BorderSubtle);
+    let id = row.key().to_owned();
+    let entry = logical_row(screen.locale)
+        .w_full()
+        .items_center()
+        .min_h(px(Space::S40.pixels() + Space::S4.pixels()))
+        .flex_shrink_0()
+        .px(px(Space::S16.pixels()))
+        .gap(px(Space::S16.pixels()))
+        .border_color(border);
+    let entry = if !last { entry.border_b_1() } else { entry };
+    let select = view.clone();
+    let click_key = id.clone();
+    let click_id = row.id.clone();
+    let click_service = screen.services.cloned();
+    let key_select = view.clone();
+    let key_id = row.id.clone();
+    let key_service = screen.services.cloned();
+    let entry = entry.id(SharedString::from(id.clone()));
+    let click_endpoint = row.endpoint().cloned();
+    let key_endpoint = click_endpoint.clone();
+    let entry = {
+        entry
+            .tab_stop(true)
+            .role(AccessibleRole::Button)
+            .aria_label(row.display_name().to_owned())
+            .aria_description(gui::GUI_DESKTOP_OPEN_DETAILS.text(screen.locale))
+            .cursor_pointer()
+            .hover(|style| style.bg(tone(screen, ColorToken::BgHover)))
+            .focus_visible(|style| {
+                style
+                    .inset_0()
+                    .border_1()
+                    .border_color(tone(screen, ColorToken::AccentFocus))
+            })
+            .on_click(move |_, _, cx| {
+                select.update(cx, |view, cx| {
+                    view.select(
+                        kind,
+                        click_key.clone(),
+                        (&click_id, click_endpoint.clone()),
+                        click_service.as_deref(),
+                        cx,
+                    );
+                });
+            })
+            .on_key_down(move |event, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    key_select.update(cx, |view, cx| {
                         view.select(
                             kind,
-                            click_key.clone(),
-                            (&click_id, click_endpoint.clone()),
-                            click_service.as_deref(),
+                            id.clone(),
+                            (&key_id, key_endpoint.clone()),
+                            key_service.as_deref(),
                             cx,
                         );
                     });
-                })
-                .on_key_down(move |event, _, cx| {
-                    if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                        key_select.update(cx, |view, cx| {
-                            view.select(
-                                kind,
-                                id.clone(),
-                                (&key_id, key_endpoint.clone()),
-                                key_service.as_deref(),
-                                cx,
-                            );
-                        });
-                        cx.stop_propagation();
-                    }
-                })
-        };
-        entry
-            .children(columns.0.iter().zip(&row.cells).enumerate().map(
-                |(index, ((_, width), value))| {
-                    if let Some((foreground, background)) = row.status.filter(|_| index == 4) {
-                        let pill = logical_row(screen.locale)
-                            .gap(px(Space::S8.pixels()))
-                            .rounded(px(Radius::Full.pixels()))
-                            .px(px(Space::S8.pixels()))
-                            .py(px(Space::S4.pixels()))
-                            .bg(tone(screen, background))
-                            .child(
-                                div()
-                                    .size(px(Space::S8.pixels()))
-                                    .rounded_full()
-                                    .bg(tone(screen, foreground)),
+                    cx.stop_propagation();
+                }
+            })
+    };
+    entry
+        .children(columns.0.iter().zip(&row.cells).enumerate().map(
+            |(index, ((_, width), value))| {
+                if let Some((foreground, background)) = row.status.filter(|_| index == 4) {
+                    let pill = logical_row(screen.locale)
+                        .gap(px(Space::S8.pixels()))
+                        .rounded(px(Radius::Full.pixels()))
+                        .px(px(Space::S8.pixels()))
+                        .py(px(Space::S4.pixels()))
+                        .bg(tone(screen, background))
+                        .child(
+                            div()
+                                .size(px(Space::S8.pixels()))
+                                .rounded_full()
+                                .bg(tone(screen, foreground)),
+                        )
+                        .child(
+                            text(screen, Role::Small, value.clone())
+                                .text_color(tone(screen, foreground)),
+                        );
+                    return column(*width, logical_row(screen.locale).child(pill))
+                        .into_any_element();
+                }
+                let cell = if index == 0 {
+                    logical_row(screen.locale)
+                        .gap(px(Space::S8.pixels()))
+                        .child(resource_icon(screen, kind))
+                        .child(
+                            text(screen, Role::Mono, value.clone())
+                                .flex_1()
+                                .min_w_0()
+                                .truncate(),
+                        )
+                        .children(show_sources.then(|| {
+                            super::super::external_inventory::source_badge(
+                                screen.palette,
+                                row.source()
+                                    .map_or_else(|| "Marsa".into(), |source| source.badge.clone()),
                             )
-                            .child(
-                                text(screen, Role::Small, value.clone())
-                                    .text_color(tone(screen, foreground)),
-                            );
-                        return column(*width, logical_row(screen.locale).child(pill))
-                            .into_any_element();
-                    }
-                    let cell = if index == 0 {
-                        logical_row(screen.locale)
-                            .gap(px(Space::S8.pixels()))
-                            .child(resource_icon(screen, kind))
-                            .child(
-                                text(screen, Role::Mono, value.clone())
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate(),
-                            )
-                            .children(show_sources.then(|| {
-                                super::super::external_inventory::source_badge(
-                                    screen.palette,
-                                    row.source().map_or_else(
-                                        || "Marsa".into(),
-                                        |source| source.badge.clone(),
-                                    ),
-                                )
-                            }))
-                    } else {
-                        let role = match (kind, index) {
-                            (ResourceKind::Images, 1)
-                            | (ResourceKind::Volumes | ResourceKind::Networks, 1 | 3) => Role::Mono,
-                            _ => Role::Small,
-                        };
-                        text(screen, role, value.clone())
-                            .text_color(tone(screen, ColorToken::TextMuted))
-                            .truncate()
+                        }))
+                } else {
+                    let role = match (kind, index) {
+                        (ResourceKind::Images, 1)
+                        | (ResourceKind::Volumes | ResourceKind::Networks, 1 | 3) => Role::Mono,
+                        _ => Role::Small,
                     };
-                    column(*width, cell).into_any_element()
-                },
-            ))
-            .child(
-                div()
-                    .size(px(16.))
-                    .flex_shrink_0()
-                    .text_color(tone(screen, ColorToken::TextMuted))
-                    .child(Icon::new(IconName::ChevronRight)),
-            )
-    }));
-    table.child(
-        body.overflow_y_scrollbar()
-            .id(("resource-rows", kind as usize)),
-    )
+                    text(screen, role, value.clone())
+                        .text_color(tone(screen, ColorToken::TextMuted))
+                        .truncate()
+                };
+                column(*width, cell).into_any_element()
+            },
+        ))
+        .child(
+            div()
+                .size(px(16.))
+                .flex_shrink_0()
+                .text_color(tone(screen, ColorToken::TextMuted))
+                .child(Icon::new(IconName::ChevronRight)),
+        )
 }
 
 fn column(width: f32, cell: Div) -> Div {
@@ -414,6 +464,37 @@ pub(super) fn snapshot_rows(
 ) -> Vec<ResourceRow> {
     let containers = screen.state.containers();
     let missing = gui::GUI_DESKTOP_UNAVAILABLE.text(screen.locale);
+    // A container may mount a volume twice or expose two endpoint aliases.
+    // Preserve container order and count that container only once per resource.
+    let mut attachments: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    if matches!(kind, ResourceKind::Volumes | ResourceKind::Networks) {
+        let mut seen = BTreeSet::new();
+        for container in containers.values() {
+            seen.clear();
+            if kind == ResourceKind::Volumes {
+                seen.extend(
+                    container
+                        .mounts
+                        .iter()
+                        .filter(|m| m.kind == "volume")
+                        .filter_map(|m| m.name.as_deref()),
+                );
+            } else if let Some(settings) = &container.network_settings {
+                seen.extend(
+                    settings
+                        .networks
+                        .values()
+                        .map(|endpoint| endpoint.network_id.as_str()),
+                );
+            }
+            for &key in &seen {
+                attachments
+                    .entry(key)
+                    .or_default()
+                    .push(container_name(container));
+            }
+        }
+    }
     let mut usage_index = crate::projection::ImageUsers::default();
     if kind == ResourceKind::Images {
         for container in containers.values() {
@@ -501,16 +582,7 @@ pub(super) fn snapshot_rows(
             .volumes()
             .values()
             .map(|volume| {
-                let users = containers
-                    .values()
-                    .filter(|container| {
-                        container.mounts.iter().any(|mount| {
-                            mount.kind == "volume"
-                                && mount.name.as_deref() == Some(volume.name.as_str())
-                        })
-                    })
-                    .map(container_name)
-                    .collect::<Vec<_>>();
+                let users = attachments.remove(volume.name.as_str()).unwrap_or_default();
                 let usage = volume_usage.get(&volume.name);
                 let size = usage.and_then(|usage| usage.size_bytes).map_or_else(
                     || missing.to_owned(),
@@ -577,18 +649,7 @@ pub(super) fn snapshot_rows(
             .networks()
             .values()
             .map(|network| {
-                let users = containers
-                    .values()
-                    .filter(|container| {
-                        container.network_settings.as_ref().is_some_and(|settings| {
-                            settings
-                                .networks
-                                .values()
-                                .any(|endpoint| endpoint.network_id == network.id)
-                        })
-                    })
-                    .map(container_name)
-                    .collect::<Vec<_>>();
+                let users = attachments.remove(network.id.as_str()).unwrap_or_default();
                 let attached = joined(screen.locale, &users);
                 ResourceRow {
                     id: network.id.clone(),

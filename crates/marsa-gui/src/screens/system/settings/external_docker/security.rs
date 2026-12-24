@@ -1,5 +1,6 @@
 //! Configure and run an explicitly requested scan on the engine open in the editor.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::{rc::Rc, sync::Arc};
 
 use marsa_client::docker::{
@@ -308,7 +309,8 @@ impl SystemView {
             }
         } else if !busy {
             body = body.child(
-                Button::new("environment-scan-retry-settings")
+                ActionIcon::Refresh
+                    .button("environment-scan-retry-settings")
                     .outline()
                     .label(gui::GUI_DESKTOP_REFRESH.text(locale))
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -396,7 +398,8 @@ impl SystemView {
             )
             .child(
                 row(locale).child(
-                    Button::new("environment-scan-clear-caches")
+                    ActionIcon::Clean
+                        .button("environment-scan-clear-caches")
                         .outline()
                         .label(gui::GUI_ENVIRONMENT_SCAN_CACHE_CLEAR.text(locale))
                         .disabled(busy)
@@ -556,7 +559,8 @@ impl SystemView {
         if let Some(image) = &panel.selection {
             let image = image.id.clone();
             controls = controls.child(
-                Button::new("environment-scan-run")
+                ActionIcon::Scan
+                    .button("environment-scan-run")
                     .primary()
                     .label(gui::GUI_ENVIRONMENT_SCAN_RUN.text(locale))
                     .disabled(busy)
@@ -699,7 +703,8 @@ fn report_view(
         Err(error) => body
             .child(message(screen, error_text(error), true))
             .children(matches!(error, ScanError::Missing).then(|| {
-                Button::new(("environment-scan-install", scanner as usize))
+                ActionIcon::Install
+                    .button(("environment-scan-install", scanner as usize))
                     .outline()
                     .label(gui::GUI_ENVIRONMENT_SCAN_INSTALL.text(locale))
                     .on_click(move |_, _, cx| {

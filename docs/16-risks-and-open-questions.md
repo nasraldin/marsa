@@ -37,7 +37,7 @@ Each is labelled **Verify** where it appears in the design docs. The owning task
 
 | # | Unknown | Where | Resolved by |
 |---|---|---|---|
-| V-11 | State of GPUI accessibility on macOS | [08](08-gui.md) | M6-08 |
+| V-11 | GPUI adapter and [preview controls](design/v3/README.md#accessibility-and-direction) verified on macOS. Verify product VoiceOver and editor workflows | [08](08-gui.md) | M6-08 |
 
 ### Verified findings
 

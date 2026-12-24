@@ -33,7 +33,8 @@ def desktop(executable, label, visible=False, bulk=False):
         raise ValueError("invalid measurement label")
     folder = OUT / label
     folder.mkdir(mode=0o700)
-    env = dict(HOME=str(folder), PATH='/usr/bin:/bin', MARSA_CAPTURE_DIR=str(folder))
+    env = dict(HOME=str(folder), PATH='/usr/bin:/bin', MARSA_CAPTURE_DIR=str(folder),
+               DOCKER_HOST=f'unix://{folder}/docker.sock')
     if bulk:
         env["MARSA_BENCH_BULK"] = "1"
     with (folder / 'frames.csv').open('x') as frames, (folder / 'process.jsonl').open('x') as stats:

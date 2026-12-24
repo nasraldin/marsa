@@ -73,6 +73,9 @@ pub fn align_column_to_end(element: Div, locale: Locale) -> Div {
 /// Top-start anchor for a component popover. GPUI Kit resolves it for the current direction.
 pub const POPOVER_TOP_START: Anchor = Anchor::TopLeft;
 
+/// Top-end anchor for popovers attached to trailing toolbar actions.
+pub const POPOVER_TOP_END: Anchor = Anchor::TopRight;
+
 /// Bottom-start anchor for a component popover. GPUI Kit resolves it for the current direction.
 pub const POPOVER_BOTTOM_START: Anchor = Anchor::BottomLeft;
 
@@ -114,6 +117,11 @@ pub fn position_window_controls(window: &Window, locale: Locale, compact: bool) 
     };
     window.set_traffic_light_position(point(inset, px(TRAFFIC_LIGHT_Y)));
 }
+
+/// Logical navigation icons. The component resolver mirrors them exactly once.
+pub const BACK_ICON: &str = "icons/arrow-left.svg";
+/// Forward action in a localized sequence.
+pub const NEXT_ICON: &str = "icons/arrow-right.svg";
 
 /// Return the sidebar toggle glyph for the component resolver to mirror.
 pub fn sidebar_toggle(compact: bool) -> gpui_component::IconName {
@@ -289,6 +297,7 @@ mod tests {
             (LayoutDirection::Rtl, Anchor::TopRight, Anchor::BottomRight),
         ] {
             assert_eq!(logical_anchor(POPOVER_TOP_START, direction), top);
+            assert_ne!(logical_anchor(POPOVER_TOP_END, direction), top);
             assert_eq!(logical_anchor(POPOVER_BOTTOM_START, direction), bottom);
         }
     }

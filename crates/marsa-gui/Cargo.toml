@@ -30,6 +30,8 @@ name = "image_details_keyboard"
 harness = false
 
 [features]
+# Opt-in shell and Containers review. Never enabled by packaging.
+design-preview = ["marsa-ui/design-preview"]
 qualification = ["marsa-ui/qualification"]
 
 [[test]]

@@ -2,6 +2,7 @@
 
 mod ime;
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::num::NonZeroU16;
 
 use marsa_client::docker::{ContainerId, ContainerSummary, MAX_TERMINAL_INPUT};
@@ -291,7 +292,8 @@ pub(super) fn render(
                 })),
         )
         .child(
-            Button::new("end-terminal-shell")
+            ActionIcon::Stop
+                .button("end-terminal-shell")
                 .outline()
                 .small()
                 .label(message(screen.locale, gui::GUI_DESKTOP_END_SESSION))

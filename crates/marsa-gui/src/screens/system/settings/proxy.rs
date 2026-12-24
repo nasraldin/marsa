@@ -1,12 +1,13 @@
 //! Review and explicitly authorize the daemon's staged proxy activation.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::api::{
     ActivateProxyRequest, PrepareProxyActivationRequest, ProxyActivationOutcome,
 };
 use marsa_ui::{
     Locale,
     gpui::{Context, Div, ParentElement, PromptButton, PromptLevel, Styled, Window, div},
-    gpui_component::{Disableable, button::Button, switch::Switch},
+    gpui_component::{Disableable, switch::Switch},
     gui_keys as gui,
 };
 
@@ -53,7 +54,8 @@ impl SystemView {
             )
             .child(
                 row(locale).child(
-                    Button::new("review-proxy-activation")
+                    ActionIcon::Inspect
+                        .button("review-proxy-activation")
                         .outline()
                         .label(gui::GUI_DESKTOP_PROXY_REVIEW_AND_APPLY.text(locale))
                         .disabled(self.busy() || !self.restart_required)

@@ -1,6 +1,7 @@
 //! Resource limits and network preferences backed by the daemon's settings schema.
 
 use crate::screens::common::message;
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::api::NetworkMode as ActiveNetworkMode;
 use marsa_ui::gui_keys as gui;
 use marsa_ui::{
@@ -117,7 +118,8 @@ impl SystemView {
         let inputs = &self.resource_inputs;
         if !inputs.open {
             return div().child(
-                Button::new("open-resource-editor")
+                ActionIcon::Edit
+                    .button("open-resource-editor")
                     .outline()
                     .label(message(screen.locale, gui::GUI_DESKTOP_EDIT_RESOURCES))
                     .on_click(
@@ -227,7 +229,8 @@ impl SystemView {
             )
             .child(
                 row(locale).justify_row_end().gap_2().child(
-                    Button::new("save-machine-resources")
+                    ActionIcon::Save
+                        .button("save-machine-resources")
                         .primary()
                         .disabled(self.busy())
                         .label(message(screen.locale, gui::GUI_DESKTOP_SAVE_RESOURCES))
@@ -386,7 +389,8 @@ impl SystemView {
                     )
                     .child(
                         row(locale).justify_row_end().child(
-                            Button::new("save-network-overrides")
+                            ActionIcon::Save
+                                .button("save-network-overrides")
                                 .primary()
                                 .disabled(self.busy())
                                 .label(message(screen.locale, gui::GUI_DESKTOP_SAVE_OVERRIDES))
@@ -395,7 +399,8 @@ impl SystemView {
                     )
             }))
             .children((!self.resource_inputs.open).then(|| {
-                Button::new("edit-network-overrides")
+                ActionIcon::Edit
+                    .button("edit-network-overrides")
                     .outline()
                     .label(message(screen.locale, gui::GUI_DESKTOP_EDIT_OVERRIDES))
                     .on_click(

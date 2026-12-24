@@ -1,6 +1,8 @@
 //! Observe only the selected engine while the Overview is visible.
 
+mod dashboard;
 mod usage_history;
+use crate::screens::workspace::{PREVIEW, controls};
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
@@ -9,7 +11,7 @@ use marsa_client::{
     docker::{
         ContainerCounts, ContainerId, ContainerSummary, ContainerUtilization, DiskBreakdown,
         ExternalEndpoint, ImageSummary, ImageUpdates, OverviewClient, OverviewSample,
-        OverviewUtilization,
+        OverviewUtilization, OverviewWorkloads,
     },
 };
 use marsa_ui::{
@@ -65,7 +67,9 @@ fn current_image_observations(
     captured: &ImageObservations,
 ) -> bool {
     *target == Target::Marsa(state.docker_epoch())
-        && observed_images(state).as_ref() == Some(captured)
+        && state.has_docker_inventory()
+        && Arc::ptr_eq(&state.containers(), &captured.0)
+        && Arc::ptr_eq(&state.images(), &captured.1)
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -89,25 +93,105 @@ pub(super) struct Overview {
     managed_updates: usize,
     sample: Option<OverviewSample>,
     usage_history: UsageHistory,
+    usage_failed: bool,
     disk: Option<DiskBreakdown>,
     disk_pending: bool,
+    plan: Plan,
+    capacity: Option<marsa_client::docker::VerifiedEngine>,
+    events: Option<dashboard::Activity>,
+    index: dashboard::Index,
+    pin_choices: std::cell::RefCell<dashboard::PinChoices>,
+    rank_memory: bool,
+    pub(super) details_open: bool,
+    pub(super) resources_collapsed: bool,
+    pub(super) ranking_open: bool,
+    stale: bool,
+    missed: u8,
+    host: Option<(u32, u64)>,
+    host_task: Option<Task<()>>,
+}
+
+#[derive(Default, Copy, Clone, PartialEq, Eq)]
+struct Plan {
+    monitoring: bool,
+    stats: bool,
+    storage: bool,
+    activity: bool,
+}
+impl Plan {
+    fn new(p: marsa_ui::preferences::OverviewPreferences, events: bool) -> Self {
+        Self {
+            monitoring: p.monitoring,
+            stats: p.monitoring && p.hidden & 6 != 6,
+            storage: p.monitoring && p.hidden & 32 == 0,
+            activity: p.monitoring && events,
+        }
+    }
+}
+
+// A successful reading advances the chart's time axis. Unavailable and
+// empty readings carry no new points, so invalidate only on a state transition.
+fn usage_changed(
+    previous: Option<&OverviewUtilization>,
+    next: Option<&OverviewUtilization>,
+) -> bool {
+    let coverage = |v: &OverviewUtilization| (v.running, v.attempted, v.usage.len());
+    next.is_some_and(|v| !v.usage.is_empty()) || previous.map(coverage) != next.map(coverage)
 }
 
 impl Overview {
+    fn invalidate_usage(&mut self) {
+        if let Some(sample) = &mut self.sample
+            && sample.utilization.take().is_some()
+        {
+            self.usage_history.record(None);
+        }
+        self.usage_failed = false;
+    }
+
+    fn publish_usage(&mut self, next: Option<OverviewUtilization>) -> bool {
+        let sample = self.sample.get_or_insert_default();
+        let failed = next.is_none();
+        if self.usage_failed == failed && !usage_changed(sample.utilization.as_ref(), next.as_ref())
+        {
+            return false;
+        }
+        self.usage_failed = failed;
+        self.usage_history.record(next.as_ref());
+        sample.utilization = next;
+        true
+    }
+
+    #[cfg(all(feature = "qualification", feature = "design-preview"))]
+    pub(super) fn check_running(&self, expected: usize) {
+        assert_eq!(
+            self.sample
+                .as_ref()
+                .and_then(|v| v.containers.as_ref())
+                .map(|c| c.running),
+            Some(expected)
+        );
+    }
+
     pub(super) fn sync_inventory(&mut self, state: &AppState) {
         if self.target != Some(Target::Marsa(state.docker_epoch())) || !state.has_docker_inventory()
         {
             return;
         }
-        let mut counts = ContainerCounts::from_rows(state.containers().values());
+        let rows = state.containers();
+        let changed = !self.index.matches(&rows);
+        let mut counts = self.index.sync(&rows);
+        if changed && self.sample.is_some() {
+            self.managed_updates = 0;
+            self.registry_inventory = None;
+            let sample = self.sample.get_or_insert_default();
+            sample.updates_checked = false;
+            sample.outdated_images.clear();
+            sample.outdated_containers.clear();
+            self.invalidate_usage();
+        }
         counts.updates = self.managed_updates;
         let sample = self.sample.get_or_insert_default();
-        if sample.utilization.is_none() {
-            sample.utilization = Some(OverviewUtilization {
-                running: counts.running,
-                usage: Vec::new(),
-            });
-        }
         sample.containers = Some(counts);
         sample.stacks = Some(state.compose_projects().len());
         sample.images = Some(state.images().len());
@@ -115,10 +199,81 @@ impl Overview {
         sample.networks = Some(state.networks().len());
     }
 
+    // A timeout is not an empty inventory. Carry only the affected counts
+    // across a partial read. Never carry measurements into a new sample.
+    fn accept_inventory(&mut self, mut next: OverviewSample, index: Option<dashboard::Index>) {
+        self.missed = if observed(&next) {
+            0
+        } else {
+            self.missed.saturating_add(1)
+        };
+        let mut stale = false;
+        if let Some(old) = &self.sample {
+            if next.containers.is_none() && old.containers.is_some() {
+                stale = true;
+                next.containers = old.containers.clone();
+                next.stacks = old.stacks;
+                if let Some(c) = &mut next.containers {
+                    c.updates = 0;
+                }
+            }
+            for (current, previous) in [
+                (&mut next.images, old.images),
+                (&mut next.networks, old.networks),
+                (&mut next.volumes, old.volumes),
+            ] {
+                if current.is_none() && previous.is_some() {
+                    *current = previous;
+                    stale = true;
+                }
+            }
+        }
+        if let Some(index) = index {
+            self.index = index;
+        }
+        self.stale = stale;
+        self.sample = Some(next);
+    }
+
+    pub(super) fn wants_events(&self) -> bool {
+        self.plan.activity
+    }
+
+    pub(super) fn update_events(
+        &mut self,
+        events: Option<&[marsa_client::docker::DockerActivity]>,
+        now: i64,
+    ) -> bool {
+        // The dashboard represents one hour even when the bell requests a longer interval.
+        let next = events.map(|events| {
+            let mut activity = dashboard::Activity::project(
+                events
+                    .iter()
+                    .filter(|event| (now.saturating_sub(3600)..=now).contains(&event.timestamp)),
+            );
+            activity.limited = events.len() >= marsa_client::docker::ACTIVITY_LIMIT;
+            activity
+        });
+        if self.events == next {
+            return false;
+        }
+        self.events = next;
+        true
+    }
+
+    pub(super) fn checking_connection(&self) -> bool {
+        self.missed == 1 && matches!(self.target, Some(Target::External(_)))
+    }
+
+    pub(super) fn disconnected(&self) -> bool {
+        self.missed >= 2 && matches!(self.target, Some(Target::External(_)))
+    }
+
     fn stop_tasks(&mut self) {
         self.task = None;
         self.disk_task = None;
         self.version_task = None;
+        self.host_task = None;
         self.image_task = None;
         self.registry_task = None;
     }
@@ -137,12 +292,26 @@ impl Overview {
 }
 
 impl Desktop {
+    pub(super) fn suspend_overview(&mut self, cx: &mut Context<Self>) {
+        self.overview.invalidate_usage();
+        self.overview.events = None;
+        if self.route != Route::Overview && self.overview.sample.is_some() {
+            self.overview.index = dashboard::Index::default();
+            self.overview.sample = None;
+            self.overview.registry_inventory = None;
+            self.overview.managed_updates = 0;
+            self.overview.usage_history = UsageHistory::default();
+        }
+        self.overview.stop_tasks();
+        if PREVIEW {
+            self.system
+                .update(cx, |view, cx| view.overview_vm(false, cx));
+        }
+    }
+
     pub(super) fn prepare_overview(&mut self, cx: &mut Context<Self>) {
         if self.route != Route::Overview || self.onboarding.is_some() {
-            if self.overview.task.is_some() && self.overview.sample.is_some() {
-                self.overview.usage_history.record(None);
-            }
-            self.overview.stop_tasks();
+            self.suspend_overview(cx);
             return;
         }
         let selection = self.environment.read(cx);
@@ -156,15 +325,49 @@ impl Desktop {
             ))
         };
         let monitoring = self.system.read(cx).monitoring();
-        let check_image_updates = monitoring.check_image_updates;
+        let plan = if PREVIEW {
+            Plan::new(self.options.overview, monitoring.collect_activity)
+        } else {
+            Plan {
+                monitoring: true,
+                stats: true,
+                storage: true,
+                activity: false,
+            }
+        };
+        let check_image_updates = monitoring.check_image_updates && plan.monitoring;
+        #[cfg(all(feature = "qualification", feature = "design-preview"))]
+        let check_image_updates = check_image_updates && !super::review::live();
         let managed = matches!(target, Some(Target::Marsa(_)));
         let check_registry_updates =
             managed && check_image_updates && monitoring.check_managed_registry_updates;
         let checks_changed = self.overview.check_image_updates != check_image_updates
             || self.overview.check_registry_updates != check_registry_updates;
-        if self.overview.target != target || (!managed && checks_changed) {
+        if PREVIEW {
+            self.system
+                .update(cx, |view, cx| view.overview_vm(managed && plan.stats, cx));
+        }
+        if self.overview.target != target
+            || self.overview.plan != plan
+            || (!managed && checks_changed)
+        {
+            // Widget choices do not change the selected inventory.
+            let index = if self.overview.target == target {
+                std::mem::take(&mut self.overview.index)
+            } else {
+                dashboard::Index::default()
+            };
+            let events = if self.overview.target == target && plan.activity {
+                self.overview.events.take()
+            } else {
+                None
+            };
             self.overview = Overview {
-                disk_pending: matches!(target, Some(Target::Marsa(_) | Target::External(_))),
+                index,
+                events,
+                plan,
+                disk_pending: plan.storage
+                    && matches!(target, Some(Target::Marsa(_) | Target::External(_))),
                 target: target.clone(),
                 check_image_updates,
                 check_registry_updates,
@@ -186,22 +389,82 @@ impl Desktop {
                 }
             }
             if check_image_updates
-                && self.overview.task.is_some()
+                && self.overview.version_task.is_some()
                 && let Some((target, services)) = target.clone().zip(self.services.clone())
             {
                 self.observe_managed_image_updates(target, services, cx);
             }
         }
-        if self.overview.task.is_some() {
+        if PREVIEW {
+            self.overview.usage_history.seconds = self.options.overview.seconds;
+            if !plan.monitoring || self.overview.sample.is_none() {
+                if managed {
+                    self.overview.sync_inventory(&self.state);
+                } else if let Some(w) = self.active_workspace(cx) {
+                    let rows = w.state.containers();
+                    let mut sample = OverviewSample {
+                        containers: None,
+                        images: Some(w.state.images().len()),
+                        stacks: Some(w.state.compose_projects().len()),
+                        networks: w.networks_available.then(|| w.state.networks().len()),
+                        volumes: w.volumes_available.then(|| w.state.volumes().len()),
+                        ..Default::default()
+                    };
+                    sample.containers = Some(self.overview.index.sync(&rows));
+                    self.overview.sample = Some(sample);
+                }
+                if !plan.monitoring {
+                    return;
+                }
+            }
+        }
+        if self.overview.task.is_some()
+            || self.overview.disk_task.is_some()
+            || self.overview.version_task.is_some()
+        {
             return;
         }
-        self.overview.sync_inventory(&self.state);
+        if !PREVIEW
+            || managed
+                && self.services.is_some()
+                && !self.overview.index.matches(&self.state.containers())
+        {
+            self.overview.sync_inventory(&self.state);
+        }
         let Some((target, services)) = target.zip(self.services.clone()) else {
             self.overview.disk_pending = false;
             return;
         };
         let executor = cx.background_executor().clone();
-        if !matches!(target, Target::Checking(_)) {
+        if PREVIEW && self.overview.host.is_none() && !matches!(target, Target::Checking(_)) {
+            let mut request = services.pending(async { Ok(marsa_client::host_capacity().await) });
+            self.overview.host_task = Some(cx.spawn(async move |this, cx| {
+                if let Some(Ok(Some(value))) = request.result().await {
+                    let _ = this.update(cx, |d, cx| {
+                        d.overview.host = Some(value);
+                        cx.notify();
+                    });
+                }
+            }));
+        }
+        if PREVIEW && let Target::External(endpoint) = &target {
+            let ep = endpoint.clone();
+            let service = services.clone();
+            let expected = target.clone();
+            self.overview.version_task = Some(cx.spawn(async move |this, cx| {
+                let mut request =
+                    service.pending(async move { Ok(ep.test_connection().await.ok()) });
+                if let Some(Ok(Some(capacity))) = request.result().await {
+                    let _ = this.update(cx, |desktop, cx| {
+                        if desktop.overview.target.as_ref() == Some(&expected) {
+                            desktop.overview.capacity = Some(capacity);
+                            cx.notify();
+                        }
+                    });
+                }
+            }));
+        }
+        if plan.storage && !matches!(target, Target::Checking(_)) {
             let storage_target = target.clone();
             let storage_services = services.clone();
             let storage_executor = executor.clone();
@@ -244,6 +507,9 @@ impl Desktop {
                     };
                     if this
                         .update(cx, |this, cx| {
+                            if this.overview.target.as_ref() != Some(&storage_target) {
+                                return false;
+                            }
                             this.publish_overview_disk(&storage_target, disk, cx)
                         })
                         .ok()
@@ -260,32 +526,97 @@ impl Desktop {
             return;
         }
         self.overview.task = Some(cx.spawn(async move |this, cx| {
+            // The same bounded loop serves every widget. Between inventory
+            // reads, ask only for stats on the selected engine's known rows.
+            let mut inventory: Option<(std::time::Instant, Arc<OverviewWorkloads>)> = None;
+            // Scope the cursor to this task and endpoint. Keep a cohort for
+            // repeated readings until the existing inventory refresh.
+            let mut offset = 0;
             loop {
+                if PREVIEW
+                    && plan.stats
+                    && let Target::External(endpoint) = &target
+                    && let Some((at, rows)) = &inventory
+                    && at.elapsed() < Duration::from_secs(15)
+                {
+                    let client = OverviewClient::external(endpoint);
+                    let rows = rows.clone();
+                    let mut request =
+                        services.pending(async move { Ok(client.measure(&rows).await) });
+                    let utilization = request.result().await.and_then(Result::ok);
+                    if this
+                        .update(cx, |d, cx| {
+                            if d.overview.target.as_ref() != Some(&target) {
+                                return false;
+                            }
+                            if d.overview.publish_usage(utilization) {
+                                cx.notify();
+                            }
+                            true
+                        })
+                        .ok()
+                        != Some(true)
+                    {
+                        return;
+                    }
+                    executor.timer(SAMPLE_INTERVAL).await;
+                    continue;
+                }
+                let start = offset;
                 let sample = match &target {
                     Target::External(endpoint) => {
                         let client = OverviewClient::external(endpoint);
                         let mut request = services.pending(async move {
-                            Ok(client.sample_with_image_checks(check_image_updates).await)
+                            let mut sample = client
+                                .dashboard_sample_from(check_image_updates, plan.stats, start)
+                                .await;
+                            let rows = sample.rows.take();
+                            let index = rows
+                                .as_ref()
+                                .filter(|_| PREVIEW)
+                                .map(|v| dashboard::Index::from_rows(v.iter()));
+                            let targets = rows
+                                .as_ref()
+                                .filter(|_| PREVIEW && plan.stats)
+                                .map(|v| Arc::new(OverviewWorkloads::from_offset(v, start)));
+                            Ok((sample, index, targets))
                         });
                         request.result().await.and_then(Result::ok)
                     }
                     Target::Checking(_) => None,
                     Target::Marsa(_) => return,
                 };
+                let (sample, index, rows) = sample.unwrap_or_default();
+                if PREVIEW && let Some(usage) = &sample.utilization {
+                    offset = usage.next_offset(start);
+                }
+                let retry = PREVIEW && sample.containers.is_none();
+                inventory = rows
+                    .filter(|_| PREVIEW && plan.stats)
+                    .map(|rows| (std::time::Instant::now(), rows));
                 if this
                     .update(cx, |this, cx| {
                         if this.overview.target.as_ref() != Some(&target) {
                             return false;
                         }
-                        let sample = sample.unwrap_or_default();
-                        if !observed(&sample) {
-                            this.system
-                                .update(cx, |system, cx| system.refresh_external_inventory(cx));
-                        }
+                        let missing = !observed(&sample);
+                        this.overview.usage_failed = plan.stats && sample.utilization.is_none();
                         this.overview
                             .usage_history
                             .record(sample.utilization.as_ref());
-                        this.overview.sample = Some(sample);
+                        if PREVIEW {
+                            this.overview.accept_inventory(sample, index);
+                        } else {
+                            this.overview.sample = Some(sample);
+                        }
+                        if missing
+                            && (!PREVIEW
+                                || this.overview.missed >= 2
+                                || matches!(target, Target::Checking(_)))
+                        {
+                            this.system
+                                .update(cx, |system, cx| system.refresh_external_inventory(cx));
+                        }
                         cx.notify();
                         true
                     })
@@ -294,7 +625,13 @@ impl Desktop {
                 {
                     return;
                 }
-                executor.timer(SAMPLE_INTERVAL).await;
+                executor
+                    .timer(if plan.stats && !retry {
+                        SAMPLE_INTERVAL
+                    } else {
+                        DISK_RETRY
+                    })
+                    .await;
             }
         }));
     }
@@ -320,7 +657,12 @@ impl Desktop {
                             if desktop.overview.target.as_ref() != Some(&version_target) {
                                 return false;
                             }
-                            desktop.overview.sample.get_or_insert_default().version = Some(version);
+                            let current =
+                                &mut desktop.overview.sample.get_or_insert_default().version;
+                            if current.as_ref() == Some(&version) {
+                                return true;
+                            }
+                            *current = Some(version);
                             cx.notify();
                             true
                         })
@@ -336,6 +678,9 @@ impl Desktop {
             self.observe_managed_image_updates(target.clone(), Arc::clone(&services), cx);
         }
 
+        if !self.overview.plan.stats {
+            return;
+        }
         let executor = cx.background_executor().clone();
         self.overview.task = Some(cx.spawn(async move |this, cx| {
             let mut loaded = services.store().select(AppState::has_docker_inventory);
@@ -344,6 +689,8 @@ impl Desktop {
                     return;
                 }
             }
+            let mut cached = None;
+            let mut offset = 0;
             loop {
                 let rows = services
                     .store()
@@ -351,21 +698,52 @@ impl Desktop {
                     .current()
                     .clone();
                 if let Some(rows) = rows {
+                    let source = Arc::downgrade(&rows);
+                    let previous =
+                        cached
+                            .take()
+                            .filter(|(key, _, at): &(_, _, std::time::Instant)| {
+                                source.ptr_eq(key) && at.elapsed() < Duration::from_secs(15)
+                            });
+                    let fresh = previous.is_none();
+                    let start = offset;
                     let mut request = services.request(move |client| async move {
-                        Ok(OverviewClient::Marsa(client)
-                            .container_utilization(rows.values())
-                            .await)
+                        let (workloads, at) = previous.map_or_else(
+                            || {
+                                (
+                                    OverviewWorkloads::from_offset(rows.values(), start),
+                                    std::time::Instant::now(),
+                                )
+                            },
+                            |(_, plan, at)| (plan, at),
+                        );
+                        drop(rows);
+                        let usage = OverviewClient::Marsa(client).measure(&workloads).await;
+                        Ok((workloads, at, usage))
                     });
-                    let utilization = request.result().await.and_then(Result::ok);
+                    let utilization = request.result().await.and_then(Result::ok).map(
+                        |(workloads, at, usage)| {
+                            cached = Some((source.clone(), workloads, at));
+                            if fresh {
+                                offset = usage.next_offset(start);
+                            }
+                            usage
+                        },
+                    );
                     if this
                         .update(cx, |desktop, cx| {
                             let overview = &mut desktop.overview;
-                            if overview.target.as_ref() != Some(&target) {
+                            if overview.target.as_ref() != Some(&target) || !overview.plan.stats {
                                 return false;
                             }
-                            overview.usage_history.record(utilization.as_ref());
-                            overview.sample.get_or_insert_default().utilization = utilization;
-                            cx.notify();
+                            // Inventory can change while a measurement is in flight.
+                            if source.ptr_eq(&Arc::downgrade(&desktop.state.containers()))
+                                && desktop.state.has_docker_inventory()
+                                && target == Target::Marsa(desktop.state.docker_epoch())
+                                && overview.publish_usage(utilization)
+                            {
+                                cx.notify();
+                            }
                             true
                         })
                         .ok()
@@ -480,6 +858,7 @@ impl Desktop {
 
     fn refresh_overview(&mut self, cx: &mut Context<Self>) {
         self.overview.stop_tasks();
+        self.overview.invalidate_usage();
         if matches!(self.overview.target, Some(Target::Marsa(_)))
             && let Some(services) = self.services.clone()
         {
@@ -499,6 +878,9 @@ impl Desktop {
         if self.overview.target.as_ref() != Some(target) {
             return false;
         }
+        if !self.overview.disk_pending && self.overview.disk == disk {
+            return true;
+        }
         self.overview.disk = disk;
         self.overview.disk_pending = false;
         cx.notify();
@@ -511,12 +893,14 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        use marsa_ui::gpui::prelude::FluentBuilder as _;
         let locale = screen.locale;
         let selection = self.environment.read(cx);
         let local = selection.includes_marsa();
         let external = self.active_workspace(cx);
         let data = self.overview.sample.as_ref();
-        let engine = if !local
+        let engine = if !PREVIEW
+            && !local
             && data.is_some_and(|data| !observed(data))
             && matches!(self.overview.target, Some(Target::External(_)))
         {
@@ -528,14 +912,19 @@ impl Desktop {
             .external_inventory
             .iter()
             .find(|workspace| selection.includes_external(workspace));
-        let (name, glyph) = if local || workspace.is_some() {
+        let (name, mark) = if PREVIEW {
+            self.environment_identity(cx)
+        } else if local || workspace.is_some() {
             let (name, icon) = self
                 .system
                 .read(cx)
                 .environment_presentation(workspace.map(AsRef::as_ref));
-            (technical(&name), icon)
+            (technical(&name), environment_icon_path(icon))
         } else {
-            (selection.display(), EnvironmentIcon::Server)
+            (
+                selection.display(),
+                environment_icon_path(EnvironmentIcon::Server),
+            )
         };
         let version = data.and_then(|data| data.version.as_ref());
         let version_text = version.map(|details| details.version.as_str()).or_else(|| {
@@ -575,6 +964,7 @@ impl Desktop {
                 )
             })
         };
+        let lifecycle = lifecycle.map(|b| if PREVIEW { controls::square(b) } else { b });
         let status_label = if lima_state == Some(EngineState::Stopped) {
             gui::GUI_DESKTOP_STOPPED.text(locale)
         } else {
@@ -612,13 +1002,18 @@ impl Desktop {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(color(screen.palette, ColorToken::AccentSubtle))
-                        .child(
-                            svg()
-                                .path(environment_icon_path(glyph))
-                                .size(px(36.))
-                                .text_color(color(screen.palette, ColorToken::AccentDefault)),
-                        ),
+                        .when(!marsa_ui::is_brand_mark(mark), |v| {
+                            v.bg(color(screen.palette, ColorToken::AccentSubtle))
+                        })
+                        .child(crate::screens::external_inventory::engine_mark(
+                            mark,
+                            if marsa_ui::is_brand_mark(mark) {
+                                60.
+                            } else {
+                                36.
+                            },
+                            Some(color(screen.palette, ColorToken::AccentDefault)),
+                        )),
                 )
                 .child(
                     screen
@@ -648,7 +1043,16 @@ impl Desktop {
                             Button::new("overview-inactive-refresh")
                                 .outline()
                                 .icon(IconName::RefreshCw)
-                                .label(gui::GUI_DESKTOP_REFRESH.text(locale))
+                                .map(|b| {
+                                    if PREVIEW {
+                                        controls::icon_action(
+                                            b,
+                                            gui::GUI_DESKTOP_REFRESH.text(locale),
+                                        )
+                                    } else {
+                                        b.label(gui::GUI_DESKTOP_REFRESH.text(locale))
+                                    }
+                                })
                                 .on_click(cx.listener(|desktop, _, window, cx| {
                                     desktop.refresh_overview(cx);
                                     if !desktop.environment.read(cx).includes_marsa() {
@@ -663,7 +1067,16 @@ impl Desktop {
                             Button::new("overview-inactive-manage")
                                 .ghost()
                                 .icon(IconName::Settings2)
-                                .label(gui::GUI_ENVIRONMENT_MANAGE.text(locale))
+                                .map(|b| {
+                                    if PREVIEW {
+                                        controls::icon_action(
+                                            b,
+                                            gui::GUI_ENVIRONMENT_MANAGE.text(locale),
+                                        )
+                                    } else {
+                                        b.label(gui::GUI_ENVIRONMENT_MANAGE.text(locale))
+                                    }
+                                })
                                 .on_click(
                                     cx.listener(|desktop, _, _, cx| desktop.open_contexts(cx)),
                                 ),
@@ -677,6 +1090,7 @@ impl Desktop {
             .ghost()
             .size(px(36.))
             .p_0()
+            .when(PREVIEW, controls::square)
             .child(IconName::RefreshCw)
             .accessibility_label(gui::GUI_DESKTOP_REFRESH.text(locale))
             .tooltip(gui::GUI_DESKTOP_REFRESH.text(locale))
@@ -707,11 +1121,30 @@ impl Desktop {
                     .ghost()
                     .size(px(36.))
                     .p_0()
+                    .when(PREVIEW, controls::square)
                     .child(IconName::Settings2)
                     .accessibility_label(gui::GUI_ENVIRONMENT_MANAGE.text(locale))
                     .tooltip(gui::GUI_ENVIRONMENT_MANAGE.text(locale))
                     .on_click(cx.listener(|desktop, _, _, cx| desktop.open_contexts(cx))),
             );
+        if PREVIEW {
+            return self.dashboard(
+                screen,
+                window,
+                dashboard::Identity {
+                    name,
+                    mark,
+                    version: version_text,
+                    platform,
+                    status_state,
+                    status_label,
+                    actions,
+                    lima_feedback,
+                    connection_type,
+                },
+                cx,
+            );
+        }
         let identity = panel(screen)
             .child(
                 row(locale)
@@ -726,11 +1159,7 @@ impl Desktop {
                             .items_center()
                             .justify_center()
                             .bg(color(screen.palette, ColorToken::AccentSubtle))
-                            .child(icon(
-                                screen,
-                                environment_icon_path(glyph),
-                                ColorToken::AccentDefault,
-                            )),
+                            .child(icon(screen, mark, ColorToken::AccentDefault)),
                     )
                     .child(
                         align(div().flex_1().min_w_0().flex().flex_col().gap_2(), locale)
@@ -787,7 +1216,8 @@ impl Desktop {
                 cx,
             ));
         let wide = window.viewport_size().width >= px(if self.collapsed { 900. } else { 1100. });
-        let loading = data.is_none_or(|data| local && data.containers.is_none())
+        let loading = !self.overview.usage_failed
+            && data.is_none_or(|data| local && data.utilization.is_none())
             && matches!(
                 self.overview.target,
                 Some(Target::Marsa(_) | Target::External(_))
@@ -831,7 +1261,7 @@ impl Desktop {
             ))
     }
 
-    fn open_container_filter(
+    pub(super) fn open_container_filter(
         &mut self,
         filter: StatusFilter,
         window: &mut Window,
@@ -1439,7 +1869,7 @@ fn metric_history(
                 ),
         )
         .child(capacity_bar(screen, labels.fraction, metric.color()))
-        .child(history.engine_line(screen, metric, labels.ceiling))
+        .child(history.engine_line(screen, metric, labels.ceiling, 44.))
 }
 
 fn capacity_bar(screen: &ScreenContext<'_>, fraction: Option<f64>, token: ColorToken) -> Div {
@@ -1482,6 +1912,9 @@ fn top_containers(
     };
     if data.running == 0 {
         return card.child(quiet(screen).child(gui::GUI_OVERVIEW_NO_RUNNING.text(locale)));
+    }
+    if let Some(coverage) = dashboard::Coverage::partial(data) {
+        card = card.child(coverage.line(screen));
     }
     let mut by_cpu: Vec<_> = data
         .usage
@@ -1698,6 +2131,117 @@ mod tests {
     use super::*;
 
     #[test]
+    fn incomplete_engine_reads_keep_labeled_inventory_but_never_replay_usage() {
+        let mut view = Overview::default();
+        view.accept_inventory(
+            OverviewSample {
+                containers: Some(ContainerCounts {
+                    running: 4,
+                    ..Default::default()
+                }),
+                images: Some(8),
+                utilization: Some(OverviewUtilization {
+                    attempted: 0,
+                    running: 4,
+                    usage: vec![],
+                }),
+                ..Default::default()
+            },
+            None,
+        );
+        view.accept_inventory(
+            OverviewSample {
+                images: Some(6),
+                ..Default::default()
+            },
+            None,
+        );
+        let sample = view.sample.as_ref().unwrap();
+        assert!(view.stale && sample.utilization.is_none());
+        assert_eq!(sample.containers.as_ref().unwrap().running, 4);
+        assert_eq!(sample.images, Some(6));
+        view.accept_inventory(OverviewSample::default(), None);
+        assert_eq!(view.missed, 1);
+        view.accept_inventory(OverviewSample::default(), None);
+        assert_eq!(view.missed, 2);
+        view.accept_inventory(
+            OverviewSample {
+                containers: Some(ContainerCounts::default()),
+                images: Some(0),
+                ..Default::default()
+            },
+            None,
+        );
+        assert!(!view.stale);
+        assert_eq!(view.missed, 0);
+        assert_eq!(view.sample.unwrap().containers.unwrap().running, 0);
+    }
+    #[test]
+    fn measurement_failure_clears_charts_and_recovery_preserves_real_zero() {
+        let mut o = Overview::default();
+        let reading = || OverviewUtilization {
+            running: 1,
+            attempted: 1,
+            usage: vec![ContainerUtilization {
+                id: ContainerId::parse("a".repeat(64)).unwrap(),
+                name: "api".into(),
+                cpu_percent: Some(0.),
+                memory_bytes: None,
+                memory_limit: None,
+                network_bytes: None,
+                online_cpus: None,
+            }],
+        };
+        assert!(o.publish_usage(Some(reading())));
+        assert_eq!(o.usage_history.latest_engine(Metric::Cpu), Some(0.));
+        assert_eq!(o.usage_history.latest_engine(Metric::Memory), None);
+        assert!(o.publish_usage(None));
+        assert_eq!(o.usage_history.latest_engine(Metric::Cpu), None);
+        assert!(o.usage_failed);
+        assert!(!o.publish_usage(None));
+        assert!(o.publish_usage(Some(reading())));
+        assert!(!o.usage_failed);
+        o.invalidate_usage();
+        assert!(o.sample.as_ref().unwrap().utilization.is_none());
+        assert_eq!(o.usage_history.latest_engine(Metric::Cpu), None);
+    }
+
+    #[test]
+    fn empty_and_failed_samples_retire_old_values_once() {
+        let active = OverviewUtilization {
+            attempted: 0,
+            running: 1,
+            usage: vec![],
+        };
+        let empty = OverviewUtilization {
+            attempted: 0,
+            running: 0,
+            usage: vec![],
+        };
+        assert!(usage_changed(Some(&active), Some(&empty)));
+        assert!(usage_changed(Some(&active), None));
+        assert!(!usage_changed(Some(&empty), Some(&empty)));
+        assert!(!usage_changed(Some(&active), Some(&active)));
+        assert!(!usage_changed(None, None));
+    }
+    #[test]
+    fn disabling_collection_and_hiding_both_metrics_respect_independent_consumers() {
+        let mut p = marsa_ui::preferences::OverviewPreferences {
+            monitoring: false,
+            ..Default::default()
+        };
+        assert!(Plan::new(p, true) == Plan::default());
+        let defaults = Plan::new(Default::default(), true);
+        assert!(defaults.stats && !defaults.storage && defaults.activity);
+        p.monitoring = true;
+        p.hidden = 2 | 4 | 32;
+        let plan = Plan::new(p, true);
+        assert!(plan.activity && !plan.stats && !plan.storage);
+        assert!(!Plan::new(p, false).activity);
+        p.hidden = 4;
+        assert!(Plan::new(p, true).stats);
+    }
+    #[test]
     fn registry_results_keep_their_engine_epoch_and_image_inventory() {
         use marsa_client::docker::DockerInventory;
 
@@ -1757,11 +2301,16 @@ mod inventory_tests {
         overview.sync_inventory(&AppState::default());
         assert!(overview.sample.is_none());
 
-        overview.sync_inventory(&AppState::index_resources(DockerInventory::default()));
+        let changed = AppState::index_resources(DockerInventory::default());
+        overview.sync_inventory(&changed);
         let cached = overview.sample.as_mut().unwrap();
         assert_eq!(cached.containers.as_ref().unwrap().total, 0);
         assert_eq!(cached.volumes, Some(0));
-        cached.utilization.as_mut().unwrap().running = 7;
+        cached.utilization = Some(OverviewUtilization {
+            running: 7,
+            attempted: 0,
+            usage: vec![],
+        });
         cached.updates_checked = true;
 
         let mut inventory = DockerInventory::default();
@@ -1771,16 +2320,115 @@ mod inventory_tests {
             scope: "local".into(),
             created_at: None,
         });
-        let changed = AppState::index_resources(inventory);
+        // The store preserves the map allocation when only volumes change.
+        let changed = changed.with_test_volumes(inventory);
         overview.sync_inventory(&changed);
         let current = overview.sample.as_ref().unwrap();
         assert_eq!(current.volumes, Some(1));
         assert_eq!(current.utilization.as_ref().unwrap().running, 7);
         assert!(current.updates_checked);
 
+        // A replacement map, even with identical lengths and the same
+        // engine epoch, must retire measurements from the previous revision.
+        let replaced = AppState::index_resources(DockerInventory::default());
+        assert_eq!(changed.docker_epoch(), replaced.docker_epoch());
+        assert!(!overview.index.matches(&replaced.containers()));
+        overview.sync_inventory(&replaced);
+        assert!(overview.index.matches(&replaced.containers()));
+        let current = overview.sample.as_ref().unwrap();
+        assert!(current.utilization.is_none());
+        assert!(!current.updates_checked);
+
         overview.target = Some(Target::Marsa(1));
         overview.sample = None;
         overview.sync_inventory(&changed);
         assert!(overview.sample.is_none());
+    }
+}
+
+pub(super) fn sections() -> [marsa_ui::TextKey; 6] {
+    [
+        gui::GUI_DASHBOARD_INVENTORY,
+        gui::GUI_DASHBOARD_WORKLOADS,
+        gui::GUI_DASHBOARD_CONSUMERS,
+        gui::GUI_DASHBOARD_FAVORITES,
+        gui::GUI_DESKTOP_RECENT_ACTIVITY,
+        gui::GUI_OVERVIEW_DISK_USAGE,
+    ]
+}
+
+#[cfg(feature = "qualification")]
+impl Desktop {
+    // The gallery labels this in the identity strip. No live or interactive
+    // environment can enter this path.
+    pub(super) fn review_overview(&mut self, partial: bool, cx: &mut Context<Self>) {
+        if self.services.is_some() {
+            return;
+        }
+        self.overview = Overview::default();
+        self.prepare_overview(cx);
+        if !self.options.overview.monitoring {
+            return;
+        }
+        let Some(data) = self.overview.sample.as_mut() else {
+            return;
+        };
+        data.version = Some(marsa_client::docker::EngineVersion {
+            version: "29.1".into(),
+            os: "linux".into(),
+            arch: "arm64".into(),
+        });
+        let now = std::time::Instant::now();
+        let containers = self.state.containers();
+        for t in 0..30 {
+            let usage: Vec<_> = containers
+                .values()
+                .filter(|c| c.state == "running")
+                .take(if partial { 4 } else { 48 })
+                .enumerate()
+                .map(|(i, c)| {
+                    let x = t as f64;
+                    let y = i as f64;
+                    let core = 6.
+                        + 3. * (x * 0.6 + y).sin()
+                        + 2. * (x * 1.73 + y * 0.4).cos()
+                        + if (12..16).contains(&t) { 5. } else { 0. };
+                    ContainerUtilization {
+                        id: c.id.clone(),
+                        name: c
+                            .names
+                            .first()
+                            .cloned()
+                            .unwrap_or_default()
+                            .trim_start_matches('/')
+                            .to_owned(),
+                        cpu_percent: (!partial || i != 0).then_some(core * (1. + y / 4.)),
+                        memory_bytes: (!partial || i == 0 || i == 3).then_some(
+                            ((165. + y * 50. + x * 3. + (x * 0.48).sin() * 50.) * 1048576.) as u64,
+                        ),
+                        online_cpus: Some(8),
+                        memory_limit: None,
+                        network_bytes: Some((t * 40000, t * 12000)),
+                    }
+                })
+                .collect();
+            data.utilization = Some(OverviewUtilization {
+                running: data.containers.as_ref().map_or(0, |c| c.running),
+                attempted: if partial { 5 } else { usage.len() },
+                usage,
+            });
+            self.overview.usage_history.record_at(
+                data.utilization.as_ref(),
+                now - Duration::from_secs((29 - t) * 2),
+            );
+        }
+        self.overview.events = Some(dashboard::Activity::fixture());
+        self.overview.disk = Some(DiskBreakdown {
+            images: Some(8652000000),
+            containers: Some(735000000),
+            volumes: Some(1500000000),
+            build_cache: Some(384000000),
+            reclaimable: [Some(800000000), Some(0), None, Some(128000000)],
+        });
     }
 }

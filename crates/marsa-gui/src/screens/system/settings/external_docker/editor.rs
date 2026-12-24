@@ -1,5 +1,6 @@
 //! Render and collect the saved connection form.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::{net::IpAddr, path::PathBuf, sync::Arc};
 
 use marsa_ui::gpui::Subscription;
@@ -729,7 +730,8 @@ impl SystemView {
             .gap_2()
             .flex_wrap()
             .child(
-                Button::new("cancel-environment")
+                ActionIcon::Close
+                    .button("cancel-environment")
                     .outline()
                     .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                     .disabled(busy)
@@ -739,24 +741,25 @@ impl SystemView {
                     })),
             )
             .child({
-                Button::new("save-environment")
-                    .primary()
-                    .label(
-                        if matches!(editor.target, EditorTarget::Add) {
-                            gui::GUI_ENVIRONMENT_ADD
-                        } else {
-                            gui::GUI_ENVIRONMENT_SAVE
-                        }
-                        .text(locale),
-                    )
-                    .disabled(
-                        busy || self.services.is_none() || (!editable && self.settings.is_none()),
-                    )
-                    .on_click(
-                        cx.listener(|this, _, window, cx| {
-                            this.environment_submit(false, window, cx)
-                        }),
-                    )
+                (if matches!(editor.target, EditorTarget::Add) {
+                    ActionIcon::Add
+                } else {
+                    ActionIcon::Save
+                })
+                .button("save-environment")
+                .primary()
+                .label(
+                    if matches!(editor.target, EditorTarget::Add) {
+                        gui::GUI_ENVIRONMENT_ADD
+                    } else {
+                        gui::GUI_ENVIRONMENT_SAVE
+                    }
+                    .text(locale),
+                )
+                .disabled(busy || self.services.is_none() || (!editable && self.settings.is_none()))
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.environment_submit(false, window, cx)),
+                )
             });
         div()
             .flex()
@@ -853,7 +856,8 @@ impl SystemView {
                 )
                 .children(save_discovered_socket.map(|socket| {
                     row(screen.locale).child(
-                        Button::new("save-discovered-socket")
+                        ActionIcon::Save
+                            .button("save-discovered-socket")
                             .outline()
                             .label(gui::GUI_ENVIRONMENT_SAVE_DISCOVERED.text(screen.locale))
                             .disabled(
@@ -1379,7 +1383,8 @@ fn input_field(
                         .child(resource_input(input).aria_label(title).disabled(busy)),
                 )
                 .children(browse.then(|| {
-                    Button::new(title)
+                    ActionIcon::Browse
+                        .button(title)
                         .outline()
                         .label(gui::GUI_ENVIRONMENT_BROWSE.text(locale))
                         .disabled(busy)

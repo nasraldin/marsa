@@ -303,8 +303,7 @@ tracks the timeout during preparation of a fresh default-capacity disk.
   - No folder is shared without the user choosing it.
   - The flow can be completed by keyboard only.
 
-The workspace follows the Figma language, appearance, sharing and Docker setup
-frames. Host API revision 12 persists completion. Setup adds only the folders
+The setup flow covers language, appearance, sharing and Docker configuration. Host API revision 12 persists completion. Setup adds only the folders
 the user chose as read-only shares, and explicitly registers the local Docker
 context. CLI link management and four-variant acceptance remain open.
 
@@ -354,3 +353,26 @@ context. CLI link management and four-variant acceptance remain open.
   - Coral is the default. Explicit accent preferences round-trip and text contrast passes in both themes.
   - The English and Arabic brand proofs in both appearances, export inventory, native icon representations and bundle checksums are checked.
 - **Evidence:** The four [artwork proofs](../reference/brand.md) were reviewed. The ten ICNS frames decoded with the expected sizes and transparency. Settings round trips, token parity, contrast, locale and inventory checks passed on Linux. The [release checks](../../assets/icons/README.md) still require a Mac for Finder, Dock and native window review.
+
+### M6-17 Audit the desktop and prototype the shell and Containers
+
+- **Status:** done
+- **Depends on:** M6-16, M4-29
+- **Docs:** [Desktop](../08-gui.md), [Identity](../reference/brand.md), [Desktop qualification](../../tests/bench/README.md)
+- **Do:** Audit existing routes with isolated native fixtures. Compare three original directions. Implement the proposed shell and Containers only behind a development opt-in.
+- **Deliver:** Native review build, bilingual captures, measured comparison, audit, proposed design contract and migration sequence.
+- **Accept when:** Review the four variants, exercise keyboard, responsive, selection and destructive paths, compare bounded draws, and record gaps. Keep the existing default. Owner approval and migration are separate.
+- **V3 extension:** Keep all three styles and add Harbor in the isolated preview. Share resource views, consolidate redundant layouts, demonstrate onboarding and live preferences, test style replacement and compare native release runs on the new Mac. The owner reserves visual acceptance and any migration.
+- **Overview extension:** The owner requested a shared operational Overview across all four opt-in layouts. Lead with engine health, actionable issues, inventory and workload samples. Include projects, activity, storage and reversible display preferences. Exercise the existing external client in a separate, explicit live review. Keep fixtures and published screenshots isolated.
+- **Hardening extension:** [Review evidence and open qualification gaps](../design/v3/hardening/README.md) cover passive startup, observation, Overview, Reports, native performance, accessibility and the timed test runner. Long-run clearance and owner approval remain open.
+- **Owner review:** [V3](../design/v3/README.md) delivered as an isolated preview. [D-045](../15-decisions.md#d-045-retain-multiple-workspace-styles-in-the-isolated-preview) records the choice to retain multiple styles. Explicit approval of the visuals is still pending. V1 remains at `dd438d16bd80d8cc8f5cc9f5e3986d695aeaf05d`. The [V2 comparison](../design/v2/README.md) matches inventory, density and view mode across three designs on #170. Approval is pending and M6-18 stays gated.
+- **Evidence:** [Native design review](../design/README.md), [audit](../design/audit.md) and matched release measurements for [V1](../design/performance.md), [V2](../design/v2/performance.md) and [V3](../design/v3/performance.md). Owner review is pending. The opt-in remains off.
+
+### M6-18 Qualify the desktop direction selected by the owner
+
+- **Status:** todo
+- **Depends on:** M6-17
+- **Docs:** [Desktop review gate](../design/README.md#acceptance-and-migration-order)
+- **Do:** After an explicit owner decision, qualify the selected direction with VoiceOver, large type, wider displays, cold starts and an isolated live engine. Revisit search, selection and idle overhead.
+- **Deliver:** Native accessibility, safety and timing evidence with approved visual baselines.
+- **Accept when:** Report actual input, focus, confirmation, persistence and recovery results before any default change. Track migrations separately.

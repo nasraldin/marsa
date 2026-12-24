@@ -7,9 +7,36 @@ use std::borrow::Cow;
 
 use gpui::{AssetSource, Global, SharedString};
 use gpui_kit_assets::AllAssets;
+use marsa_l10n::Locale;
 
 /// Untinted, unmirrored Marsa mark for product and local environment slots.
 pub const MARSA_MARK: &str = "marsa/manta.png";
+
+/// Supplied horizontal artwork for expanded workspace navigation. The
+/// shipping build continues to embed only the original square mark.
+pub fn workspace_logo(locale: Locale, dark: bool) -> &'static str {
+    if !cfg!(feature = "design-preview") {
+        return MARSA_MARK;
+    }
+    match (locale, dark) {
+        (Locale::EnglishUs, false) => "marsa/en-light.svg",
+        (Locale::EnglishUs, true) => "marsa/en-dark.svg",
+        (Locale::Arabic, false) => "marsa/ar-light.svg",
+        (Locale::Arabic, true) => "marsa/ar-dark.svg",
+    }
+}
+
+// Only the desktop preview carries status artwork. Each key and its source
+// share the same suffix, independent of the repository location at runtime.
+#[cfg(feature = "design-preview")]
+macro_rules! status_asset {
+    ($file:literal) => {
+        (
+            concat!("marsa/status/", $file),
+            include_bytes!(concat!("../../../assets/brand/status/desktop/", $file)),
+        )
+    };
+}
 
 const MARSA_ASSETS: &[(&str, &[u8])] = &[
     (
@@ -44,6 +71,46 @@ const MARSA_ASSETS: &[(&str, &[u8])] = &[
         "marsa/mcp.png",
         include_bytes!("../../../assets/ui/mcp.png"),
     ),
+    #[cfg(feature = "design-preview")]
+    (
+        "marsa/en-light.svg",
+        include_bytes!("../../../assets/brand/logo/en-light.svg"),
+    ),
+    #[cfg(feature = "design-preview")]
+    (
+        "marsa/en-dark.svg",
+        include_bytes!("../../../assets/brand/logo/en-dark.svg"),
+    ),
+    #[cfg(feature = "design-preview")]
+    (
+        "marsa/ar-light.svg",
+        include_bytes!("../../../assets/brand/logo/ar-light.svg"),
+    ),
+    #[cfg(feature = "design-preview")]
+    (
+        "marsa/ar-dark.svg",
+        include_bytes!("../../../assets/brand/logo/ar-dark.svg"),
+    ),
+    #[cfg(feature = "design-preview")]
+    status_asset!("expanded/manta-running.webp"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("expanded/manta-rest.png"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("expanded/manta-stopped.png"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("compact/manta-running.webp"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("compact/manta-rest.png"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("compact/manta-stopped.png"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("name/ar-light.svg"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("name/ar-dark.svg"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("name/en-light.svg"),
+    #[cfg(feature = "design-preview")]
+    status_asset!("name/en-dark.svg"),
     (MARSA_MARK, include_bytes!("../../../assets/ui/manta.png")),
     (
         "marsa/workspace-light.png",
@@ -187,6 +254,45 @@ pub(crate) fn register_fonts(cx: &mut gpui::App) -> gpui::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{brand_mark_for_source, is_brand_mark};
+
+    #[cfg(feature = "design-preview")]
+    #[test]
+    fn status_artwork_is_embedded_for_both_navigation_sizes() {
+        use super::MarsaAssets;
+        use gpui::AssetSource as _;
+
+        for size in ["expanded", "compact"] {
+            for file in ["manta-running.webp", "manta-rest.png", "manta-stopped.png"] {
+                let key = format!("marsa/status/{size}/{file}");
+                let bytes = MarsaAssets.load(&key).unwrap().expect("desktop ray");
+                if file.ends_with(".webp") {
+                    assert_eq!(&bytes[8..12], b"WEBP");
+                    assert!(bytes.windows(4).any(|chunk| chunk == b"ANIM"));
+                } else {
+                    assert_eq!(&bytes[1..4], b"PNG");
+                }
+            }
+        }
+    }
+
+    #[cfg(feature = "design-preview")]
+    #[test]
+    fn expanded_workspace_uses_the_supplied_localized_artwork() {
+        use super::{Locale, MarsaAssets, workspace_logo};
+        use gpui::AssetSource as _;
+
+        for (locale, dark, artwork) in [
+            (Locale::EnglishUs, false, "marsa/en-light.svg"),
+            (Locale::EnglishUs, true, "marsa/en-dark.svg"),
+            (Locale::Arabic, false, "marsa/ar-light.svg"),
+            (Locale::Arabic, true, "marsa/ar-dark.svg"),
+        ] {
+            let path = workspace_logo(locale, dark);
+            assert_eq!(path, artwork);
+            assert!(is_brand_mark(path));
+            assert!(MarsaAssets.load(path).unwrap().is_some());
+        }
+    }
 
     #[test]
     fn brand_marks_map_known_engines() {

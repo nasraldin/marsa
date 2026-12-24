@@ -1,5 +1,6 @@
 //! The Volumes route offers reads only through the owner-bound guest provider.
 
+use crate::screens::workspace::controls::ActionIcon;
 use std::{cell::RefCell, path::Path, rc::Rc, sync::Arc};
 
 use marsa_client::docker::{
@@ -13,7 +14,7 @@ use marsa_ui::{
     },
     gpui_component::{
         Disableable as _, WindowExt as _,
-        button::{Button, ButtonVariants as _},
+        button::ButtonVariants as _,
         input::{InputEvent, InputState},
     },
     gui_keys as gui,
@@ -82,7 +83,8 @@ pub(super) fn render(
     let entity = entity.clone();
     pane = pane.child(
         row(locale).child(
-            Button::new("download-volume-files")
+            ActionIcon::Download
+                .button("download-volume-files")
                 .outline()
                 .label(gui::GUI_VOLUME_DOWNLOAD.text(locale))
                 .disabled(service.is_none() || view.volume_download.task.is_some())
@@ -232,13 +234,15 @@ impl ResourcesView {
                 .footer(
                     dialog_actions(locale, palette)
                         .child(
-                            Button::new("cancel-volume-download")
+                            ActionIcon::Close
+                                .button("cancel-volume-download")
                                 .outline()
                                 .label(gui::GUI_DESKTOP_CANCEL.text(locale))
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(
-                            Button::new("confirm-volume-download")
+                            ActionIcon::Download
+                                .button("confirm-volume-download")
                                 .primary()
                                 .label(gui::GUI_CONTAINER_DOWNLOAD_CONTINUE.text(locale))
                                 .disabled(!valid)

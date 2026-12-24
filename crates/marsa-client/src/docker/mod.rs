@@ -44,7 +44,9 @@ mod inventory;
 mod lima;
 mod overview;
 pub use container_files::{ContainerFileFormat, ContainerPath};
-pub use environment_report::{DockerActivity, EnvironmentReport, EnvironmentReportContainer};
+pub use environment_report::{
+    ACTIVITY_LIMIT, DockerActivity, EnvironmentReport, EnvironmentReportContainer,
+};
 pub use hawser::HAWSER_EDGE_PATH;
 pub use inventory::{
     ExternalEndpoint, ExternalInventory, discover_external_inventories, discover_external_inventory,
@@ -71,8 +73,8 @@ pub use images::{
 };
 pub use overview::{
     ContainerCounts, ContainerUtilization, DiskBreakdown, EngineVersion, ImageUpdates,
-    OverviewClient, OverviewSample, OverviewUtilization, container_needs_update, image_tag_index,
-    local_image_updates, normalize_image_ref,
+    OverviewClient, OverviewSample, OverviewUtilization, OverviewWorkloads, container_needs_update,
+    image_tag_index, local_image_updates, normalize_image_ref,
 };
 use resources::ComposeLabels;
 pub use resources::{
@@ -254,6 +256,17 @@ pub enum ContainerAction {
     Unpause,
 }
 
+impl ContainerAction {
+    fn response_timeout(self) -> Duration {
+        // Stop and restart can spend the entire normal request budget just
+        // waiting for the container to exit. Keep Docker's stop policy intact.
+        match self {
+            Self::Stop | Self::Restart => Duration::from_secs(60),
+            Self::Start | Self::Pause | Self::Unpause => REQUEST_TIMEOUT,
+        }
+    }
+}
+
 /// Errors returned by the Docker socket and typed response decoders.
 #[derive(Debug, Error)]
 pub enum DockerError {
@@ -422,6 +435,7 @@ impl DockerClient {
 
     /// Issue a lifecycle command, leaving observed state changes to the event subscription.
     pub async fn act(&self, id: &ContainerId, action: ContainerAction) -> Result<(), DockerError> {
+        let deadline = action.response_timeout();
         let action = match action {
             ContainerAction::Start => "start",
             ContainerAction::Stop => "stop",
@@ -430,7 +444,14 @@ impl DockerClient {
             ContainerAction::Unpause => "unpause",
         };
         let path = format!("/containers/{}/{action}", id.as_str());
-        self.request(Method::POST, &path).await?;
+        self.request_body(
+            Method::POST,
+            &path,
+            Full::new(Bytes::new()),
+            Default::default(),
+            deadline,
+        )
+        .await?;
         Ok(())
     }
 
@@ -545,19 +566,6 @@ impl DockerClient {
         path: &str,
         payload: Bytes,
     ) -> Result<(hyper::HeaderMap, stream::ResponseBody), DockerError> {
-        let deadline = if matches!(
-            self.scope,
-            DockerScope::External {
-                containers: true,
-                ..
-            }
-        ) && method == Method::POST
-            && path.ends_with("/stop")
-        {
-            Duration::from_secs(60)
-        } else {
-            REQUEST_TIMEOUT
-        };
         let mut headers = hyper::HeaderMap::new();
         if !payload.is_empty() {
             headers.insert(
@@ -565,7 +573,7 @@ impl DockerClient {
                 header::HeaderValue::from_static("application/json"),
             );
         }
-        self.request_body(method, path, Full::new(payload), headers, deadline)
+        self.request_body(method, path, Full::new(payload), headers, REQUEST_TIMEOUT)
             .await
     }
 

@@ -31,6 +31,12 @@ impl From<Rgb> for gpui::Hsla {
 /// Foreground, surface, control, and data visualization roles.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ColorToken {
+    /// Flat workspace behind resource rows.
+    Workspace,
+    /// Persistent navigation and group headings.
+    WorkspaceRail,
+    /// Fine rules between adjacent data rows.
+    WorkspaceRule,
     /// `bg/canvas`
     BgCanvas,
     /// `bg/surface`
@@ -47,11 +53,11 @@ pub enum ColorToken {
     BgPressed,
     /// `bg/code`
     BgCode,
-    /// `glass/rail` in the Figma workspace shell.
+    /// `glass/rail`.
     GlassRail,
-    /// `glass/control` in the Figma workspace shell.
+    /// `glass/control`.
     GlassControl,
-    /// `glass/edge` in the Figma workspace shell.
+    /// `glass/edge`.
     GlassEdge,
     /// `text/primary`
     TextPrimary,
@@ -158,10 +164,45 @@ const fn blend_channel(base: u32, tint: u32, percent: u32) -> u32 {
 }
 
 impl Palette {
+    /// Preserve hue while bounding light-theme and dark-theme extremes.
+    /// Constraining all channels keeps the results valid even at zero saturation.
+    pub fn with_custom_accent(self, [r, g, b]: [u8; 3]) -> Self {
+        let raw = Rgb::from_channels(r, g, b);
+        let stops = [
+            mix_rgb(raw.0, 0, 65),
+            mix_rgb(raw.0, 0xffffff, 77),
+            mix_rgb(raw.0, 0xffffff, 93),
+        ];
+        Self::Personal(
+            if self.is_dark() {
+                super::Appearance::Dark
+            } else {
+                super::Appearance::Light
+            },
+            stops,
+        )
+    }
+
+    /// Keep the sidebar text on a predictable surface under any user tint.
+    pub fn rail_tint(self, custom: Option<[u8; 3]>) -> Rgb {
+        match custom {
+            None => self.color(ColorToken::AccentSubtle),
+            Some([r, g, b]) => mix_rgb(
+                self.color(ColorToken::BgSidebar).0,
+                Rgb::from_channels(r, g, b).0,
+                if self.is_dark() { 9 } else { 6 },
+            ),
+        }
+    }
+
     /// Returns the sRGB color for a role in the active palette.
     pub const fn color(self, role: ColorToken) -> Rgb {
-        if let Self::Custom(_, accent) = self {
-            let [deep, bright, tint] = accent_swatch(accent);
+        let stops = match self {
+            Self::Personal(_, stops) => Some(stops),
+            Self::Custom(_, accent) => Some(accent_swatch(accent)),
+            _ => None,
+        };
+        if let Some([deep, bright, tint]) = stops {
             let dark = self.is_dark();
             match role {
                 ColorToken::AccentDefault | ColorToken::AccentFocus => {
@@ -183,7 +224,15 @@ impl Palette {
                 }
                 ColorToken::AccentSubtle => {
                     return if dark {
-                        mix_rgb(0x192337, bright.0, 20)
+                        mix_rgb(
+                            0x192337,
+                            bright.0,
+                            if matches!(self, Self::Personal(..)) {
+                                13
+                            } else {
+                                20
+                            },
+                        )
                     } else {
                         tint
                     };
@@ -213,6 +262,9 @@ impl Palette {
             }
         }
         let (light, dark) = match role {
+            ColorToken::Workspace => (0xffffff, 0x141c2a),
+            ColorToken::WorkspaceRail => (0xf3f6fb, 0x1e293c),
+            ColorToken::WorkspaceRule => (0xe9edf3, 0x2a3549),
             ColorToken::BgCanvas => (0xe2eaf6, 0x0b1220),
             ColorToken::BgSurface => (0xf4f7fc, 0x101827),
             ColorToken::BgSidebar => (0xedf3fc, 0x192337),
@@ -268,7 +320,7 @@ impl Palette {
     }
 }
 
-/// The Figma dialog shadow used on elevated panels in both appearances.
+/// The dialog shadow used on elevated panels in both appearances.
 pub const DIALOG_ELEVATION: Elevation = Elevation {
     offset_y: 12.,
     blur: 32.,
@@ -294,5 +346,77 @@ impl Elevation {
         );
         shadow.blur_radius = gpui::px(self.blur);
         shadow
+    }
+}
+
+impl Palette {
+    /// Native shell stops. Even the brightest custom wash stays behind opaque data.
+    pub fn workspace_wash(
+        self,
+        design: marsa_core::settings::WorkspaceDesign,
+        custom: Option<[u8; 3]>,
+        softer: bool,
+    ) -> [Rgb; 2] {
+        use marsa_core::settings::WorkspaceDesign::*;
+        let (start, end) = match (design, self.is_dark()) {
+            (Lagoon, false) => (0xe9f1f7, 0xe0edf4),
+            (Lagoon, true) => (0x20344a, 0x182b3c),
+            (Studio, false) => (0xeceef8, 0xe3e7f4),
+            (Studio, true) => (0x212b40, 0x313550),
+            (Harbor | Named(_), false) => (0xffece1, 0xe5eef8),
+            (Harbor | Named(_), true) => (0x39303d, 0x1c2e46),
+            (Tide, false) => (0xffe6d4, 0xe5e7fb),
+            (Tide, true) => (0x412f39, 0x252f4c),
+        };
+        // A black tint on the light Tide stop sets the contrast bound.
+        let amount = 8;
+        let start = match (custom, self) {
+            (Some([r, g, b]), _) => mix_rgb(start, Rgb::from_channels(r, g, b).0, amount),
+            (None, Self::Custom(_, AccentColor::Coral)) => Rgb(start),
+            _ => mix_rgb(start, self.color(ColorToken::AccentDefault).0, amount),
+        };
+        let first = if softer {
+            mix_rgb(start.0, end, 60)
+        } else {
+            start
+        };
+        [first, Rgb(end)]
+    }
+
+    /// The same theme-aware foreground and fill for live and illustrated buttons.
+    pub fn workspace_action(self) -> [Rgb; 2] {
+        [
+            self.color(ColorToken::AccentDefault),
+            self.color(ColorToken::TextOnAccent),
+        ]
+    }
+
+    /// Stable project identity. Tile, readable glyph and faint group wash.
+    pub fn project_mark(self, name: Option<&str>) -> [Rgb; 3] {
+        let index = name.map(|s| s.bytes().fold(0u8, u8::wrapping_add) % 4);
+        let (tile, ink) = match index {
+            None => (0xffcd8d, 0x603409),
+            Some(0) => (0xbba9ff, 0x392678),
+            Some(1) => (0x8fd5fc, 0x143d67),
+            Some(2) => (0xffacac, 0x732037),
+            _ => (0x7adbc9, 0x12433c),
+        };
+        [
+            Rgb(tile),
+            Rgb(ink),
+            mix_rgb(
+                self.color(ColorToken::Workspace).0,
+                tile,
+                if self.is_dark() { 16 } else { 23 },
+            ),
+        ]
+    }
+
+    /// The lifecycle ring uses independent categorical colours on an ink surface.
+    pub fn lifecycle_arc(index: usize) -> Rgb {
+        Rgb([0x65e3c0, 0xffc47e, 0xa6acdc, 0x77caff, 0xf3a4df]
+            .get(index)
+            .copied()
+            .unwrap_or(0xa6acdc))
     }
 }

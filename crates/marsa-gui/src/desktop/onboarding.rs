@@ -14,16 +14,15 @@ use marsa_client::{
 };
 use marsa_ui::{
     Locale,
-    gpui::{Context, PathPromptOptions, Task},
+    gpui::{Context, PathPromptOptions},
     gui_keys as gui,
     preferences::{Language, Settings, Theme},
 };
 
-use crate::services::Services;
+use crate::screens::system::SETUP_API_MINOR;
 
 use super::Desktop;
 
-const SETUP_API_MINOR: u32 = 12;
 const MAX_FOLDERS: usize = 16;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -60,32 +59,6 @@ pub(super) struct Setup {
     folders: BTreeSet<String>,
     pending: bool,
     failed: bool,
-}
-
-pub(super) fn probe(services: &Services, cx: &Context<Desktop>) -> Task<()> {
-    let mut request = services.request(|client| async move {
-        if client.api_minor() < SETUP_API_MINOR {
-            return Ok(false);
-        }
-        let snapshot = client
-            .settings()
-            .get(GetSettingsRequest {})
-            .await?
-            .into_inner();
-        let settings = Settings::from_toml(&snapshot.settings_toml)
-            .map_err(|_| ClientError::InvalidConfiguration)?;
-        Ok(!settings.ui.setup_complete)
-    });
-    cx.spawn(async move |desktop, cx| {
-        let required = request.result().await;
-        let _ = desktop.update(cx, |desktop, cx| {
-            desktop.setup_complete = matches!(required, Some(Ok(false)));
-            if matches!(required, Some(Ok(true))) {
-                desktop.begin_setup(cx);
-            }
-            cx.notify();
-        });
-    })
 }
 
 impl Desktop {
@@ -313,7 +286,6 @@ impl Desktop {
             let result = response.result().await;
             let _ = desktop.update(cx, |desktop, cx| {
                 if matches!(result, Some(Ok(()))) {
-                    desktop.setup_complete = true;
                     desktop.onboarding = None;
                     desktop.navigate(super::Route::Overview, cx);
                 } else if let Some(setup) = &mut desktop.onboarding {

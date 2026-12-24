@@ -8,12 +8,14 @@ mod images;
 mod layers;
 mod logs;
 mod operations;
+mod projection;
 mod pull;
 mod rows;
 mod run;
 mod volume_files;
 
 use crate::screens::common::message;
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::gui_keys as gui;
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -126,11 +128,13 @@ pub(crate) struct ResourcesView {
     volume_download: volume_files::DownloadState,
     images: images::ImagesTableState,
     image_rows: images::ImageRows,
+    row_cache: projection::Cache,
+    row_scroll: marsa_ui::gpui::UniformListScrollHandle,
     image_detail: Option<image_detail::ImageDetailState>,
 }
 
 #[derive(Clone)]
-pub(super) struct ResourceSource {
+pub(crate) struct ResourceSource {
     endpoint: ExternalEndpoint,
     badge: marsa_ui::gpui::SharedString,
     key: String,
@@ -183,8 +187,27 @@ impl ResourcesView {
             volume_download: Default::default(),
             images: images::ImagesTableState::default(),
             image_rows: Default::default(),
+            row_cache: Default::default(),
+            row_scroll: Default::default(),
             image_detail: None,
         }
+    }
+
+    #[cfg(all(feature = "qualification", feature = "design-preview"))]
+    pub(crate) fn review_scroll_handle(
+        &self,
+        images: bool,
+    ) -> marsa_ui::gpui::UniformListScrollHandle {
+        if images {
+            self.images.scroll.clone()
+        } else {
+            self.row_scroll.clone()
+        }
+    }
+
+    #[cfg(all(feature = "qualification", feature = "design-preview"))]
+    pub(crate) fn review_has_detail(&self) -> bool {
+        self.selection.is_some()
     }
 
     pub(crate) fn set_locale(&self, locale: Locale, window: &mut Window, cx: &mut App) {
@@ -248,6 +271,8 @@ impl ResourcesView {
         self.close_details();
         self.pull = None;
         self.image_rows.clear();
+        self.row_cache.clear();
+        self.row_scroll = Default::default();
         self.images.selected = Default::default();
         self.volume_scan = None;
         self.volume_scanning = false;
@@ -403,46 +428,17 @@ pub(crate) fn render(
                 }),
         );
     }
-    let columns = Columns::for_kind(screen, kind);
-    let local_list = kind == ResourceKind::Images
-        && context.includes_marsa()
-        && selected_workspaces.is_empty()
-        && data.selection.is_none();
-    if !local_list {
-        data.image_rows.clear();
-    }
-    let mut resources = if context.includes_marsa() && !local_list {
-        rows::snapshot_rows(screen, kind, &data.volume_usage)
-    } else {
-        Vec::new()
-    };
-    let no_usage = BTreeMap::new();
-    for external in &selected_workspaces {
-        let foreign_screen = ScreenContext {
-            state: &external.state,
-            services: None,
-            ..*screen
-        };
-        let usage = data
-            .external_volume_usage
-            .iter()
-            .find(|(endpoint, _)| endpoint == &external.endpoint)
-            .map_or(&no_usage, |(_, usage)| usage);
-        resources.extend(
-            rows::snapshot_rows(&foreign_screen, kind, usage)
-                .into_iter()
-                .map(|row| row.with_source(external.as_ref().into())),
-        );
-    }
-    let selected = data
-        .selection
-        .as_ref()
-        .filter(|(page, _)| *page == kind)
-        .and_then(|(_, key)| {
-            resources
-                .iter()
-                .find(|row| row.selected(key) && row.endpoint() == data.selected_endpoint.as_ref())
-        });
+    let projection::Projection {
+        rows,
+        total,
+        detail,
+    } = data.project(
+        screen,
+        kind,
+        context.includes_marsa(),
+        &selected_workspaces,
+        &filter,
+    );
     let mut content = div()
         .flex_1()
         .min_h_0()
@@ -473,7 +469,7 @@ pub(crate) fn render(
         _ => None,
     };
 
-    if let Some(row) = selected {
+    if let Some(row) = detail.as_deref() {
         let back = view.clone();
         let mut body = div()
             .flex()
@@ -535,23 +531,13 @@ pub(crate) fn render(
     // visible — the active context is already chosen in the environment menu.
     let show_sources = selected_workspaces.len() + usize::from(context.includes_marsa()) > 1;
     if kind == ResourceKind::Images {
-        let had_images = if local_list {
-            !screen.state.images().is_empty()
-        } else {
-            !resources.is_empty()
-        };
-        let resources = if local_list {
-            data.image_rows.local(screen, &filter, &data.images)
-        } else {
-            images::filter_and_sort(&mut resources, &filter, data.images.usage, data.images.sort);
-            std::rc::Rc::new(resources)
-        };
-        let empty = resources.is_empty();
+        let had_images = total != 0;
+        let empty = rows.is_empty();
         content = content.child(images::render_table(
             screen,
             view,
             data,
-            resources,
+            rows,
             actions,
             show_sources,
         ));
@@ -584,15 +570,11 @@ pub(crate) fn render(
         }
         return content;
     }
-    let rows = resources
-        .iter()
-        .filter(|row| row.matches(&filter))
-        .collect::<Vec<_>>();
     if rows.is_empty() {
         let count = if filter.is_empty() {
             rows.len().to_string()
         } else {
-            format!("{} / {}", rows.len(), resources.len())
+            format!("{} / {}", rows.len(), total)
         };
         content = content.child(
             logical_row(screen.locale)
@@ -614,14 +596,14 @@ pub(crate) fn render(
                                     ),
                             ),
                         )
-                        .children((!resources.is_empty()).then(|| {
+                        .children((total != 0).then(|| {
                             text(screen, Role::Small, count)
                                 .text_color(tone(screen, ColorToken::TextMuted))
                         })),
                 )
                 .child(actions),
         );
-        let filtered = !filter.is_empty() && !resources.is_empty();
+        let filtered = !filter.is_empty() && total != 0;
         let instruction = if !available || (incomplete_external && !has_local_inventory) {
             gui::GUI_ENVIRONMENT_OFFLINE
         } else if !has_local_inventory && active_source.is_none() {
@@ -644,7 +626,8 @@ pub(crate) fn render(
                     .child(instruction.text(screen.locale)),
             );
         let empty = empty.children(filtered.then(|| {
-            Button::new("clear-resource-filter")
+            ActionIcon::ResetFilter
+                .button("clear-resource-filter")
                 .outline()
                 .label(gui::GUI_WORKLOAD_CLEAR_FILTERS.text(screen.locale))
                 .on_click(move |_, window, cx| {
@@ -656,7 +639,7 @@ pub(crate) fn render(
         let count = if filter.is_empty() {
             rows.len().to_string()
         } else {
-            format!("{} / {}", rows.len(), resources.len())
+            format!("{} / {}", rows.len(), total)
         };
         content = content
             .child(
@@ -679,14 +662,22 @@ pub(crate) fn render(
                                         ),
                                 ),
                             )
-                            .children((!resources.is_empty()).then(|| {
+                            .children((total != 0).then(|| {
                                 text(screen, Role::Small, count)
                                     .text_color(tone(screen, ColorToken::TextMuted))
                             })),
                     )
                     .child(actions),
             )
-            .child(table(screen, kind, &columns, &rows, view, show_sources));
+            .child(table(
+                screen,
+                kind,
+                Columns::for_kind(screen, kind),
+                rows,
+                view,
+                show_sources,
+                &data.row_scroll,
+            ));
     }
 
     content
@@ -756,7 +747,9 @@ fn details(
             let service = screen.services.cloned();
             let source = row.source().cloned();
             let guarded = action.destructive();
-            let button = Button::new(("resource-detail-action", index))
+            let button = action
+                .icon()
+                .button(("resource-detail-action", index))
                 .h(px(Space::S36.pixels()))
                 .label(action.title(locale));
             let button = match action {
@@ -794,23 +787,26 @@ fn details(
         let controls = [
             (
                 marsa_client::docker::ContainerAction::Start,
+                ActionIcon::Run,
                 "Start project",
                 "ابدأ المشروع",
             ),
             (
                 marsa_client::docker::ContainerAction::Stop,
+                ActionIcon::Stop,
                 "Stop project",
                 "أوقف المشروع",
             ),
             (
                 marsa_client::docker::ContainerAction::Restart,
+                ActionIcon::Refresh,
                 "Restart project",
                 "أعد تشغيل المشروع",
             ),
         ]
         .into_iter()
         .enumerate()
-        .map(|(index, (action, en, ar))| {
+        .map(|(index, (action, icon, en, ar))| {
             let service = screen.services.cloned();
             let endpoint = source.endpoint.clone();
             let members = row
@@ -819,7 +815,7 @@ fn details(
                 .map(|(id, _)| id.clone())
                 .collect::<Vec<_>>();
             let view = view.clone();
-            Button::new(("external-compose-action", index))
+            icon.button(("external-compose-action", index))
                 .h(px(Space::S36.pixels()))
                 .outline()
                 .label(crate::screens::common::label(screen, en, ar))

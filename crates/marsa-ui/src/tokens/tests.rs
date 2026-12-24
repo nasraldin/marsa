@@ -31,6 +31,8 @@ fn text_and_status_colors_meet_aa() {
 
     let accents = [MarsaBlue, Ocean, Fern, Coral, Amber, Violet];
     let text_surfaces = [
+        Workspace,
+        WorkspaceRail,
         BgCanvas,
         BgSurface,
         BgSidebar,
@@ -298,6 +300,146 @@ fn exported_colors_match_the_default_desktop() {
             let [r, g, b] = palette.color(role).srgb();
             let declaration = format!("--marsa-{property}: #{r:02X}{g:02X}{b:02X};");
             assert!(scope.contains(&declaration), "{base:?}: {declaration}");
+        }
+    }
+}
+
+#[test]
+fn custom_workspace_colours_preserve_state_and_contrast() {
+    for base in [Palette::Light, Palette::Dark] {
+        for raw in [
+            [255; 3],
+            [0; 3],
+            [128; 3],
+            [255, 0, 0],
+            [0, 255, 0],
+            [0, 0, 255],
+            [252, 10, 190],
+            [159, 41, 71],
+        ] {
+            let p = base.with_custom_accent(raw);
+            for role in [
+                BrandCoral,
+                StatusError,
+                StatusRunning,
+                TerminalBlue,
+                ChartNetwork,
+            ] {
+                assert_eq!(p.color(role), base.color(role));
+            }
+            for bg in [Workspace, WorkspaceRail, AccentSubtle, BgElevated] {
+                for fg in [
+                    AccentDefault,
+                    AccentHover,
+                    AccentPressed,
+                    AccentFocus,
+                    TextMuted,
+                ] {
+                    assert_contrast(p, fg, bg, 4.5);
+                }
+            }
+            for bg in [AccentDefault, AccentHover, AccentPressed] {
+                assert_contrast(p, TextOnAccent, bg, 4.5);
+            }
+            let rail = luminance(p.rail_tint(Some(raw)));
+            let fg = luminance(p.color(TextMuted));
+            assert!((rail.max(fg) + 0.05) / (rail.min(fg) + 0.05) >= 4.5);
+        }
+    }
+}
+
+#[test]
+fn workspace_actions_have_visible_faces_and_readable_labels_in_both_appearances() {
+    use marsa_core::settings::WorkspaceDesign::*;
+    let contrast = |a, b| {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    };
+    for accent in [
+        AccentColor::Coral,
+        AccentColor::Ocean,
+        AccentColor::Fern,
+        AccentColor::Violet,
+    ] {
+        for base in [Palette::Light, Palette::Dark] {
+            let p = base.with_accent(accent);
+            let [face, ink] = p.workspace_action();
+            let track = p.color(BorderControl);
+            assert!(contrast(ink, track) >= 3.);
+            assert!(contrast(track, p.color(Workspace)) >= 3.);
+            for fill in [face, p.color(AccentHover), p.color(AccentPressed)] {
+                assert!(contrast(ink, fill) >= 4.5, "{ink:?} on {fill:?}");
+                for surface in [Workspace, WorkspaceRail] {
+                    assert!(
+                        contrast(fill, p.color(surface)) >= 3.,
+                        "{fill:?} on {surface:?}"
+                    );
+                }
+            }
+            assert_eq!([face, ink], [p.color(AccentDefault), p.color(TextOnAccent)]);
+            for design in [Lagoon, Studio, Tide, Harbor] {
+                for bg in p.workspace_wash(design, None, false) {
+                    assert!(
+                        contrast(p.color(AccentFocus), bg) >= 3.,
+                        "{design:?} {accent:?}"
+                    );
+                    assert!(contrast(p.color(TextMuted), bg) >= 4.5);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn preview_controls_and_navigation_keep_contrast_across_designs() {
+    use marsa_core::settings::WorkspaceDesign::*;
+    let ratio = |a: Rgb, b: Rgb| {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    };
+    for base in [Palette::Light, Palette::Dark] {
+        for raw in [
+            [0; 3],
+            [255; 3],
+            [125; 3],
+            [255, 0, 0],
+            [0, 255, 0],
+            [0, 0, 255],
+            [255, 240, 0],
+            [252, 10, 190],
+        ] {
+            let personal = base.with_custom_accent(raw);
+            for p in [
+                personal,
+                base.with_accent(AccentColor::Coral),
+                base.with_accent(AccentColor::Violet),
+                base.with_accent(AccentColor::Ocean),
+                base.with_accent(AccentColor::Fern),
+            ] {
+                let [face, ink] = p.workspace_action();
+                assert!(ratio(face, ink) >= 4.5);
+                for design in [Lagoon, Studio, Tide, Harbor] {
+                    let nav = p;
+                    for soft in [true, false] {
+                        for bg in p.workspace_wash(design, Some(raw), soft) {
+                            for role in [TextPrimary, TextMuted, StatusRunning] {
+                                let measured = ratio(bg, nav.color(role));
+                                assert!(
+                                    measured >= 4.5,
+                                    "{design:?} {base:?} {raw:?} {role:?} on {bg:?} gives {measured}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for project in [None, Some("a"), Some("b"), Some("c"), Some("d")] {
+            let [tile, ink, wash] = base.project_mark(project);
+            assert!(ratio(tile, ink) >= 3.);
+            for role in [TextPrimary, TextMuted, StatusError] {
+                assert!(ratio(wash, base.color(role)) >= 4.5, "{role:?} on {wash:?}");
+            }
         }
     }
 }

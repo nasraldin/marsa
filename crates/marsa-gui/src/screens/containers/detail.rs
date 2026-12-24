@@ -1,5 +1,6 @@
 //! Container detail header, overview, and bounded inspection panels.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::gpui_component::scroll::ScrollableElement as _;
 
 use crate::screens::common::message;
@@ -31,18 +32,20 @@ pub(super) fn render(
     cx: &mut Context<ContainerView>,
 ) -> AnyElement {
     let screen = view.screen();
-    let mut actions = row(cx).gap_2().items_center().flex_shrink_0().child(
-        Button::new("detail-global-search")
-            .ghost()
-            .size(px(36.))
-            .p_0()
-            .bg(color(screen.palette, ColorToken::BgSubtle))
-            .icon(IconName::Search)
-            .tooltip(gui::GUI_DESKTOP_SEARCH_K.text(screen.locale))
-            .accessibility_label(gui::GUI_DESKTOP_SEARCH_COMMANDS.text(screen.locale))
-            .on_click(|_, window, cx| {
-                window.dispatch_action(Box::new(crate::desktop::OpenCommandPalette), cx)
-            }),
+    let mut actions = row(cx).gap_2().items_center().flex_shrink_0().children(
+        (!crate::screens::workspace::PREVIEW).then(|| {
+            Button::new("detail-global-search")
+                .ghost()
+                .size(px(36.))
+                .p_0()
+                .bg(color(screen.palette, ColorToken::BgSubtle))
+                .icon(IconName::Search)
+                .tooltip(gui::GUI_DESKTOP_SEARCH_K.text(screen.locale))
+                .accessibility_label(gui::GUI_DESKTOP_SEARCH_COMMANDS.text(screen.locale))
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(crate::desktop::OpenCommandPalette), cx)
+                })
+        }),
     );
     let entity = cx.entity();
     if super::eligible(entry, ContainerAction::Stop) {
@@ -364,7 +367,8 @@ fn inspect(
                     ))
                     .child(
                         row(cx).child(
-                            Button::new("retry-inspect")
+                            ActionIcon::Refresh
+                                .button("retry-inspect")
                                 .outline()
                                 .small()
                                 .label(message(screen.locale, gui::GUI_DESKTOP_RETRY))

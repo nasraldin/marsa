@@ -1,6 +1,7 @@
 //! Lifecycle history, redacted audit events and owner approvals.
 
 use crate::screens::common::message;
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_ui::{gui_keys as gui, tokens::typography::ui_size};
 use std::collections::VecDeque;
 
@@ -220,7 +221,8 @@ impl SystemView {
                             .flex_wrap()
                             .child(title_text(gui::GUI_DESKTOP_AGENT_AUDIT_LOG.text(locale)))
                             .child(
-                                Button::new("refresh-audit")
+                                ActionIcon::Refresh
+                                    .button("refresh-audit")
                                     .outline()
                                     .disabled(disabled || self.route_load.is_some())
                                     .label(gui::GUI_DESKTOP_REFRESH.text(locale))

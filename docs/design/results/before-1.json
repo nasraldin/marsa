@@ -1,0 +1,103 @@
+{
+  "ms": 905.467416,
+  "samples": [
+    {
+      "ms": 1.953583,
+      "host_gpu": 0,
+      "cpu_ns": 4550208,
+      "rss": 1327104,
+      "footprint": 1114376,
+      "peak": 1114376,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 9176314,
+      "wakeups": 0,
+      "threads": 1,
+      "fds": 3
+    },
+    {
+      "ms": 131.56725,
+      "host_gpu": 17,
+      "cpu_ns": 55275708,
+      "rss": 31358976,
+      "footprint": 9552520,
+      "peak": 9552520,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 148822863,
+      "wakeups": 0,
+      "threads": 4,
+      "fds": 3
+    },
+    {
+      "ms": 261.447,
+      "host_gpu": 22,
+      "cpu_ns": 164711917,
+      "rss": 91537408,
+      "footprint": 64422632,
+      "peak": 64389864,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 586899805,
+      "wakeups": 3,
+      "threads": 4,
+      "fds": 3
+    },
+    {
+      "ms": 388.748708,
+      "host_gpu": 19,
+      "cpu_ns": 344031708,
+      "rss": 226476032,
+      "footprint": 174343128,
+      "peak": 174326744,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 1329035307,
+      "wakeups": 3,
+      "threads": 5,
+      "fds": 7
+    },
+    {
+      "ms": 518.277583,
+      "host_gpu": 29,
+      "cpu_ns": 585949417,
+      "rss": 291110912,
+      "footprint": 457868320,
+      "peak": 479511584,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 2403878658,
+      "wakeups": 3,
+      "threads": 7,
+      "fds": 7
+    },
+    {
+      "ms": 647.597458,
+      "host_gpu": 21,
+      "cpu_ns": 705333500,
+      "rss": 293650432,
+      "footprint": 460784672,
+      "peak": 481117216,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 2829469111,
+      "wakeups": 4,
+      "threads": 7,
+      "fds": 7
+    },
+    {
+      "ms": 776.200041,
+      "host_gpu": 0,
+      "cpu_ns": 828044250,
+      "rss": 302399488,
+      "footprint": 468354080,
+      "peak": 483329056,
+      "read": 0,
+      "written": 0,
+      "energy_nj": 3275050007,
+      "wakeups": 4,
+      "threads": 7,
+      "fds": 7
+    }
+  ]
+}

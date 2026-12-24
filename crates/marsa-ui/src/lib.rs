@@ -23,7 +23,7 @@ rust_i18n::i18n!("../../locales/components");
 mod assets;
 
 #[cfg(target_os = "macos")]
-pub use assets::{MARSA_MARK, brand_mark_for_source, is_brand_mark};
+pub use assets::{MARSA_MARK, brand_mark_for_source, is_brand_mark, workspace_logo};
 
 #[cfg(target_os = "macos")]
 pub use {
@@ -38,11 +38,12 @@ pub use {
 /// Typed preferences shared with the daemon.
 pub mod preferences {
     pub use marsa_core::settings::{
-        AccentColor, ActivityRetention, DisplaySettings, DownloadFormat, EnvironmentAppearance,
-        EnvironmentIcon, EnvironmentMonitoring, Language, LogBufferSize, LogSettings,
-        MaintenanceReview, NetworkMode, NotificationSettings, OperateApproval, ReviewCadence,
+        AccentColor, ActivityRetention, BackgroundStyle, ContainerPreferences, DisplaySettings,
+        DownloadFormat, EnvironmentAppearance, EnvironmentIcon, EnvironmentMonitoring, Language,
+        LayoutKey, LogBufferSize, LogSettings, MaintenanceReview, NetworkMode,
+        NotificationSettings, OperateApproval, OverviewPreferences, PageCorners, ReviewCadence,
         ReviewTarget, Settings, TerminalFont, Theme, TimeFormat, UiFont, UiFontSize, UpdateChannel,
-        VmBackend, valid_compose_template,
+        VmBackend, WorkspaceDesign, WorkspacePreferences, valid_compose_template,
     };
 }
 

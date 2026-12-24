@@ -1,11 +1,10 @@
 //! Present the selected external engine without invoking Marsa's VM controls.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::api::EngineState;
 use marsa_ui::{
     ColorToken,
-    gpui::{
-        Context, Div, ParentElement as _, Styled as _, div, prelude::FluentBuilder as _, px, svg,
-    },
+    gpui::{Context, Div, ParentElement as _, Styled as _, div, prelude::FluentBuilder as _},
     gpui_component::{
         Disableable as _, IconName,
         button::{Button, ButtonVariants as _},
@@ -16,12 +15,42 @@ use marsa_ui::{
 
 use crate::screens::{
     common::{ScreenContext, align, color, panel, row, technical},
+    external_inventory::{engine_mark, provider_mark, workspace_mark},
     system::environment_icon_path,
 };
 
 use super::{Desktop, Route, status};
 
 impl Desktop {
+    pub(super) fn environment_identity(
+        &self,
+        cx: &marsa_ui::gpui::App,
+    ) -> (marsa_ui::gpui::SharedString, &'static str) {
+        let selection = self.environment.read(cx);
+        let system = self.system.read(cx);
+        if selection.includes_marsa() {
+            let name = system.environment_presentation(None).0;
+            let label = if crate::screens::workspace::PREVIEW && name == "Marsa" {
+                gui::GUI_DESKTOP_MARSA.text(self.locale).into()
+            } else {
+                technical(&name)
+            };
+            return (label, status::artwork(self.engine(), false).still(true));
+        }
+        if let Some(workspace) = self
+            .external_inventory
+            .iter()
+            .find(|w| selection.includes_external(w))
+        {
+            let (name, icon) = system.environment_presentation(Some(workspace));
+            return (technical(&name), workspace_mark(workspace, &name, icon));
+        }
+        (
+            selection.display(),
+            provider_mark(selection.name(), None, false, Route::Machine.icon()),
+        )
+    }
+
     pub(super) fn external_screen(
         &self,
         route: Route,
@@ -49,7 +78,9 @@ impl Desktop {
                 system.external_machine(&name, workspace.map(AsRef::as_ref), connection, screen, cx)
             });
         }
-        let identity = if let Some(workspace) = workspace {
+        let identity = if crate::screens::workspace::PREVIEW {
+            self.environment_identity(cx)
+        } else if let Some(workspace) = workspace {
             let (name, icon) = system.environment_presentation(Some(workspace.as_ref()));
             (technical(&name), environment_icon_path(icon))
         } else {
@@ -59,12 +90,11 @@ impl Desktop {
         let heading = row(locale)
             .gap_3()
             .flex_wrap()
-            .child(
-                svg()
-                    .path(identity.1)
-                    .size(px(20.))
-                    .text_color(color(palette, ColorToken::AccentDefault)),
-            )
+            .child(engine_mark(
+                identity.1,
+                24.,
+                Some(color(palette, ColorToken::AccentDefault)),
+            ))
             .child(
                 screen
                     .typography(Role::Title)
@@ -88,7 +118,8 @@ impl Desktop {
                     .system
                     .update(cx, |system, cx| system.refresh_external_inventory(cx));
             }));
-        let manage = Button::new("manage-active-environment")
+        let manage = ActionIcon::Manage
+            .button("manage-active-environment")
             .primary()
             .label(gui::GUI_ENVIRONMENT_MANAGE.text(locale))
             .on_click(cx.listener(|desktop, _, _, cx| desktop.open_contexts(cx)));

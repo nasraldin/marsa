@@ -158,6 +158,9 @@ impl DaemonEndpoint {
         }
         timeout(STARTUP_DEADLINE, async {
             let mut launch = Some(launch);
+            // Keep the first retry prompt during launch. An owner that accepts
+            // sockets but cannot serve Meta.Version can stay down for much longer.
+            let mut retry = RETRY_DELAY;
             loop {
                 let connection = match open_socket(self.socket.clone()).await {
                     Ok(socket) => self.open(socket).await,
@@ -181,7 +184,8 @@ impl DaemonEndpoint {
                         if status.code() == Code::Unavailable || peer_disconnected(&*status) => {}
                     Err(error) => return Err(error),
                 }
-                sleep(RETRY_DELAY).await;
+                sleep(retry).await;
+                retry = (retry * 2).min(Duration::from_secs(1));
             }
         })
         .await

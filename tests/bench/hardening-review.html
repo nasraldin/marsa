@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marsa · M6-17 · Native desktop review</title>
+<link rel="stylesheet" href="colors.css">
+<style>
+:root { color-scheme: light dark; font: 16px/1.45 system-ui; color: var(--marsa-text); background: var(--marsa-surface);
+  --rule: light-dark(#758198, #73829e); --sub: light-dark(#4c5870, #bac3d6); accent-color: var(--marsa-accent) }
+[hidden] { display: none }
+body { margin: 0 auto; padding: 24px 3vw; max-width: 2400px }
+header, nav, section { display: flex; gap: 14px; align-items: center; flex-wrap: wrap }
+header { margin-block-end: 1.2rem }
+h1, h2 { margin: 0; font-size: clamp(20px, 2vw, 28px); letter-spacing: -.02em }
+h2 { font-size: 19px }
+nav { align-items: end; padding-block: 16px; border-block: 1px solid var(--rule) }
+label { display: grid; gap: 4px; font-size: 14px; font-weight: 600; min-width: 0 }
+select { border-radius: 8px; border: 1px solid var(--rule); font: 16px system-ui; height: 40px;
+  padding-inline: 10px; background: light-dark(white, #1e293c); color: inherit; max-width: 100% }
+a { color: var(--marsa-accent); text-underline-offset: 4px }
+a:hover { color: var(--marsa-hover) }
+:focus-visible { outline: 3px solid var(--marsa-focus); outline-offset: 3px }
+::selection { background: var(--marsa-accent); color: var(--marsa-on-accent) }
+main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 500px), 1fr)); gap: clamp(12px, 1.5vw, 28px) }
+figure { min-width: 0; margin: 0 }
+figcaption, p { color: var(--sub); margin: .8rem 0 }
+main figure a { display: block; cursor: zoom-in }
+figure img, video { display: block; width: 100%; height: auto }
+section { margin-top: 30px; align-items: start }
+section figure { flex: 1 1 500px }
+header a { margin-inline-start: auto }
+#scene { max-width: min(22rem, 90vw) }
+</style>
+<header>
+  <img src="manta.svg" width="48" height="40" alt="Marsa">
+  <h1>Native desktop review · M6-17</h1>
+  <a href="#recordings" hidden>Recordings</a>
+</header>
+<nav aria-label="Native comparisons">
+  <label>Workspace<select id="workspace">
+    <option value="harbor">Harbor</option><option value="lagoon">Lagoon</option>
+    <option value="studio">Studio</option><option value="tide">Tide</option>
+    <option value="">Other fixtures</option>
+  </select></label>
+  <label>Screen<select id="scene"></select></label>
+  <label hidden>Window<select id="size"><option value="">Scene default</option></select></label>
+  <label>Language and theme<select id="variant">
+    <option value="en-light">English · Light</option><option value="en-dark">English · Dark</option>
+    <option value="ar-light" lang="ar" dir="rtl">العربية · فاتح</option>
+    <option value="ar-dark" lang="ar" dir="rtl">العربية · داكن</option>
+  </select></label>
+  <label>Show<select id="view"></select></label>
+</nav>
+<p>These 2× GPUI captures use synthetic data. Open a capture to inspect the original PNG.</p>
+<main aria-live="polite"></main>
+<section id="recordings" aria-label="Silent native recordings"></section>
+<script>
+const gallery = /*GALLERY*/{}, videos = /*VIDEOS*/[], sizes = /*SIZES*/[];
+const $ = id => document.getElementById(id);
+const titles = {before:"Before", round2:"Second pass", after:"After"};
+const scenes = {overview:"Overview", "overview-min":"Overview · 960 × 600", table:"Table", min:"Table · 960 × 600",
+  cards:"Cards", "cards-min":"Cards · 960 × 600", notifications:"Notifications", engine:"Engine picker",
+  "overview-settings":"Overview settings", "overview-sampled":"Overview · Partial sample",
+  layout:"Appearance · Layout", wide:"Table · Wide request"};
+const layouts = Array.from($("workspace").options, option => option.value).filter(Boolean);
+const choices = {"before after":"Before and after", after:"After", before:"Before"};
+if (gallery.round2) Object.assign(choices, {"before round2":"Before and second pass", "round2 after":"Second pass and after", round2:"Second pass"});
+for (const [value, label] of Object.entries(choices)) $("view").add(new Option(label, value));
+for (const size of sizes) $("size").add(new Option(size.replace("x", " × "), size));
+function draw() {
+  const layout = $("workspace").value, scene = $("scene").value;
+  const size = $("size");
+  size.parentElement.hidden = !(sizes.length && layout && ["overview", "cards", "table"].includes(scene)
+    && !$("view").value.includes("round2"));
+  const key = !size.parentElement.hidden && size.value ? [layout, scene, "fitcheck", size.value].join("-")
+    : layout && scene === "table" ? layout : [layout, scene].filter(Boolean).join("-");
+  const stage = document.querySelector("main");
+  stage.replaceChildren();
+  for (const pass of $("view").value.split(" ")) {
+    const item = gallery[pass][key]?.[$("variant").value];
+    const figure = document.createElement("figure");
+    const caption = document.createElement("figcaption");
+    figure.append(caption);
+    stage.append(figure);
+    caption.textContent = titles[pass] + " · ";
+    if (!item) {
+      caption.textContent += "No capture for this case";
+      continue;
+    }
+    const [path, width, height] = item;
+    caption.textContent += width/2 + " × " + height/2 + " pt · " + width + " × " + height + " px";
+    const link = document.createElement("a");
+    link.href = path;
+    link.target = "_blank";
+    link.rel = "noopener";
+    const img = new Image(width, height);
+    img.alt = [titles[pass], key, $("variant").selectedOptions[0].label, "Open original"].join(" · ");
+    // Skip captures superseded by another selection in the same event.
+    queueMicrotask(() => { if (img.isConnected) img.src = path; });
+    link.append(img);
+    figure.append(link);
+  }
+}
+function selectWorkspace() {
+  const layout = $("workspace").value, old = $("scene").value;
+  const isMatch = key => !key.includes("-fitcheck-") && (layout ? key === layout || key.startsWith(layout + "-")
+    : !layouts.some(l => l === key || key.startsWith(l + "-")));
+  const keys = new Set(Object.values(gallery).flatMap(pass => Object.keys(pass).filter(isMatch)
+    .map(key => !layout ? key : key === layout ? "table" : key.slice(layout.length+1))));
+  const ordered = [...new Set([...Object.keys(scenes).filter(k => keys.has(k)), ...Array.from(keys).sort()])];
+  $("scene").replaceChildren(...ordered.map(key => new Option(scenes[key] || key.replaceAll("-", " "), key)));
+  if (keys.has(old)) $("scene").value = old;
+  draw();
+}
+$("workspace").onchange = selectWorkspace;
+$("variant").onchange = $("size").onchange = $("scene").onchange = $("view").onchange = draw;
+selectWorkspace();
+const captions = {tour:"Before · Setup, search, selection and appearance",
+  retour:"After · Setup, search, selection and appearance",
+  controls:"After relaunch · Navigation and layout selection"};
+for (const clip of videos) {
+  document.querySelector("header a").hidden = false;
+  const figure = document.createElement("figure");
+  const desc = document.createElement("figcaption");
+  const heading = document.createElement("h2");
+  const link = document.createElement("a");
+  link.href = clip + ".mp4";
+  link.textContent = captions[clip];
+  heading.append(link);
+  desc.textContent = "Scripted keyboard and fixture actions in the native preview window.";
+  const movie = document.createElement("video");
+  if (clip === "controls" && /*RESTORED*/false) {
+    const restore = document.createElement("a");
+    restore.href = "restored.png";
+    restore.textContent = "Inspect the restored window";
+    desc.replaceChildren(restore, " before the first shortcut.");
+    movie.poster = restore.href;
+  }
+  movie.controls = true;
+  movie.preload = "metadata";
+  movie.setAttribute("aria-label", captions[clip]);
+  movie.src = link.href;
+  figure.append(heading, desc, movie);
+  $("recordings").append(figure);
+}
+</script>
+</html>

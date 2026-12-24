@@ -1,5 +1,6 @@
 //! Confirm agent decisions and project grant revocation through the owner API.
 
+use crate::screens::workspace::controls::ActionIcon;
 use marsa_client::api::{
     ApproveRequest, DenyRequest, PendingApproval, PermissionTier, RevokeGrantRequest,
 };
@@ -322,7 +323,8 @@ impl SystemView {
                                 .flex_wrap()
                                 .justify_row_end()
                                 .children(can_grant.then(|| {
-                                    Button::new("save-reviewed-agent-grant")
+                                    ActionIcon::Save
+                                        .button("save-reviewed-agent-grant")
                                         .outline()
                                         .small()
                                         .label(gui::GUI_DESKTOP_ALLOW_FOR_THIS_PROJECT.text(locale))
