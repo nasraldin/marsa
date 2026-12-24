@@ -51,7 +51,6 @@ pub(super) fn external(
         .detach();
     }
     let mut shell = Desktop::compose(window, locale, services, focus, cx);
-    shell.auto_start_pending = false;
     shell.initial_socket = std::env::var("DOCKER_HOST")
         .ok()
         .and_then(|host| host.strip_prefix("unix:///").map(|path| format!("/{path}")));

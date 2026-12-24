@@ -413,8 +413,8 @@ impl Fixture {
             let shell = self.root.read(cx);
             assert_eq!(cx.windows().len(), 1);
             assert!(shell.services.is_none() && shell._store.is_none());
-            assert!(shell._inventory_refresh.is_none() && shell.auto_start_task.is_none());
-            assert!(shell.setup_probe.is_none() && shell.setup_task.is_none());
+            assert!(shell._inventory_refresh.is_none());
+            assert!(shell.setup_task.is_none());
             let pending_timer = shell.containers.read(cx).assert_idle_tasks();
             println!("checkpoint,{phase},{step},{}", usize::from(pending_timer));
         });

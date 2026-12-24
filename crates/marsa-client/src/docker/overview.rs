@@ -49,6 +49,12 @@ impl MarsaClient {
         container: Option<&ContainerId>,
         prefer_cache: bool,
     ) -> Result<T, DockerError> {
+        if self.api_minor() < OVERVIEW_API_MINOR {
+            return Err(ClientError::from(tonic::Status::unimplemented(
+                "passive Docker snapshots require owner API minor 13",
+            ))
+            .into());
+        }
         let prefer_cache = prefer_cache && self.api_minor() >= CACHE_API_MINOR;
         let mut request = tonic::Request::new(DockerOverviewRequest {
             section: section.into(),

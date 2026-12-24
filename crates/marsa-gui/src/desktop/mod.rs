@@ -46,7 +46,7 @@ use crate::{
         containers::ContainerView,
         external_inventory::{Environment, ExternalWorkspace, Workspaces},
         resources::{self, ResourceKind, ResourcesView},
-        system::{OpenRoute, SelectContext, SystemView},
+        system::{OpenRoute, SelectContext, SetupRequired, SystemView},
     },
     services::{EngineAction, Services},
     store::AppState,
@@ -140,13 +140,9 @@ pub(crate) struct Desktop {
     _resource_subscription: marsa_ui::gpui::Subscription,
     _route_subscription: Subscription,
     _store: Option<Task<()>>,
-    setup_probe: Option<Task<()>>,
     _inventory_refresh: Option<Task<()>>,
-    auto_start_task: Option<Task<()>>,
     onboarding: Option<onboarding::Setup>,
     setup_task: Option<Task<()>>,
-    setup_complete: bool,
-    auto_start_pending: bool,
 }
 
 impl Desktop {
@@ -241,6 +237,10 @@ impl Desktop {
         .detach();
         let selection = environment.read(cx).clone();
         let system = cx.new(|cx| SystemView::new(services.clone(), selection, window, cx));
+        cx.subscribe(&system, |this, _, _: &SetupRequired, cx| {
+            this.begin_setup(cx)
+        })
+        .detach();
         let _context_picker_subscription =
             cx.subscribe(&system, |this, _, SelectContext(selection), cx| {
                 this.select_environment(selection.clone(), cx);
@@ -402,13 +402,9 @@ impl Desktop {
             _resource_subscription,
             _route_subscription,
             _store: store,
-            setup_probe: None,
             _inventory_refresh: None,
-            auto_start_task: None,
             onboarding: None,
             setup_task: None,
-            setup_complete: false,
-            auto_start_pending: true,
         }
     }
 
@@ -448,46 +444,6 @@ impl Desktop {
 
     fn engine(&self) -> Option<EngineState> {
         self.state.engine().map(|engine| engine.state())
-    }
-
-    fn prepare_auto_start(&mut self, cx: &mut Context<Self>) {
-        if self.state.daemon().is_none() {
-            self.setup_probe = None;
-            return;
-        }
-        if !self.setup_complete && self.setup_probe.is_none() {
-            self.setup_probe = self
-                .services
-                .as_deref()
-                .map(|services| onboarding::probe(services, cx));
-        }
-        if !self.auto_start_pending || !self.setup_complete || self.onboarding.is_some() {
-            return;
-        }
-        let Some(state) = self
-            .engine()
-            .filter(|state| *state != EngineState::Unspecified)
-        else {
-            return;
-        };
-        self.auto_start_pending = false;
-        if state != EngineState::Stopped || !self.environment.read(cx).includes_marsa() {
-            return;
-        }
-        let Some(services) = &self.services else {
-            return;
-        };
-        let Ok(request_id) = marsa_client::request_id() else {
-            return;
-        };
-        let mut pending = services.dispatch(crate::services::Command::Engine {
-            action: EngineAction::Start,
-            request_id,
-        });
-        self.auto_start_task = Some(cx.spawn(async move |desktop, cx| {
-            let _ = pending.result().await;
-            let _ = desktop.update(cx, |desktop, _| desktop.auto_start_task = None);
-        }));
     }
 
     fn active_workspace(&self, cx: &App) -> Option<&ExternalWorkspace> {
@@ -605,7 +561,6 @@ impl Desktop {
         if !self.environment.read(cx).includes_marsa() {
             return;
         }
-        self.auto_start_pending = false;
         self.palette_open = false;
         self.palette_previous_focus = None;
         self.system.update(cx, |view, cx| {
@@ -692,7 +647,6 @@ impl Render for Desktop {
                 ))
                 .into_any_element();
         }
-        self.prepare_auto_start(cx);
         if PREVIEW && self.services.is_some() && !window.is_visible() {
             self.suspend_overview(cx);
         } else {

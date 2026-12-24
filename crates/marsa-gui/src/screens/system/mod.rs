@@ -22,7 +22,6 @@ use marsa_client::{
     api::{
         AuditDecision, DaemonSnapshot, DiskUsageResponse, EngineState, GetSettingsRequest,
         ListAgentAuditResponse, PrunePreviewResponse, SettingsSnapshot, VersionResponse,
-        VmStatsSample,
     },
     release::AboutAssets,
 };
@@ -41,13 +40,21 @@ use crate::{
         common::{ScreenContext, align},
         external_inventory::Environment,
     },
-    services::{Pending, Services},
+    services::{Pending, Services, VmUsage},
 };
 
 pub(crate) use notifications::{NotificationDestination, Notifications, notification_destination};
 use settings::{
     DeploySecrets, EnvironmentSettings, GitSources, RegistrySettings, ResourceInputs, VmEditor,
 };
+
+/// First owner API with a persistent desktop setup flag.
+pub(crate) const SETUP_API_MINOR: u32 = 12;
+
+/// Only the first successful settings load may open onboarding in this window.
+pub(crate) struct SetupRequired;
+
+impl EventEmitter<SetupRequired> for SystemView {}
 
 pub(crate) struct OpenRoute(pub(crate) Route);
 
@@ -81,7 +88,7 @@ pub(crate) struct SystemView {
     about_assets_task: Option<Task<()>>,
     login: Option<marsa_client::login::LoginStatus>,
     disk: Option<DiskUsageResponse>,
-    vm_stats: Option<VmStatsSample>,
+    vm_stats: Option<VmUsage>,
     vm_stats_task: Option<Task<()>>,
     preview: Option<PrunePreviewResponse>,
     cleanup_selection: BTreeSet<(i32, String)>,
@@ -286,8 +293,6 @@ impl SystemView {
             self.cleanup_selection.clear();
             self.vm_stats = None;
             self.vm_stats_task = None;
-        } else if self.active_environment.includes_marsa() && self.route == Route::Machine {
-            self.watch_vm(cx);
         }
         if revision != self.revision {
             self.revision = revision;
@@ -321,16 +326,14 @@ impl SystemView {
         }
         self.route = route;
         self.route_load = None;
-        if route != Route::Machine {
+        if route != Route::Overview {
             self.vm_stats_task = None;
             self.vm_stats = None;
         }
         match route {
-            Route::Machine if self.active_environment.includes_marsa() => {
-                self.load_disk(cx);
-                self.watch_vm(cx);
+            Route::Machine | Route::Disk if self.active_environment.includes_marsa() => {
+                self.load_disk(cx)
             }
-            Route::Disk if self.active_environment.includes_marsa() => self.load_disk(cx),
             Route::Settings if self.settings_tab == SettingsTab::Updates => {
                 self.load_update_status(cx)
             }
@@ -358,7 +361,7 @@ impl SystemView {
             self.vm_stats = None;
         }
     }
-    pub(crate) fn runtime_sample(&self) -> Option<&VmStatsSample> {
+    pub(crate) fn runtime_sample(&self) -> Option<&VmUsage> {
         self.vm_stats.as_ref()
     }
     pub(crate) fn configured_cpus(&self) -> Option<u32> {
@@ -369,7 +372,7 @@ impl SystemView {
     }
 
     fn watch_vm(&mut self, cx: &mut Context<Self>) {
-        if self.vm_stats_task.is_some() {
+        if !self.disk_engine_ready || self.vm_stats_task.is_some() {
             return;
         }
         let Some(services) = &self.services else {
@@ -380,7 +383,7 @@ impl SystemView {
             while let Some(sample) = stream.next().await {
                 if this
                     .update(cx, |this, cx| {
-                        this.vm_stats = Some(sample);
+                        this.vm_stats = sample;
                         cx.notify();
                     })
                     .is_err()
@@ -388,11 +391,8 @@ impl SystemView {
                     return;
                 }
             }
-            let _ = this.update(cx, |this, cx| {
-                this.vm_stats = None;
-                this.vm_stats_task = None;
-                cx.notify();
-            });
+            // An unsupported stream stays retired for this observation. Clearing
+            // the task here would re-open it on the next Overview render.
         }));
     }
 
@@ -401,19 +401,31 @@ impl SystemView {
             return;
         };
         let mut pending = services.request(|client| async move {
-            Ok(client
+            let snapshot = client
                 .settings()
                 .get(GetSettingsRequest {})
                 .await?
-                .into_inner())
+                .into_inner();
+            Ok((snapshot, client.api_minor()))
         });
         self.settings_load = Some(cx.spawn(async move |this, cx| {
             let result = pending.result().await;
             let _ = this.update(cx, |this, cx| {
-                if let Some(Ok(snapshot)) = result {
-                    this.accept_settings(snapshot, cx);
-                }
+                // Queue application of saved display preferences before setup.
                 cx.notify();
+                if let Some(Ok((snapshot, minor))) = result {
+                    let first = this.settings.is_none();
+                    this.accept_settings(snapshot, cx);
+                    if first
+                        && minor >= SETUP_API_MINOR
+                        && this
+                            .settings
+                            .as_ref()
+                            .is_some_and(|(settings, _)| !settings.ui.setup_complete)
+                    {
+                        cx.emit(SetupRequired);
+                    }
+                }
             });
         }));
     }

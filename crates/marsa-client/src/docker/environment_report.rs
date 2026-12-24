@@ -15,6 +15,7 @@ use super::{
     ContainerId, ContainerSummary, DockerClient, DockerError, REQUEST_TIMEOUT, SNAPSHOT_LIMIT,
 };
 
+const ACTIVITY_API_MINOR: u32 = 16;
 const ACTIVITY_LIMIT: usize = 256;
 const EVENT_QUERY: &str = "/events?since=";
 
@@ -140,6 +141,12 @@ impl MarsaClient {
         &self,
         hours: u32,
     ) -> Result<Vec<DockerActivity>, DockerError> {
+        if self.api_minor() < ACTIVITY_API_MINOR {
+            return Err(ClientError::from(tonic::Status::unimplemented(
+                "passive Docker activity requires owner API minor 16",
+            ))
+            .into());
+        }
         let mut request = tonic::Request::new(DockerOverviewRequest {
             section: DockerOverviewSection::Activity.into(),
             activity_hours: Some(hours),

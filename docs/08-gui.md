@@ -366,9 +366,11 @@ selected engine while Overview is visible. A missing category or sample stays
 unavailable. Disk bars use the sum of reported category sizes as the shared
 scale; shared underlying storage can still appear in more than one category.
 The built-in environment uses the owner API to query an already running guest
-without starting it. When the desktop opens on the built-in environment after
-setup, it requests a start once if the daemon reports a stopped engine. The
-Overview card shows an icon-only Start or Stop button for the selected
+without starting it. Opening a window, finishing setup and selecting an
+environment leave a stopped engine stopped. If the owner API cannot
+provide a passive snapshot, show unavailable data. The managed Docker
+socket starts the engine on demand, so passive readers must avoid it.
+The Overview card shows an icon-only Start or Stop button for the selected
 built-in engine or verified local Lima VM. The button uses the same stop
 confirmation as Machine.
 [Moby 29.10.0 Engine API](https://github.com/moby/moby/blob/docker-v29.10.0/api/swagger.yaml),

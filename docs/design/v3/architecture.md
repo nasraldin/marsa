@@ -100,7 +100,7 @@ The selector updates the draft over the existing child entities. The semantic st
 
 ## Operational Overview
 
-The [Overview controller](../../../crates/marsa-gui/src/desktop/overview.rs) owns the selected target, sample plan and task lifetimes. All layouts consume the same snapshot. Layout policy decides chrome, emphasis, column fit and project meters. A target change invalidates prior observations. The external client projects the same listing into inventory and project health off the UI thread. A managed environment can reuse Machine’s VM stream. Providers supply optional capabilities independently.
+The [Overview controller](../../../crates/marsa-gui/src/desktop/overview.rs) owns the selected target, sample plan and task lifetimes. All layouts consume the same snapshot. Layout policy decides chrome, emphasis, column fit and project meters. A target change invalidates prior observations. The external client projects the same listing into inventory and project health off the UI thread. Visible managed Overview can hold one [VM capacity stream](hardening/engine-lifecycle.md) when statistics are enabled. The Machine page reads disk usage separately. Providers supply optional capabilities independently.
 
 One bounded history serves both charts and ranked rows. It stores at most 31 timestamps and at most 48 sampled container identities per reading. The two-second delay follows each completed stats request. External inventory refreshes after at least 15 seconds. An incomplete response keeps the last known counts with a warning. Missing measurements stay empty. Two consecutive reads without any inventory trigger rediscovery.
 

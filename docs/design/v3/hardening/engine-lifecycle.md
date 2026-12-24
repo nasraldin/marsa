@@ -1,0 +1,154 @@
+# Passive desktop launch and managed engine lifetime
+
+The desktop may connect to or launch the per-user daemon. Opening a window,
+reconnecting, finishing setup and selecting an environment leave a stopped
+guest stopped. The login preference applies to the daemon. There is no
+persisted preference to start the guest at desktop launch. The previous
+[GUI description](../../../08-gui.md) of an automatic start after setup has
+been corrected in line with the requested lifecycle and the daemon's
+responsibilities under [D-003 and D-034](../../../15-decisions.md).
+
+## Authority and ownership
+
+```mermaid
+flowchart TD
+    App["Application session"] --> Notifications["Owner events and notification preferences"]
+    Open["Open or reopen workspace"] --> Desktop["Desktop and window services"]
+    Desktop --> Store["Owner events, state and inventory"]
+    Store --> System["SystemView settings and readiness"]
+    System --> Setup["First valid incomplete settings on API 12+ open setup"]
+    Store --> Snapshot["Owner snapshot or unavailable"]
+    Snapshot --> Running["Cache or already running guest"]
+    Desktop --> Visible{"Visible managed Overview with stats and ready or idle guest?"}
+    Visible -->|Yes| Watch["One VM capacity stream"]
+    Visible -->|No| Cancel["Drop worker and clear sample"]
+    Close["Close window"] --> Cancel
+    Close --> Release["Release desktop and close window services"]
+    Input["Explicit Start or confirmed Restart"] --> RPC["Engine RPC with request ID"]
+    Demand["Docker socket demand"] --> Ready["Ensure ready"]
+    RPC --> Ready
+    Ready --> Guest["Managed guest"]
+    Stop["Confirmed Stop or daemon idle policy"] --> Shutdown["Supervisor stops guest"]
+    Guest --> Shutdown
+```
+
+- [Session](../../../../crates/marsa-gui/src/desktop/session.rs) holds a weak workspace reference. One application subscription survives window close to deliver notifications. One window subscription powers the store. Closing the desktop closes its services. A reconnect invalidates old state and reloads settings for both owners. The selector, inspector, table, cards and each layout share those owners.
+- [Layout descriptors](../../../../crates/marsa-gui/src/screens/workspace/layouts.rs) resolve preferences and presentation. Concrete design names belong in registration, style defaults, palette and qualification. The [desktop](../../../../crates/marsa-gui/src/desktop/mod.rs) retains selection, routing, confirmation and child entities. The layout and resource policies make no decisions about engine actions. The [extension procedure](../architecture.md) and fifth fixture remain applicable. The current policy is scoped to one workspace window per application.
+- [SystemView](../../../../crates/marsa-gui/src/screens/system/mod.rs) emits setup only on its first valid, incomplete owner settings read on API minor 12 or later. Missing or malformed settings and unavailable daemons cannot authorize a start. Dismissal and completion have no engine side effects. The separate notification preference read is intentional.
+- [Inventory](../../../../crates/marsa-gui/src/services.rs) always uses the passive owner API. The [protocol](../../../../crates/marsa-proto/PROTOCOL.md) supports Overview from minor 13, cache preference from 14, larger collections and change events from 15 and activity from 16. Unsupported reads remain unavailable. Older daemons may return partial or unavailable large inventories. The [daemon reader](../../../../crates/marsad/src/typed_api/stats.rs) checks an already running guest even when a stop races a ready event. Notifications, activity, inventory and VM monitoring never need a public managed Docker socket.
+- The preview [VM reader](../../../../crates/marsa-gui/src/services/metrics.rs) sends only changed memory and disk values to the two dashboard consumers. Machine keeps its own disk request and has no VM stream consumer. A change of route, observation eligibility, environment or engine readiness drops the observation. Its scoped [runtime task](../../../../crates/marsa-client/src/runtime.rs) aborts on drop. Disconnect clears the last sample. Unsupported RPCs retire until a new observation. Transient failures retry after 5, 10, 20, 40 and then 60 seconds, resetting after a sample.
+
+## Paths that can activate or resume the guest
+
+1. The selected managed engine has explicit Start controls in Overview, Containers, the command palette, environment settings and Machine. Stop and Restart retain confirmation. The [machine command](../../../../crates/marsa-gui/src/screens/system/machine.rs) sends a deduplicated [owner request](../../../../crates/marsad/src/typed_api/engine.rs). CLI and menu bar commands can also request lifecycle actions. Confirmed proxy or network activation can cycle a candidate under a [lifecycle reservation](../../../../crates/marsad/src/typed_api/proxy_activation.rs).
+2. Public Docker API connections can activate before any HTTP request. Intentional Docker operations include selected resource details, logs, terminal, pulls and Compose. Third-party Docker clients and authorized daemon agent reads may independently demand a running guest. An external provider's activation policy and any forwarded aliases remain outside the desktop's control.
+3. The [supervisor](../../../../crates/marsad/src/supervisor/actor/operations.rs) can retry an activation, resume a guest paused for host sleep, finish a previously interrupted boot or resynchronize the guest clock. An ordinary stopped guest has no pending resume. A live network recovery may also restart subject to daemon policy. No desktop reader should trigger that policy by issuing a Start.
+
+## Findings and regression evidence
+
+Baseline `9ef48bba` and development release builds used the same Mac. The
+[fixture](../../../../tests/bench/passive-startup.mjs) runs the normal application
+entry point with a fresh temporary home, a fake gRPC owner and a separate
+socket counting every Docker connection. The child sandbox restricts outbound
+connections to the fixture and denies execution of a sibling daemon. The
+review harness is disabled. No real engine or guest participated.
+
+| ID and severity | Reproduce | Cause and fix | Result |
+| --- | --- | --- | --- |
+| L1 High, startup | `stopped` in either build | A render hook submitted Start once after setup. External review bypassed it. Removed the hook and its latch. | 1 → 0 Start calls. Fixed and verified. |
+| L2 High, compatibility | `legacy-stop-race` | API 14 reported ready then stopped during an inventory read. The live fallback below 15 opened the activating socket. Use the passive API throughout and guard unsupported reads. | 1 → 0 Docker connections. API 12 produced no Overview calls. Fixed and verified. |
+| L3 High, VM reader | Preview `ready-no-vm-stats` and `stats-recovery` | A completed stream cleared its task and notified the view. Each draw opened another stream. Keep one scoped worker, retire unsupported streams and back off on transient errors. | 181 → 1 requests over 1.5 s after settings. One transient error retried once after 5.016 s. Fixed and verified. |
+| L4 Low, preferences | `stopped` | Onboarding probed settings independently. Reuse the first valid window settings load. | 3 → 2 settings reads. Fixed and verified. |
+
+All 17 default and 18 preview process cases passed. There were zero Start
+or Restart requests and zero demand connections. The matrix exercised
+empty, existing, corrupt and legacy settings, stopped, failed, ready, idle,
+paused and disconnected states, a persisted remote, an unavailable local
+endpoint, a corrupt selection, synthetic host events, reconnect and legacy
+capabilities. The first reconnect assertion expected two settings reads in
+total. It was corrected to require two on each connection and two surviving
+event streams. The initial preview run also revealed an unsupported activity
+read on API 12, now guarded at minor 16.
+
+### Additional lifecycle checks
+
+A temporary development build drove real GPUI handlers against the same
+socket fixture. Finishing setup issued one context request and one settings
+update. Dismissing setup issued neither. A separate run visited Settings,
+Overview and Containers, switched to an unavailable remote and back, applied
+Lagoon, Studio, Tide and Harbor, and toggled monitoring. Four window reopens
+in one process released each previous desktop before replacement. The final
+two subscriptions remained live out of six opened across five windows.
+All passive cases produced zero starts and zero demand connections. Explicit
+Start issued exactly one RPC, confirming the counter. The fixture declined
+the request. These supplemental checks used a temporary copy of the entry
+point with direct scripted input. The scripts and assertions are local
+artifacts. They do not qualify keyboard interaction or durable persistence.
+
+Four targeted GUI tests passed for VM sample projection and layout policy.
+Nine daemon tests passed for passive reads, bounded refresh, shared
+activation, idle transitions and interrupted sleep handling with test doubles.
+
+### Stopped engine cost
+
+On an Apple M3 Max with 36 GiB and macOS 27.3.1 (26C91), the default release
+desktop opened Overview. The fixture rejected baseline Start requests to
+hold the same stopped state. Each run waited five seconds after a settings
+request, then read 41 [PID samples](../../../../tests/bench/platform/process.c)
+over 20.2–20.9 seconds. CPU divides user plus system time by elapsed time on
+one logical core. Footprint and RSS below are final process samples. Peak
+is lifetime physical footprint. Values exclude the fixture, daemon and VM.
+The three runs on each build used fresh homes and OS-warm launches.
+
+| Build | CPU per run | Footprint per run in MiB | Median RSS in MiB | Median peak in MiB | Median interrupt wakeups/s |
+| --- | --- | --- | ---: | ---: | ---: |
+| Baseline | 0.0057%, 0.0058%, 0.0092% | 120.5, 121.6, 120.5 | 154.8 | 328.2 | 0.64 |
+| Revised | 0.0061%, 0.0069%, 0.0053% | 118.4, 120.1, 120.7 | 153.9 | 327.4 | 0.64 |
+
+**The default desktop exceeds the 100 MiB light workload target.** A separate
+intermediate `vmmap -summary` snapshot reported 121.5M physical footprint,
+31.8M dirty IOSurface, 24.1M dirty graphics and 27.2M allocated in malloc
+zones across native and Rust code. These categories do not sum to a unique
+allocation attribution. This is a diagnostic sample on a shared workstation.
+Other builds ran on the host and foreground visibility was uncontrolled.
+An earlier run overlapping other window launches measured 0.847% CPU and
+312.3 MiB median footprint, falling to 121.7 MiB at the end. Keep this
+outlier separate from the three repeated trials. No CPU improvement or
+formal visible-idle qualification is claimed.
+
+### Stable capacity stress
+
+In preview, `stats-steady` sends 60 samples at 50 ms intervals after a
+five-second settle. CPU counters and timestamps change while memory and disk
+remain fixed. This accelerated three-second diagnostic uses one subscription.
+Baseline child CPU times were 156.5, 106.9 and 10.5 ms with 741, 726 and
+24 interrupt wakeups. Revised times were 7.7, 8.5 and 22.7 ms with 20, 35
+and 64 wakeups. The baseline fails the two-read startup assertion. The
+revised projection can publish the first sample only. Window visibility and
+other activity varied significantly, so these values cannot establish a
+general speedup or GPU savings.
+
+### Reproduction
+
+Run on a graphical macOS host with the pinned toolchain, Node, `protoc`
+and `sandbox-exec`. Set `PROTOC` if the compiler is outside `PATH`.
+
+```sh
+export MACOSX_DEPLOYMENT_TARGET=27.0
+cargo build --locked --release -p marsa-gui --bin marsa-gui
+node tests/bench/passive-startup.mjs target/release/marsa-gui default
+mkdir -p target/qualification
+xcrun clang -Wall -Werror tests/bench/platform/process.c -o target/qualification/process
+MARSA_SAMPLE_PID="$PWD/target/qualification/process" node tests/bench/passive-startup.mjs target/release/marsa-gui default stopped
+cargo build --locked --release -p marsa-gui --bin marsa-gui --features qualification,design-preview
+node tests/bench/passive-startup.mjs target/release/marsa-gui preview
+MARSA_SAMPLE_PID="$PWD/target/qualification/process" node tests/bench/passive-startup.mjs target/release/marsa-gui preview stats-steady
+cargo test --locked --release -p marsa-gui --lib --features qualification,design-preview -- services::metrics screens::workspace::layouts
+cargo test --locked -p marsad --lib -- supervisor::tests::host_sleep_ supervisor::tests::idle_request_and_pause supervisor::tests::ten_docker_connections typed_api::stats::tests
+```
+
+These are process-level integration checks with simulated responses.
+Termination by the test driver does not qualify graceful shutdown.
+No real power transition, login agent change, cold boot, VM boot or workload
+mutation was attempted. Local traces and early failures remain under
+`target/qualification/hardening/lifecycle`.

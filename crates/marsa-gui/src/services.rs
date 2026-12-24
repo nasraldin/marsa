@@ -32,6 +32,8 @@ use crate::store::{ResourceSnapshot, Store};
 
 #[cfg(target_os = "macos")]
 mod metrics;
+#[cfg(target_os = "macos")]
+pub(crate) use metrics::VmUsage;
 
 pub use marsa_client::docker::ExecOutput as TerminalOutput;
 
@@ -930,15 +932,9 @@ impl Clients for LocalClients {
 
     async fn inventory(&self, prefer_cache: bool) -> Result<ResourceSnapshot, ServiceError> {
         let daemon = self.daemon.connect().await?;
-        // Older daemons lack the event contract and the full inventory response bounds.
-        if !prefer_cache && daemon.api_minor() < 15 {
-            return Ok(ResourceSnapshot {
-                containers: self.docker.containers().await?,
-                images: self.docker.images().await?,
-                volumes: self.docker.volumes().await?,
-                networks: self.docker.networks().await?,
-            });
-        }
+        // A ready event can race a stop. Never fall back to the public
+        // Docker socket here, even on older owner APIs: connecting starts
+        // the managed engine before the first HTTP request is read.
         Ok(daemon.docker_inventory(prefer_cache).await?)
     }
 
